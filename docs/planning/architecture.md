@@ -108,7 +108,19 @@ NOTICE.md                 attributions MIT
 - Dans Chrome, `tools/mock-xtream.mjs --live 5000 --vod 30000` sert à mesurer NFR-2 et NFR-3 (comptage du DOM).
 - Sur la TV : NFR-1, NFR-4 et NFR-5, mesurés selon le PRD §5.
 
-## 8. Jalon M0, faisabilité (prochain travail)
+## 8. Jalon M0, faisabilité (fait le 2026-11-23)
+
+Relevés sur la TV du propriétaire (banc `src/js/m0.js`, compte réel, français + anglais) :
+- **TV** : Samsung QE55QN86DBTXXN (2024), Tizen 9.0, firmware T-PTMDDEUC-0090-2130.0, Chromium 120, 1 774 Mo de mémoire au total, environ 300 Mo libres pour l'appli.
+- **Plateforme** : `webapis` et `avplay` présents avec `$WEBAPIS/webapis/webapis.js` ; 23 touches enregistrées.
+- **Synchro** : 33,8 s pour 8 267 chaînes, 24 038 films et 9 466 séries, avec 285 Mo encore libres à la fin.
+- **Démarrage de la lecture** : direct `.ts` (TF1 HEVC) en 1,5 s, direct `.m3u8` en 1,0 s, film `.mkv` en 0,7 s. Le format auto donne une image correcte, vérifié à l'œil ; les modes bandes noires et étiré sont acceptés.
+- **Le fournisseur ne répond qu'en `http`.** Une adresse saisie en `https` est essayée, puis l'app bascule en `http` (`normalizeServer`).
+- **Les listes du direct contiennent des chaînes séparatrices** (« ##### GENERAL ##### ») qui ne se lisent jamais : l'app doit les masquer.
+- **Pas encore mesuré** : le zapping CH+/CH− et l'avance de ±30 s en VOD. Ce seront les premiers contrôles sur l'app réelle.
+- Le plancher ES2017 et CSS M85 reste en place : il ne coûte presque rien. Le relever est une décision à prendre, pas une contrainte.
+
+Déroulé suivi :
 1. Installer Tizen Studio, avec les extensions TV et Samsung Certificate (manuel, compte Samsung requis).
 2. Activer le mode développeur sur la TV (Apps, puis `12345`, IP du PC), puis `sdb connect <ip-tv>`.
 3. Créer un certificat Samsung qui inclut le DUID de chaque TV.

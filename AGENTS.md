@@ -6,7 +6,7 @@ Context for AI coding assistants. Read at the start of every session.
 KubePlayer: a Samsung Smart TV app (Tizen OS) that plays the user's Xtream Codes playlist: live channels, movies (VOD) and series.
 
 ## Stack
-- Platform: Tizen TV Web Application (packaged as `.wgt`), target Tizen 6.5+ (Samsung 2022+; owner's TV is likely 2023 / Tizen 7.0), personal use via developer mode
+- Platform: Tizen TV Web Application (packaged as `.wgt`), target Tizen 6.5+; the owner's TV is a 2024 Samsung QN86D on Tizen 9.0 / Chromium 120 (measured at M0, architecture §8). Personal use via developer mode.
 - Product contract: `docs/planning/PRD.md`; prior-art study: `research/README.md`
 - Language: HTML / CSS / JavaScript (framework not chosen yet)
 - Playback: Samsung `webapis.avplay` (to be confirmed against the target TV model)
@@ -14,10 +14,9 @@ KubePlayer: a Samsung Smart TV app (Tizen OS) that plays the user's Xtream Codes
 - Package manager / build: not chosen yet (Tizen Studio CLI expected)
 
 ## Setup commands
-Tizen lines not defined yet; fill in once the toolchain is chosen. Expected shape:
-- `tizen build-web` (build)
-- `tizen package -t wgt -s <certificate-profile>` (package)
-- `tizen install -n <app>.wgt -t <tv-device>` (deploy to TV in developer mode)
+Tizen Studio 6.1 CLI lives in `C:\tizen-studio`; put `tools\ide\bin` and `tools` on PATH. Add Tizen packages from the GUI (`package-manager\package-manager.exe`) only: the CLI package manager updates the JDK it runs on and leaves the install broken.
+- package: copy `src/` to a temp dir, then `tizen package -t wgt -s <certificate-profile> -- <dir>` (works with a throwaway Tizen certificate; the TV needs a Samsung certificate that holds its DUID)
+- deploy (works on the owner's TV, QE55QN86DBTXXN, Tizen 9.0): `sdb connect <tv-ip>`, then `tizen install -n KubePlayer.wgt -t QE55QN86DBTXXN -- <dir>` and `tizen run -p KubPlay001.KubePlayer -t QE55QN86DBTXXN`. Signing profile `kubeplayer` (Samsung certificate holding the TV's DUID), stored in `C:\tizen-studio-data.2\profile\profiles.xml`.
 - test: `node --test "test/*.test.mjs"` from the repo root (Node 22 does not expand `node --test test/`; a bare `node --test` would also run `research/clones/` tests)
 - dev: `node tools/mock-xtream.mjs --port 8780 --live 5000 --vod 30000 --series 3000 --user demo --pass demo` (fake Xtream panel; add `--expired` or `--video <url|file>`)
 - probe the owner's real account: `node tools/xtream-probe.mjs` (reads `~/.kubeplayer/compte.txt`, writes a redacted `rapport.json` beside it; never read `compte.txt` itself)
