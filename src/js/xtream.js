@@ -15,8 +15,9 @@ KP.xtream = (function () {
   function normalizeServer(input) {
     var s = str(input).replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\/player_api\.php$/i, '').replace(/\/+$/, '');
     if (!s) return [];
-    if (/^https?:\/\//i.test(s)) return [s.replace(/^https?/i, function (m) { return m.toLowerCase(); })];
-    return ['https://' + s, 'http://' + s];
+    if (/^http:\/\//i.test(s)) return ['http://' + s.slice(7)];
+    // Typed https is tried first, but many panels only answer http (seen on the owner's account, 2026-11-23).
+    return ['https://' + s.replace(/^https:\/\//i, ''), 'http://' + s.replace(/^https:\/\//i, '')];
   }
 
   function apiUrl(account, action, params) {

@@ -8,7 +8,8 @@ const acc = { server: 'http://tv.example:8080', user: 'us er', pass: 'p@ss/word#
 test('normalizeServer: candidates, trailing slash and player_api.php stripped', () => {
   assert.deepEqual(plain(X.normalizeServer('tv.example:8080')), ['https://tv.example:8080', 'http://tv.example:8080']);
   assert.deepEqual(plain(X.normalizeServer('  http://tv.example:8080/player_api.php?username=a  ')), ['http://tv.example:8080']);
-  assert.deepEqual(plain(X.normalizeServer('HTTPS://tv.example/')), ['https://tv.example']);
+  assert.deepEqual(plain(X.normalizeServer('HTTPS://tv.example/')), ['https://tv.example', 'http://tv.example']);
+  assert.deepEqual(plain(X.normalizeServer('HTTP://tv.example')), ['http://tv.example']);
   assert.deepEqual(plain(X.normalizeServer('tv.example/sub/player_api.php/')), ['https://tv.example/sub', 'http://tv.example/sub']);
   assert.deepEqual(plain(X.normalizeServer('')), []);
 });
