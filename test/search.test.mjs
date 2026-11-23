@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { load, plain } from './load.mjs';
+
+const { search: S } = load(['search.js']);
+
+test('normalize: case, accents, ligatures, spaces', () => {
+  assert.equal(S.normalize('  Été   À  ÇA  '), 'ete a ca');
+  assert.equal(S.normalize('Cœur Ænéide'), 'coeur aeneide');
+  assert.equal(S.normalize(null), '');
+});
+
+const items = [
+  { id: 1, name: 'Ça Commence Aujourdhui', c: 'a' },
+  { id: 2, name: 'Bel Été', c: 'a' },
+  { id: 3, name: 'Été Indien', c: 'b' },
+  { id: 4, name: 'Comète', c: 'b' },
+  { id: 5, name: 'Façade', c: 'b' }
+];
+const index = S.buildIndex(items, 'c');
+
+test('buildIndex rows are [norm, id, catId]', () => {
+  assert.deepEqual(plain(index[0]), ['ca commence aujourdhui', 1, 'a']);
+});
+
+test('find: accent-free queries match, prefix before word start before inner', () => {
+  assert.deepEqual(plain(S.find(index, 'ete')), [3, 2, 4]);
+  assert.deepEqual(plain(S.find(index, 'ÇA')), [1, 5]);
+  assert.deepEqual(plain(S.find(index, 'ca')), [1, 5]);
+  assert.deepEqual(plain(S.find(index, 'xyz')), []);
+});
+
+test('find: under 2 chars returns nothing, limit applies, duplicates collapse', () => {
+  assert.deepEqual(plain(S.find(index, 'e')), []);
+  assert.deepEqual(plain(S.find(index, ' e ')), []);
+  const big = S.buildIndex(Array.from({ length: 200 }, (_, i) => ({ id: i % 150, name: 'Chaîne ' + i, c: 'x' })), 'c');
+  assert.equal(S.find(big, 'chaine').length, 50);
+  assert.equal(S.find(big, 'chaine', 500).length, 150);
+});

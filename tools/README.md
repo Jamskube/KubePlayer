@@ -1,0 +1,20 @@
+# tools
+
+## Purpose
+Development tools that stay out of the `.wgt` (architecture D8).
+
+## Files
+| File | Purpose |
+|---|---|
+| `README.md` | This file |
+| `mock-xtream.mjs` | Fake Xtream Codes panel: seeded catalogue of any size, all `player_api.php` actions the app uses, edge cases (accents, long names, missing icons, numbers as strings, ~5 % archive channels, mp4/mkv/avi, empty and unknown categories), server clock at UTC+01:00 |
+| `xtream-probe.mjs` | Probes a real account through the app's own sync code (`sync-worker.js`), then samples `get_vod_info`, `get_series_info`, `get_short_epg`, `get_simple_data_table`. Prints a summary and writes `rapport.json` (field fill rates, distributions, image hosts, category names, clipped samples) next to the account file. User, password and host are redacted; never opens a stream |
+
+Probe: `node tools/xtream-probe.mjs [compte.txt]`. The account file defaults to `~/.kubeplayer/compte.txt`, three lines `serveur=`, `utilisateur=`, `mot_de_passe=`; the tool refuses a file inside the repo.
+
+Run: `node tools/mock-xtream.mjs --port 8780 --live 5000 --vod 30000 --series 3000 --user demo --pass demo [--expired] [--video <url|file>]`.
+Stream paths (`/live`, `/movie`, `/series`, `/timeshift`) redirect to `--video` (URL) or serve it with Range support (local file); without `--video` they answer 404. Icons are SVGs served at `/img/`, some deliberately missing. Also importable: `createMockServer(opts)`, `buildCatalog(opts)`.
+
+## Dependencies
+- Internal: none
+- External: Node 22 standard library only

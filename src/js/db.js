@@ -1,0 +1,182 @@
+var KP = self.KP || (self.KP = {});
+KP.db = (function () {
+  'use strict';
+
+  var NAME = 'kubeplayer', VERSION = 1;
+  var STORES = ['meta', 'cats', 'items', 'index', 'favs', 'resume'];
+  var CATALOG = ['meta', 'cats', 'items', 'index'];
+  var TYPES = ['live', 'vod', 'series'];
+  var RESUME_MIN_MS = 120000, RESUME_DONE_RATIO = 0.95;
+  // The promise, not a flag, is memoised: a second caller during the open awaits the same request.
+  var opening = null;
+
+  function open() {
+    if (opening) return opening;
+    opening = new Promise(function (resolve, reject) {
+      var r = self.indexedDB.open(NAME, VERSION);
+      r.onupgradeneeded = function () {
+        var db = r.result;
+        STORES.forEach(function (s) { if (!db.objectStoreNames.contains(s)) db.createObjectStore(s); });
+      };
+      r.onsuccess = function () {
+        var db = r.result;
+        db.onversionchange = function () { db.close(); opening = null; };
+        resolve(db);
+      };
+      r.onerror = function () { opening = null; reject(r.error); };
+    });
+    return opening;
+  }
+
+  // Runs fn(transaction) and resolves with fn's return value once the transaction has COMMITTED.
+  function tx(stores, mode, fn) {
+    return open().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var t = db.transaction(stores, mode), out;
+        t.oncomplete = function () { resolve(out); };
+        t.onabort = function () { reject(t.error || new Error('transaction annulée')); };
+        try { out = fn(t); } catch (e) { try { t.abort(); } catch (e2) { /* already finished */ } reject(e); }
+      });
+    });
+  }
+
+  function get(store, key) {
+    return tx([store], 'readonly', function (t) { return t.objectStore(store).get(key); })
+      .then(function (r) { return r.result; });
+  }
+
+  function key(type, id) { return type + ':' + id; }
+
+  function writeCatalog(c) {
+    return tx(CATALOG, 'readwrite', function (t) {
+      CATALOG.forEach(function (s) { t.objectStore(s).clear(); });
+      t.objectStore('meta').put(c.meta, 'sync');
+      TYPES.forEach(function (type) {
+        t.objectStore('cats').put(c.cats[type] || [], type);
+        t.objectStore('index').put(c.index[type] || [], type);
+      });
+      var items = t.objectStore('items');
+      Object.keys(c.items).forEach(function (k) { items.put(c.items[k], k); });
+    });
+  }
+
+  function getMeta() { return get('meta', 'sync'); }
+  function getCats(type) { return get('cats', type).then(function (v) { return v || []; }); }
+  function getItems(type, catId) { return get('items', key(type, catId)).then(function (v) { return v || []; }); }
+  function getIndex(type) { return get('index', type).then(function (v) { return v || []; }); }
+
+  function byPrefix(store, type) {
+    var range = type ? IDBKeyRange.bound(type + ':', type + ':￿') : undefined;
+    return tx([store], 'readonly', function (t) { return t.objectStore(store).getAll(range); })
+      .then(function (r) { return r.result || []; });
+  }
+
+  var favs = {
+    // item: { type, id, name, icon }. Resolves true when the item is now a favourite.
+    toggle: function (item) {
+      var k = key(item.type, item.id), now;
+      return tx(['favs'], 'readwrite', function (t) {
+        var s = t.objectStore('favs'), r = s.get(k);
+        r.onsuccess = function () {
+          now = r.result === undefined;
+          if (now) s.put({ type: item.type, id: item.id, name: item.name, icon: item.icon, at: Date.now() }, k);
+          else s.delete(k);
+        };
+      }).then(function () { return now; });
+    },
+    list: function (type) {
+      return byPrefix('favs', type).then(function (a) { return a.sort(function (x, y) { return x.at - y.at; }); });
+    },
+    has: function (type, id) { return get('favs', key(type, id)).then(function (v) { return v !== undefined; }); }
+  };
+
+  // pos and dur in ms. Under 2 min nothing is kept; past 95 % the content counts as watched and leaves the list.
+  function resumeDecision(pos, dur) {
+    if (dur > 0 && pos >= dur * RESUME_DONE_RATIO) return 'remove';
+    if (pos < RESUME_MIN_MS) return 'skip';
+    return 'save';
+  }
+
+  var resume = {
+    // type: 'vod' or 'episode'; rec: { pos, dur, name, icon, seriesId }. Resolves 'save' | 'remove' | 'skip'.
+    save: function (type, id, rec) {
+      var d = resumeDecision(rec.pos, rec.dur);
+      if (d === 'skip') return Promise.resolve(d);
+      return tx(['resume'], 'readwrite', function (t) {
+        var s = t.objectStore('resume');
+        if (d === 'remove') s.delete(key(type, id));
+        else s.put({ pos: rec.pos, dur: rec.dur, at: Date.now(), name: rec.name, icon: rec.icon, seriesId: rec.seriesId }, key(type, id));
+      }).then(function () { return d; });
+    },
+    get: function (type, id) { return get('resume', key(type, id)); },
+    remove: function (type, id) {
+      return tx(['resume'], 'readwrite', function (t) { t.objectStore('resume').delete(key(type, id)); });
+    },
+    // Newest first; each entry carries its key fields so the UI can relaunch it.
+    recent: function (n) {
+      return tx(['resume'], 'readonly', function (t) {
+        var out = [], c = t.objectStore('resume').openCursor();
+        c.onsuccess = function () {
+          var cur = c.result;
+          if (!cur) return;
+          var k = String(cur.key), i = k.indexOf(':'), v = cur.value, id = k.slice(i + 1);
+          v.type = k.slice(0, i);
+          v.id = id !== '' && isFinite(Number(id)) ? Number(id) : id;
+          out.push(v);
+          cur.continue();
+        };
+        return out;
+      }).then(function (out) {
+        return out.sort(function (a, b) { return b.at - a.at; }).slice(0, n || 20);
+      });
+    }
+  };
+
+  // Removes favs/resume entries whose id left the catalog. A type with no index (never synced) is left alone,
+  // so an empty read can never wipe the user's lists.
+  function pruneOrphans() {
+    var removed = 0;
+    return tx(['index', 'favs', 'resume'], 'readwrite', function (t) {
+      var known = {}, pending = TYPES.length;
+      TYPES.forEach(function (type) {
+        var r = t.objectStore('index').get(type);
+        r.onsuccess = function () {
+          if (r.result && r.result.length) {
+            var set = known[type] = {};
+            r.result.forEach(function (row) { set[row[1]] = true; });
+          }
+          if (--pending === 0) { sweep('favs'); sweep('resume'); }
+        };
+      });
+      function sweep(store) {
+        var c = t.objectStore(store).openCursor();
+        c.onsuccess = function () {
+          var cur = c.result;
+          if (!cur) return;
+          var k = String(cur.key), i = k.indexOf(':'), type = k.slice(0, i), id = k.slice(i + 1), v = cur.value;
+          if (v && v.seriesId != null) { type = 'series'; id = String(v.seriesId); }
+          if (known[type] && !known[type][id]) { cur.delete(); removed++; }
+          cur.continue();
+        };
+      }
+    }).then(function () { return removed; });
+  }
+
+  function clearAll() {
+    return tx(STORES, 'readwrite', function (t) { STORES.forEach(function (s) { t.objectStore(s).clear(); }); });
+  }
+
+  return {
+    open: open,
+    writeCatalog: writeCatalog,
+    getMeta: getMeta,
+    getCats: getCats,
+    getItems: getItems,
+    getIndex: getIndex,
+    favs: favs,
+    resume: resume,
+    resumeDecision: resumeDecision,
+    pruneOrphans: pruneOrphans,
+    clearAll: clearAll
+  };
+})();

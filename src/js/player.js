@@ -1,0 +1,267 @@
+// Generation-token guard adapted from chouette-tv (MIT), suspend-state rule and avplay surface from OpenIPTV (MIT): see NOTICE.md.
+var KP = self.KP || (self.KP = {});
+KP.player = (function () {
+  'use strict';
+
+  var ZAP_MS = 300, TICK_MS = 1000, STALL_MS = 10000;
+  var SURFACE_ID = 'kp-avplay';
+  // The only three modes avplay offers a TV app (no zoom or crop). Its own default is full screen, which
+  // stretches films that are not 16:9: that is the "squashed film" seen in other apps, hence auto here.
+  var FIT = { auto: 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO', bars: 'PLAYER_DISPLAY_MODE_LETTER_BOX', fill: 'PLAYER_DISPLAY_MODE_FULL_SCREEN' };
+  var fit = 'auto';
+
+  var av = null, gen = 0, url = null, opts = {}, state = 'idle';
+  var listeners = {}, zapTimer = null, watch = null, lastPos = -1, stillMs = 0, retried = false, suspended = false;
+
+  function on(event, fn) {
+    (listeners[event] || (listeners[event] = [])).push(fn);
+    return function () { listeners[event] = listeners[event].filter(function (f) { return f !== fn; }); };
+  }
+  function emit(event, data) {
+    (listeners[event] || []).forEach(function (fn) {
+      try { fn(data); } catch (e) { /* a UI listener must never break playback */ }
+    });
+  }
+  function setState(s) { if (s !== state) { state = s; emit('state', s); } }
+
+  function messageFor(code) {
+    if (/NOT_SUPPORTED|UNSUPPORTED|NotSupported|CODEC|FORMAT/i.test(code)) return 'format non supporté par ce téléviseur';
+    if (/CONNECTION|NETWORK|INVALID_URI|TIMEOUT|STALL/i.test(code)) return 'flux indisponible';
+    return 'erreur de lecture';
+  }
+
+  // The avplay picture lives on a hardware plane bound to this element; there must be exactly one.
+  function ensureSurface() {
+    var doc = self.document;
+    if (!doc || !doc.body || doc.getElementById(SURFACE_ID)) return;
+    var el = doc.createElement('object');
+    el.id = SURFACE_ID;
+    el.setAttribute('type', 'application/avplayer');
+    el.setAttribute('style', 'position:absolute;top:0;left:0;width:1920px;height:1080px;pointer-events:none;');
+    doc.body.insertBefore(el, doc.body.firstChild);
+  }
+
+  // Off-TV stand-in exposing the subset of the avplay API this module uses, over an HTML5 <video>.
+  function videoBackend(doc) {
+    var v = doc.createElement('video'), L = {}, st = 'NONE';
+    v.setAttribute('style', 'position:fixed;top:0;left:0;width:100%;height:100%;background:#000;z-index:-1;');
+    doc.body.insertBefore(v, doc.body.firstChild);
+    function call(name, arg) { if (L[name]) L[name](arg); }
+    v.addEventListener('waiting', function () { call('onbufferingstart'); });
+    v.addEventListener('playing', function () { call('onbufferingcomplete'); });
+    v.addEventListener('timeupdate', function () { call('oncurrentplaytime', Math.floor(v.currentTime * 1000)); });
+    v.addEventListener('ended', function () { call('onstreamcompleted'); });
+    return {
+      open: function (u) { v.src = u; st = 'IDLE'; },
+      setDisplayRect: function () {},
+      setDisplayMethod: function (m) { v.style.objectFit = m === FIT.fill ? 'fill' : 'contain'; },
+      setListener: function (l) { L = l || {}; },
+      prepareAsync: function (ok, ko) {
+        v.oncanplay = function () { v.oncanplay = null; st = 'READY'; ok(); };
+        v.onerror = function () {
+          var code = v.error && v.error.code === 4 ? 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT' : 'PLAYER_ERROR_CONNECTION_FAILED';
+          if (st === 'IDLE') ko({ name: code }); else call('onerror', code);
+        };
+        v.load();
+      },
+      play: function () { st = 'PLAYING'; var p = v.play(); if (p && p.catch) p.catch(function () {}); },
+      pause: function () { st = 'PAUSED'; v.pause(); },
+      stop: function () { v.oncanplay = v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); st = 'IDLE'; },
+      close: function () { st = 'NONE'; },
+      seekTo: function (ms, ok) { v.currentTime = ms / 1000; if (ok) ok(); },
+      getState: function () { return st; },
+      getCurrentTime: function () { return Math.floor(v.currentTime * 1000); },
+      getDuration: function () { return isFinite(v.duration) ? Math.floor(v.duration * 1000) : 0; },
+      suspend: function () { v.pause(); },
+      restore: function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); },
+      getTotalTrackInfo: function () { return []; },
+      setSelectTrack: function () {}
+    };
+  }
+
+  function backend() {
+    if (!av) av = (self.webapis && self.webapis.avplay) || videoBackend(self.document);
+    return av;
+  }
+
+  function use(b) {
+    stop();
+    av = b;
+  }
+
+  function closeCurrent() {
+    if (!av) return;
+    try { if (av.getState() !== 'NONE') { av.stop(); av.close(); } } catch (e) { try { av.close(); } catch (e2) { /* nothing open */ } }
+  }
+
+  function stopWatch() { if (watch) { clearInterval(watch); watch = null; } }
+
+  function fail(my, err) {
+    if (my !== gen) return;
+    var code = String((err && (err.name || err.message)) || err || 'PLAYER_ERROR');
+    stopWatch();
+    gen++;
+    closeCurrent();
+    setState('idle');
+    emit('error', { code: code, message: messageFor(code) });
+  }
+
+  // Frozen picture: the playhead stands still for STALL_MS while nobody paused. Reopen once, then give up.
+  function startWatch(my) {
+    stopWatch();
+    lastPos = -1;
+    stillMs = 0;
+    watch = setInterval(function () {
+      if (my !== gen) { stopWatch(); return; }
+      if (state === 'paused' || suspended) { stillMs = 0; return; }
+      var pos = -1;
+      try { pos = av.getCurrentTime(); } catch (e) { /* treated as unchanged */ }
+      if (pos !== lastPos) { lastPos = pos; stillMs = 0; return; }
+      stillMs += TICK_MS;
+      if (stillMs < STALL_MS) return;
+      if (retried) { fail(my, 'PLAYER_ERROR_STALL'); return; }
+      retried = true;
+      if (pos > 0 && opts.seekable) opts.start = pos;
+      start();
+    }, TICK_MS);
+  }
+
+  function start() {
+    var my = ++gen, p = backend();
+    function guard(fn) { return function (a) { if (my === gen) fn(a); }; }
+    stopWatch();
+    closeCurrent();
+    suspended = false;
+    setState('opening');
+    try {
+      if (self.webapis && p === self.webapis.avplay) ensureSurface();
+      p.open(url);
+      var r = opts.rect || { x: 0, y: 0, w: 1920, h: 1080 };
+      p.setDisplayRect(r.x, r.y, r.w, r.h);
+      applyFit(p);
+      p.setListener({
+        onbufferingstart: guard(function () { if (state === 'playing') setState('buffering'); }),
+        onbufferingcomplete: guard(function () { if (state === 'buffering') setState('playing'); }),
+        oncurrentplaytime: guard(function (ms) { emit('time', Number(ms) || 0); }),
+        onstreamcompleted: guard(function () { stopWatch(); gen++; closeCurrent(); setState('idle'); emit('ended'); }),
+        onerror: guard(function (e) { fail(my, e); })
+      });
+      p.prepareAsync(guard(function () {
+        try {
+          if (opts.start > 0) p.seekTo(opts.start, function () {}, function () {});
+          p.play();
+          setState('playing');
+          startWatch(my);
+        } catch (e) { fail(my, e); }
+      }), guard(function (e) { fail(my, e); }));
+    } catch (e) {
+      fail(my, e);
+    }
+  }
+
+  // opts: { start (ms), seekable (bool, VOD/replay), rect: {x,y,w,h} in 1920x1080 space }
+  function open(u, o) {
+    clearTimeout(zapTimer);
+    zapTimer = null;
+    url = u;
+    opts = o || {};
+    retried = false;
+    start();
+  }
+
+  // Channel keys: only the last request inside ZAP_MS opens; the current stream plays until then.
+  function zap(u, o) {
+    clearTimeout(zapTimer);
+    zapTimer = setTimeout(function () { open(u, o); }, ZAP_MS);
+  }
+
+  function stop() {
+    clearTimeout(zapTimer);
+    zapTimer = null;
+    stopWatch();
+    gen++;
+    closeCurrent();
+    setState('idle');
+  }
+
+  function pause() {
+    if (state !== 'playing' && state !== 'buffering') return;
+    try { av.pause(); setState('paused'); } catch (e) { /* live streams may refuse */ }
+  }
+  function resume() {
+    if (state !== 'paused') return;
+    try { av.play(); setState('playing'); } catch (e) { /* ignore */ }
+  }
+  function seek(ms) {
+    if (!av || state === 'idle' || state === 'opening') return;
+    try { av.seekTo(Math.max(0, ms), function () {}, function () {}); } catch (e) { /* not seekable */ }
+  }
+  function position() { try { return av ? av.getCurrentTime() : 0; } catch (e) { return 0; } }
+  function duration() { try { return av ? av.getDuration() : 0; } catch (e) { return 0; } }
+
+  function suspend() {
+    if (!av) return;
+    try {
+      var s = av.getState();
+      if (s === 'READY' || s === 'PLAYING' || s === 'PAUSED') { av.suspend(); suspended = true; }
+    } catch (e) { /* nothing to suspend */ }
+  }
+  function restore() {
+    if (!suspended) return;
+    suspended = false;
+    try {
+      av.restore();
+    } catch (e) {
+      opts.start = opts.seekable ? lastPos : 0;
+      start();
+    }
+  }
+
+  // Returns the mode in effect: a firmware that refuses auto falls back to bars, which still keeps the shape.
+  function applyFit(p) {
+    try { p.setDisplayMethod(FIT[fit]); return fit; } catch (e) {
+      try { p.setDisplayMethod(FIT.bars); return 'bars'; } catch (e2) { return ''; }
+    }
+  }
+  // mode: 'auto' | 'bars' | 'fill'. Applies at once to the open stream (avplay allows it while playing) and to the next ones.
+  function setFit(mode) {
+    if (!FIT[mode]) return '';
+    fit = mode;
+    return av && state !== 'idle' ? applyFit(av) : fit;
+  }
+
+  function trackLang(extra) {
+    try { var x = JSON.parse(extra); return String(x.language || x.track_lang || ''); } catch (e) { return ''; }
+  }
+  function getTracks() {
+    var out = [];
+    try {
+      (backend().getTotalTrackInfo() || []).forEach(function (t) {
+        if (t.type === 'AUDIO' || t.type === 'TEXT') out.push({ type: t.type, index: Number(t.index), lang: trackLang(t.extra_info) });
+      });
+    } catch (e) { /* no stream */ }
+    return out;
+  }
+  function selectTrack(type, index) {
+    try { backend().setSelectTrack(type, index); return true; } catch (e) { return false; }
+  }
+
+  return {
+    on: on,
+    use: use,
+    open: open,
+    zap: zap,
+    stop: stop,
+    pause: pause,
+    resume: resume,
+    seek: seek,
+    position: position,
+    duration: duration,
+    suspend: suspend,
+    restore: restore,
+    getTracks: getTracks,
+    selectTrack: selectTrack,
+    setFit: setFit,
+    state: function () { return state; }
+  };
+})();

@@ -1,0 +1,179 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { load } from './load.mjs';
+
+// Fake webapis.avplay: real state machine (NONE -> IDLE -> READY -> PLAYING), counts concurrently open streams
+// and refuses to open while one is still open, as a one-connection provider would.
+function fakeAvplay() {
+  const f = {
+    st: 'NONE', live: 0, maxOpen: 0, opened: [], pos: 0, listener: null, prepares: [], playCalls: 0, methods: [], refuse: null,
+    setDisplayMethod(m) { if (m === f.refuse) throw new Error('TypeMismatchError'); f.methods.push(m); },
+    getState: () => f.st,
+    open(url) {
+      if (f.st !== 'NONE') throw new Error('second stream opened while one is open');
+      f.st = 'IDLE'; f.live++; f.maxOpen = Math.max(f.maxOpen, f.live); f.opened.push(url);
+    },
+    setDisplayRect() {},
+    setListener(l) { f.listener = l; },
+    prepareAsync(ok, ko) { f.prepares.push({ ok: () => { f.st = 'READY'; ok(); }, ko }); },
+    play() { f.st = 'PLAYING'; f.playCalls++; },
+    pause() { f.st = 'PAUSED'; },
+    stop() { f.st = 'IDLE'; },
+    close() { if (f.st !== 'NONE') f.live--; f.st = 'NONE'; },
+    seekTo() {},
+    getCurrentTime: () => f.pos,
+    getDuration: () => 0,
+    suspend() { f.suspended = (f.suspended || 0) + 1; },
+    restore() { f.restored = (f.restored || 0) + 1; },
+    getTotalTrackInfo: () => [
+      { index: 0, type: 'VIDEO', extra_info: '{}' },
+      { index: 1, type: 'AUDIO', extra_info: '{"language":"fra"}' },
+      { index: 2, type: 'TEXT', extra_info: '{"track_lang":"eng"}' }
+    ],
+    setSelectTrack(type, i) { f.selected = [type, i]; }
+  };
+  return f;
+}
+
+function setup() {
+  const { player } = load(['player.js']);
+  const av = fakeAvplay();
+  player.use(av);
+  const events = [];
+  ['state', 'error', 'ended'].forEach((e) => player.on(e, (d) => events.push([e, d])));
+  return { player, av, events };
+}
+
+test('rapid zap of 10 URLs opens only the last, never two streams at once', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av } = setup();
+  player.open('http://x/live/u/p/0.ts');
+  av.prepares[0].ok();
+  for (let i = 1; i <= 10; i++) { player.zap(`http://x/live/u/p/${i}.ts`); t.mock.timers.tick(100); }
+  assert.deepEqual(av.opened, ['http://x/live/u/p/0.ts'], 'nothing opens while keys keep coming');
+  t.mock.timers.tick(300);
+  assert.deepEqual(av.opened, ['http://x/live/u/p/0.ts', 'http://x/live/u/p/10.ts']);
+  assert.equal(av.maxOpen, 1);
+  assert.equal(av.live, 1);
+  player.stop();
+});
+
+test('direct opens back to back close the previous stream first', () => {
+  const { player, av } = setup();
+  for (let i = 0; i < 10; i++) player.open(`u${i}`);
+  assert.equal(av.opened.length, 10);
+  assert.equal(av.maxOpen, 1);
+  player.stop();
+  assert.equal(av.live, 0);
+});
+
+test('stale callbacks from an abandoned stream are ignored', () => {
+  const { player, av, events } = setup();
+  player.open('A');
+  const oldListener = av.listener;
+  player.open('B');
+  av.prepares[0].ok();
+  assert.equal(av.playCalls, 0, 'A prepared late: must not play');
+  av.prepares[0].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  oldListener.onerror('PLAYER_ERROR_NOT_SUPPORTED_FILE');
+  oldListener.onstreamcompleted();
+  assert.equal(events.filter((e) => e[0] !== 'state').length, 0);
+  av.prepares[1].ok();
+  assert.equal(av.playCalls, 1);
+  assert.equal(player.state(), 'playing');
+  player.stop();
+});
+
+test('errors carry a French message', () => {
+  const { player, av, events } = setup();
+  player.open('A');
+  av.prepares[0].ko({ name: 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT' });
+  const err = events.find((e) => e[0] === 'error')[1];
+  assert.equal(err.message, 'format non supporté par ce téléviseur');
+  assert.equal(av.live, 0, 'a failed stream is closed');
+});
+
+test('watchdog: frozen position reopens once, then emits an error', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av, events } = setup();
+  player.open('A');
+  av.prepares[0].ok();
+  for (let i = 0; i < 20; i++) { av.pos += 1000; t.mock.timers.tick(1000); }
+  assert.equal(av.opened.length, 1, 'moving playhead: no reopen');
+  t.mock.timers.tick(11000);
+  assert.equal(av.opened.length, 2, 'reopened once');
+  assert.equal(av.maxOpen, 1);
+  av.prepares[1].ok();
+  t.mock.timers.tick(11000);
+  assert.equal(av.opened.length, 2, 'no second reopen');
+  const err = events.find((e) => e[0] === 'error');
+  assert.ok(err, 'error emitted after the retry also froze');
+  assert.equal(err[1].message, 'flux indisponible');
+  assert.equal(av.live, 0);
+});
+
+test('watchdog ignores pause and suspend', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av } = setup();
+  player.open('A');
+  av.prepares[0].ok();
+  player.pause();
+  t.mock.timers.tick(30000);
+  player.resume();
+  player.suspend();
+  t.mock.timers.tick(30000);
+  assert.equal(av.opened.length, 1);
+  assert.equal(av.suspended, 1);
+  player.restore();
+  assert.equal(av.restored, 1);
+  player.stop();
+});
+
+test('suspend only from READY/PLAYING/PAUSED', () => {
+  const { player, av } = setup();
+  player.open('A');
+  player.suspend();
+  assert.equal(av.suspended, undefined, 'IDLE: not suspended');
+  player.restore();
+  assert.equal(av.restored, undefined);
+  player.stop();
+});
+
+test('tracks: audio and text with language, selection forwarded', () => {
+  const { player, av } = setup();
+  player.open('A');
+  assert.deepEqual(JSON.parse(JSON.stringify(player.getTracks())), [
+    { type: 'AUDIO', index: 1, lang: 'fra' },
+    { type: 'TEXT', index: 2, lang: 'eng' }
+  ]);
+  assert.equal(player.selectTrack('AUDIO', 1), true);
+  assert.deepEqual(av.selected, ['AUDIO', 1]);
+  player.stop();
+});
+
+test('picture format: auto by default, changed live, kept for the next stream, unknown modes refused', () => {
+  const { player, av } = setup();
+  player.open('A');
+  assert.deepEqual(av.methods, ['PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO'], 'never left on the stretching default');
+  av.prepares[0].ok();
+  assert.equal(player.setFit('fill'), 'fill');
+  assert.equal(av.methods.at(-1), 'PLAYER_DISPLAY_MODE_FULL_SCREEN', 'applied while playing');
+  player.open('B');
+  assert.equal(av.methods.at(-1), 'PLAYER_DISPLAY_MODE_FULL_SCREEN', 'remembered for the next stream');
+  assert.equal(player.setFit('zoom'), '');
+  assert.equal(av.methods.at(-1), 'PLAYER_DISPLAY_MODE_FULL_SCREEN');
+  player.stop();
+  const n = av.methods.length;
+  assert.equal(player.setFit('bars'), 'bars', 'stored when nothing plays');
+  assert.equal(av.methods.length, n, 'nothing sent to a closed player');
+});
+
+test('picture format: a firmware refusing auto falls back to letterbox, not to the stretch', () => {
+  const { player, av } = setup();
+  av.refuse = 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO';
+  player.open('A');
+  assert.deepEqual(av.methods, ['PLAYER_DISPLAY_MODE_LETTER_BOX']);
+  av.prepares[0].ok();
+  assert.equal(player.setFit('auto'), 'bars');
+  player.stop();
+});

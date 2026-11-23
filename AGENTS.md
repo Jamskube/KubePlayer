@@ -6,7 +6,7 @@ Context for AI coding assistants. Read at the start of every session.
 KubePlayer: a Samsung Smart TV app (Tizen OS) that plays the user's Xtream Codes playlist: live channels, movies (VOD) and series.
 
 ## Stack
-- Platform: Tizen TV Web Application (packaged as `.wgt`), target Tizen 5.5+ (Samsung 2020+), personal use via developer mode
+- Platform: Tizen TV Web Application (packaged as `.wgt`), target Tizen 6.5+ (Samsung 2022+; owner's TV is likely 2023 / Tizen 7.0), personal use via developer mode
 - Product contract: `docs/planning/PRD.md`; prior-art study: `research/README.md`
 - Language: HTML / CSS / JavaScript (framework not chosen yet)
 - Playback: Samsung `webapis.avplay` (to be confirmed against the target TV model)
@@ -14,11 +14,13 @@ KubePlayer: a Samsung Smart TV app (Tizen OS) that plays the user's Xtream Codes
 - Package manager / build: not chosen yet (Tizen Studio CLI expected)
 
 ## Setup commands
-Not defined yet. Fill in once the toolchain is chosen. Expected shape:
+Tizen lines not defined yet; fill in once the toolchain is chosen. Expected shape:
 - `tizen build-web` (build)
 - `tizen package -t wgt -s <certificate-profile>` (package)
 - `tizen install -n <app>.wgt -t <tv-device>` (deploy to TV in developer mode)
-- test / lint: TBD
+- test: `node --test "test/*.test.mjs"` from the repo root (Node 22 does not expand `node --test test/`; a bare `node --test` would also run `research/clones/` tests)
+- dev: `node tools/mock-xtream.mjs --port 8780 --live 5000 --vod 30000 --series 3000 --user demo --pass demo` (fake Xtream panel; add `--expired` or `--video <url|file>`)
+- probe the owner's real account: `node tools/xtream-probe.mjs` (reads `~/.kubeplayer/compte.txt`, writes a redacted `rapport.json` beside it; never read `compte.txt` itself)
 
 ## Conventions
 - Comments on non-obvious code only (well-named identifiers do the rest)
@@ -37,7 +39,8 @@ Not defined yet. Fill in once the toolchain is chosen. Expected shape:
 - ALWAYS: design for the TV remote (arrow keys, Enter, Back key 10009): every screen navigable without a pointer, visible focus.
 - ALWAYS: register remote keys through `tizen.tvinputdevice` before relying on them.
 - NEVER: commit Xtream server URLs, usernames or passwords; they are entered on the TV and stored locally.
-- NEVER: use syntax newer than ES2017 in `src/` (no `?.`, `??`, class fields, module workers): Tizen 5.5 runs Chromium M69. See `docs/planning/architecture.md`.
+- NEVER: use syntax newer than ES2017 in `src/` (no `?.`, `??`, class fields), nor `import`/`export`: Tizen 5.5 runs Chromium M69, whose workers cannot load modules. Each file is a classic script exposing `KP.<name>`. See `docs/planning/architecture.md` D1.
+- NEVER: in CSS, use `inset`, `aspect-ratio`, `linear()` or SVG filters; animate only `transform`/`opacity`. `backdrop-filter` only on 1-2 static elements, never over video (architecture §8bis). Target floor is Tizen 6.5 / Chromium M85, to confirm on the TV at M0.
 - NEVER: open a second stream before closing the current one; the provider allows one connection (single `player` module).
 - NEVER: load code from outside the `.wgt` (no CDN, no remote script, no OTA update).
 - NEVER: copy code from GPL or unlicensed repos in `research/clones/`; MIT code only, with attribution in `NOTICE.md`.
