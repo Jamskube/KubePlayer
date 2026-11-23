@@ -1,0 +1,57 @@
+# AGENTS.md
+
+Context for AI coding assistants. Read at the start of every session.
+
+## Goal
+KubePlayer: a Samsung Smart TV app (Tizen OS) that plays the user's Xtream Codes playlist: live channels, movies (VOD) and series.
+
+## Stack
+- Platform: Tizen TV Web Application (packaged as `.wgt`), target Tizen 5.5+ (Samsung 2020+), personal use via developer mode
+- Product contract: `docs/planning/PRD.md`; prior-art study: `research/README.md`
+- Language: HTML / CSS / JavaScript (framework not chosen yet)
+- Playback: Samsung `webapis.avplay` (to be confirmed against the target TV model)
+- Data source: Xtream Codes API (`player_api.php`), user-supplied server + credentials
+- Package manager / build: not chosen yet (Tizen Studio CLI expected)
+
+## Setup commands
+Not defined yet. Fill in once the toolchain is chosen. Expected shape:
+- `tizen build-web` (build)
+- `tizen package -t wgt -s <certificate-profile>` (package)
+- `tizen install -n <app>.wgt -t <tv-device>` (deploy to TV in developer mode)
+- test / lint: TBD
+
+## Conventions
+- Comments on non-obvious code only (well-named identifiers do the rest)
+- One README.md per folder, kept in sync with files
+- UI text in French
+
+## Architecture
+| Folder | Purpose |
+|---|---|
+| `src/` | App source (Tizen web app) |
+| `docs/` | Documentation, journal, archives |
+| `research/` | Study of existing IPTV players; `clones/` and `samples/` hold third-party code and binaries, git-ignored, read-only, never executed |
+| `graft/` | Tool cache, not project code |
+
+## Patterns
+- ALWAYS: design for the TV remote (arrow keys, Enter, Back key 10009): every screen navigable without a pointer, visible focus.
+- ALWAYS: register remote keys through `tizen.tvinputdevice` before relying on them.
+- NEVER: commit Xtream server URLs, usernames or passwords; they are entered on the TV and stored locally.
+- NEVER: use syntax newer than ES2017 in `src/` (no `?.`, `??`, class fields, module workers): Tizen 5.5 runs Chromium M69. See `docs/planning/architecture.md`.
+- NEVER: open a second stream before closing the current one; the provider allows one connection (single `player` module).
+- NEVER: load code from outside the `.wgt` (no CDN, no remote script, no OTA update).
+- NEVER: copy code from GPL or unlicensed repos in `research/clones/`; MIT code only, with attribution in `NOTICE.md`.
+- NEVER: hardcode a stream format; Xtream serves live as `.ts`/`.m3u8` and VOD with the file's own extension (`container_extension`).
+
+## Context & compaction
+When compacting this session, always preserve: the list of modified files, the exact test/build commands, the current task and its next step.
+If `.agent/autopilot/active.json` exists, also preserve its goal ID, status and exact `next_action`; never infer completion from context loss.
+
+## Project knowledge
+
+Detailed records: `docs/agent-knowledge/index.md`. Machine-level lessons: `~/.claude/knowledge/`.
+Before non-trivial work, retrieve by task terms and affected paths (`/knowledge search`); load at most 5 records/800 tokens. Pass the capsule to subagents. Subagents never mutate the knowledge store; they return `lesson_candidates` to the coordinator.
+
+### Active critical lessons
+<!-- knowledge:generated:start -->
+<!-- knowledge:generated:end -->

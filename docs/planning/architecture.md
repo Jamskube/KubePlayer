@@ -1,0 +1,121 @@
+# Architecture : KubePlayer
+
+Date : 2026-11-23 · Statut : Draft · Contrat produit : `docs/planning/PRD.md` (v1.0) · Études : `research/README.md`
+
+## 1. Contraintes qui décident de tout
+- **Moteur web** : Tizen 5.5 embarque Chromium M69 (spécifications web engine de Samsung ; à confirmer sur la TV au M0). Conséquences :
+  - modules ES natifs : oui ;
+  - async/await : oui ;
+  - optional chaining `?.` et opérateur `??` : non ;
+  - champs de classe : non ;
+  - workers de type module : non.
+- **Catalogue énorme** : plus de 5 000 chaînes et plus de 30 000 films et séries. Rien de tout ça ne doit transiter en entier par le DOM ou par `localStorage`.
+- **Une seule connexion fournisseur** (NFR-6) : un seul lecteur, qui ferme toujours avant d'ouvrir.
+- **Tout le code est dans le `.wgt`** (NFR-8) : ni CDN, ni script distant, ni mise à jour à distance.
+
+## 2. Décisions
+
+| # | Décision | Alternative écartée | Pourquoi |
+|---|---|---|---|
+| D1 | JavaScript ES2017 sans framework ni étape de build ; modules ES natifs | React/Solid + TS + Vite (OpenIPTV, nyx) | Moins de code et d'outillage ; le moteur M69 lit les modules directement. On garde les patterns de ces apps, pas leur stack. |
+| D2 | Catalogue dans IndexedDB, découpé **par catégorie** ; `localStorage` réservé aux identifiants et réglages | Un seul gros enregistrement ; `localStorage` | Un démarrage en 3 s au plus (NFR-1) impose de ne lire que ce qu'on affiche. `localStorage` est limité à environ 5 Mo. |
+| D3 | Synchronisation dans un Web Worker classique, qui écrit lui-même dans IndexedDB en **une transaction** | Parse sur le thread principal | La télécommande doit répondre en 200 ms au plus pendant la synchro (NFR-2). Une transaction unique rend la mise à jour atomique : un échec laisse l'ancien cache intact. |
+| D4 | Un module `player` unique autour de `webapis.avplay`, avec un jeton de génération ; `<video>` hors TV pour le développement | Plusieurs instances, ou hls.js | NFR-6 (jamais deux flux). Le jeton ignore les rappels d'un flux déjà abandonné. hls.js ne lit ni `.ts` brut ni mkv. |
+| D5 | Navigation par pile d'écrans + focus **par index** ; listes et grilles virtualisées (au plus 150 nœuds) | Navigation spatiale par `getBoundingClientRect` | Ce calcul force une mise en page à chaque touche et rame sur la TV (nyx-tv, mesuré). NFR-3. |
+| D6 | Le code MIT (OpenIPTV, chouette-tv, nyx-tv, APL-TV) peut être copié, avec attribution dans `NOTICE.md` et un commentaire en tête de fichier ; le code GPL (opencream) n'est jamais copié | Tout réécrire | Ces apps ont déjà réglé les pièges d'`avplay`. La licence MIT l'autorise si l'attribution est faite. |
+| D7 | Tests `node --test` sur les modules purs, plus un **serveur Xtream factice** `tools/mock-xtream.mjs` | Framework de test, ou tests uniquement sur la TV | Aucune dépendance (Node 22 est installé). Le serveur factice génère un catalogue de la taille cible pour développer dans Chrome et mesurer les NFR. |
+| D8 | Tizen Studio CLI (`tizen`, `sdb`) et certificat Samsung ; seul `src/` est empaqueté | Paquet construit à la main | C'est la chaîne officielle. `tools/`, `test/` et `research/` restent hors du `.wgt`. |
+
+## 3. Structure
+
+```
+src/                      empaqueté tel quel en .wgt
+  config.xml              privilèges, CSP, Tizen 5.5
+  index.html              un seul document ; l'<object> avplay vit ici
+  css/app.css             thème 10-foot (texte ≥ 24 px, focus contrasté)
+  img/icon.png
+  js/
+    main.js               démarrage, pile d'écrans, touches globales, visibilitychange
+    keys.js               codes de touches + tizen.tvinputdevice.registerKey
+    xtream.js             PUR : URL d'API et de flux, lecture du compte, décodage du guide, horodatage du replay
+    db.js                 IndexedDB : lectures par catégorie, favoris, reprise
+    sync-worker.js        worker classique : 6 téléchargements → allègement → une transaction
+    player.js             avplay : open/close, suspend/restore, pistes, surveillance du flux
+    list.js               liste/grille virtualisée + focus par index
+    search.js             PUR : normalisation (casse, accents) + recherche
+    screens/              login, home, live, vod, series, detail, player-ui, search-ui, settings
+tools/mock-xtream.mjs     serveur Xtream factice (taille de catalogue paramétrable)
+test/*.test.mjs           node --test
+NOTICE.md                 attributions MIT
+```
+
+## 4. Données
+
+**`localStorage`** (moins de 100 Ko, NFR-9) : `account` (serveur, identifiant, mot de passe), `settings` (dernière chaîne, option de démarrage, catégories masquées, langue de piste préférée).
+
+**IndexedDB `kubeplayer` v1**
+
+| Store | Clé | Valeur |
+|---|---|---|
+| `meta` | `"sync"` | `{ at, counts, account: { exp, maxConn, status }, tzOff }` |
+| `cats` | `live` / `vod` / `series` | `[{ id, name, count }]` dans l'ordre du serveur |
+| `items` | `live:<catId>` … | Liste allégée. Direct : `{ id, num, name, icon, epgId, arch, archDays }` ; Films : `{ id, name, icon, rating, ext }` ; Séries : `{ id, name, icon, rating }` |
+| `index` | `live` / `vod` / `series` | `[[nomNormalisé, id, catId]]` pour la recherche, chargé au premier usage |
+| `favs` | `<type>:<id>` | `{ type, id, name, icon, at }` |
+| `resume` | `<type>:<id>` | `{ pos, dur, at, name, icon, seriesId }` |
+
+À la fin de chaque synchronisation, les favoris et les positions de reprise dont l'identifiant a disparu de `index` sont supprimés (FR-7).
+
+## 5. Flux principaux
+
+**Synchronisation (FR-1)**
+1. `main` lance `sync-worker` avec les identifiants.
+2. Le worker appelle d'abord `player_api.php` pour vérifier le compte. Il en tire `tzOff`, l'écart entre l'heure du serveur et UTC : `server_info.time_now` lu comme UTC, moins `timestamp_now`, arrondi au quart d'heure (pattern APL-TV `data.js:124`).
+3. Il télécharge ensuite les 6 listes à la suite, avec un délai de 240 s chacune et un message de progression à chaque étape.
+4. Il allège les données, découpe par catégorie et construit l'index de recherche, puis écrit tout en une seule transaction.
+5. En cas d'échec, l'ancien cache reste intact et un message d'erreur s'affiche.
+
+**Lecture (FR-2 à FR-5)**
+1. `player.open(url)` incrémente le jeton de génération, puis appelle `stop()` et `close()` sur le flux en cours.
+2. Il enchaîne `open`, `setDisplayRect`, `prepareAsync` et `play`.
+3. Un rappel qui porte un ancien jeton est ignoré.
+4. CH+/CH- sont filtrés pendant 300 ms : seule la dernière chaîne demandée s'ouvre.
+5. Sur `visibilitychange` à l'état caché : sauvegarde de la position, puis `suspend()`. Au retour : `restore()` (pattern chouette `boot.js:372`).
+6. Si la position ne bouge pas pendant 10 s en lecture, le lecteur relance le flux une fois, puis affiche une erreur.
+
+**Guide (FR-6)** : `get_short_epg` est appelé sur la chaîne focalisée, 400 ms après le dernier déplacement. Les réponses sont gardées 30 min en mémoire. Les titres et descriptions sont en **base64 UTF-8**. Les horaires viennent de `start_timestamp` et `stop_timestamp`, jamais des chaînes date-heure, qui n'ont pas de fuseau.
+
+**Replay (FR-10)** : `get_simple_data_table` fournit les programmes avec `has_archive`. L'URL est `/timeshift/{user}/{pass}/{minutes}/{AAAA-MM-JJ:HH-MM}/{id}.ts`, où l'heure de début est exprimée **à l'heure du serveur** (`start_timestamp` + `tzOff`).
+
+## 6. Configuration Tizen (`src/config.xml`)
+- `required_version="5.5"`, profil `tv-samsung`, `<access origin="*" subdomains="true"/>`.
+- Privilèges : `tizen.org/privilege/internet`, `developer.samsung.com/privilege/network.public`, `developer.samsung.com/privilege/avplay`, `tizen.org/privilege/tv.inputdevice`.
+- CSP, reprise de celle d'OpenIPTV, car déclarer une CSP fait ignorer `<access>` :
+  `default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src * blob:; connect-src *; object-src 'self'; frame-src 'none'`.
+  `object-src 'self'` est obligatoire : sinon on a le son sans l'image.
+- `index.html` charge `$WEBAPIS/webapis/webapis.js` pour `avplay`. OpenIPTV ne le fait pas : il faut trancher sur la TV au M0.
+
+## 7. Vérifications
+- `node --test` couvre :
+  - les URL de flux et de replay (encodage des identifiants, extension issue de l'API) ;
+  - `tzOff` et l'horodatage du replay ;
+  - le décodage base64 UTF-8 du guide ;
+  - la normalisation de recherche (« ete » trouve « Été ») ;
+  - les règles de reprise (2 min / 95 %) ;
+  - **une garde de syntaxe** : aucun `?.`, `??` ni worker de type module dans `src/js`, que M69 ne comprendrait pas.
+- Dans Chrome, `tools/mock-xtream.mjs --live 5000 --vod 30000` sert à mesurer NFR-2 et NFR-3 (comptage du DOM).
+- Sur la TV : NFR-1, NFR-4 et NFR-5, mesurés selon le PRD §5.
+
+## 8. Jalon M0, faisabilité (prochain travail)
+1. Installer Tizen Studio, avec les extensions TV et Samsung Certificate (manuel, compte Samsung requis).
+2. Activer le mode développeur sur la TV (Apps, puis `12345`, IP du PC), puis `sdb connect <ip-tv>`.
+3. Créer un certificat Samsung qui inclut le DUID de chaque TV.
+4. App « bonjour » dans `src/` : `config.xml` et `index.html` minimal qui lit avec `avplay` une URL saisie à l'écran (un direct `.ts`, puis un film). Aucun identifiant dans le dépôt.
+5. Relever sur la TV : version de Chromium (`navigator.userAgent`), besoin ou non de `webapis.js`, formats lus ou refusés, `max_connections`.
+
+Sortie du M0 : une vraie vidéo du fournisseur à l'écran de la TV, et ce document corrigé avec les relevés.
+
+## 9. Risques techniques
+- **Mémoire au moment du parse de `get_vod_streams`** (plusieurs dizaines de Mo de JSON) : si le worker sature, passer à une synchronisation par catégorie (`category_id=` sur `get_vod_streams`).
+- **Écart réel entre M69 et la TV** : la garde de syntaxe couvre la syntaxe, pas les API ; tester tôt sur la TV.
+- **`tzOff` faux chez certains panels** (`time_now` absent) : se rabattre sur le fuseau local de la TV, comme le fait APL-TV.
