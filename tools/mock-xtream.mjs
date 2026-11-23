@@ -20,7 +20,16 @@ function rng(seed) {
 
 const WORDS = ['Été', 'Ça', 'Cœur', 'Noël', 'Française', 'Crème', 'Sport', 'Info', 'Cinéma', 'Jeunesse', 'Découverte',
   'Musique', 'Nature', 'Histoire', 'Comédie', 'Drame', 'Action', 'Forêt', 'Océan', 'Château', 'Rêve', 'Nuit', 'Ville', 'Étoile'];
-const LANGS = ['FR', 'BE', 'CH', 'CA', 'UK', 'DE', 'ES', 'IT', 'AR', 'PT'];
+// Category names follow the real panel's conventions ($ = genre), so language and name cleaning are exercised:
+// several categories read the same once cleaned, and the bare "$" / "TOP $" ones state no language.
+const GENRES = ['ACTION', 'COMEDIE', 'DRAME', 'SPORTS', 'NEWS', 'KIDS', 'DOCUMENTARY', 'HORREUR'];
+const CAT_NAMES = {
+  live: ['|FR| $', '|UK| $', '|EU| FRANCE $', '|NA| USA $', '|AR| $', '|DE| $', '$'],
+  vod: ['VOD - $ [FR]', 'VOD - $ [EN]', 'VOD - $ [MULTISUB]', 'VOD - $ [DE]', 'VOD - TOP $'],
+  series: ['SRS - $ [FR]', 'SRS - $ [EN]', 'SRS - $ [MULTISUB]', 'SRS - $ [DE]', 'SRS - $']
+};
+// A quarter of titles carry a prefix; "4K" is not a language and defers to the category.
+const TITLE_PREFIXES = ['FR - ', 'EN - ', 'DE - ', '4K - '];
 const EXTS = ['mp4', 'mkv', 'avi'];
 
 function pad2(n) { return String(n).padStart(2, '0'); }
@@ -36,8 +45,9 @@ export function buildCatalog({ live = 5000, vod = 30000, series = 3000, seed = 4
   // ~30 % of numeric fields arrive as strings, like on many real panels.
   const maybeStr = (n) => (r() < 0.3 ? String(n) : n);
   const title = (i) => {
-    if (r() < 0.01) return `${pick(WORDS)} ${'très long titre '.repeat(12)}${i}`;
-    return `${pick(WORDS)} ${pick(WORDS)} ${i}`;
+    const prefix = r() < 0.25 ? pick(TITLE_PREFIXES) : '';
+    if (r() < 0.01) return `${prefix}${pick(WORDS)} ${'très long titre '.repeat(12)}${i}`;
+    return `${prefix}${pick(WORDS)} ${pick(WORDS)} ${i}`;
   };
   const icon = (kind, i) => {
     const x = r();
@@ -47,9 +57,9 @@ export function buildCatalog({ live = 5000, vod = 30000, series = 3000, seed = 4
     return `/img/${kind}-${i}.svg`;
   };
 
-  function categories(prefix, n) {
+  function categories(type, n) {
     const cats = [];
-    for (let i = 1; i <= n; i++) cats.push({ category_id: String(i), category_name: `${pick(LANGS)} | ${prefix} ${pick(WORDS)} ${i}`, parent_id: 0 });
+    for (let i = 1; i <= n; i++) cats.push({ category_id: String(i), category_name: pick(CAT_NAMES[type]).replace('$', pick(GENRES)), parent_id: 0 });
     return cats;
   }
   // The last two categories stay empty; ~0.5 % of items point at a category the panel never listed.
@@ -58,13 +68,14 @@ export function buildCatalog({ live = 5000, vod = 30000, series = 3000, seed = 4
     return String(1 + Math.floor(r() * Math.max(1, n - 2)));
   }
 
-  const liveCatN = Math.max(3, Math.ceil(live / 100));
-  const vodCatN = Math.max(3, Math.ceil(vod / 500));
-  const seriesCatN = Math.max(3, Math.ceil(series / 100));
+  // At least 8 categories so even a small catalogue mixes languages; capped near the real panel's 142 and 98.
+  const liveCatN = Math.max(8, Math.ceil(live / 60));
+  const vodCatN = Math.max(8, Math.min(150, Math.ceil(vod / 60)));
+  const seriesCatN = Math.max(8, Math.min(100, Math.ceil(series / 12)));
   const c = {
-    liveCats: categories('Chaînes', liveCatN),
-    vodCats: categories('Films', vodCatN),
-    seriesCats: categories('Séries', seriesCatN),
+    liveCats: categories('live', liveCatN),
+    vodCats: categories('vod', vodCatN),
+    seriesCats: categories('series', seriesCatN),
     live: [], vod: [], series: []
   };
   const now = Math.floor(Date.now() / 1000);
@@ -149,14 +160,15 @@ function svg(label, hue) {
 }
 
 export function createMockServer(opts = {}) {
-  const o = { user: 'demo', pass: 'demo', expired: false, video: null, ...opts };
+  // ignoreCategory: answer list requests with the whole list even when a category_id is given, as some panels do.
+  const o = { user: 'demo', pass: 'demo', expired: false, video: null, ignoreCategory: false, ...opts };
   const cat = buildCatalog(o);
   const json = {};
   const cached = (k, fn) => json[k] || (json[k] = JSON.stringify(fn()));
   const liveById = new Map(cat.live.map((c) => [String(c.stream_id), c]));
   const vodById = new Map(cat.vod.map((v) => [String(v.stream_id), v]));
   const seriesById = new Map(cat.series.map((s) => [String(s.series_id), s]));
-  const filterCat = (list, q) => (q.get('category_id') ? list.filter((x) => x.category_id === q.get('category_id')) : list);
+  const filterCat = (list, q) => (q.get('category_id') && !o.ignoreCategory ? list.filter((x) => x.category_id === q.get('category_id')) : list);
 
   function api(q, host) {
     if (q.get('username') !== o.user || q.get('password') !== o.pass) return JSON.stringify({ user_info: { auth: 0 } });

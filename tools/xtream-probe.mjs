@@ -117,7 +117,7 @@ const omit = (o, keys) => (o && typeof o === 'object' ? Object.fromEntries(Objec
 export async function probe(account) {
   const redact = redactor(account);
   const rec = recorder(redact);
-  const KP = load(['xtream.js', 'search.js', 'lang.js', 'sync-worker.js']);
+  const KP = load(['xtream.js', 'search.js', 'lang.js', 'names.js', 'sync-worker.js']);
   const X = KP.xtream;
   const written = [];
   const db = { writeCatalog: (c) => { written.push(c); }, pruneOrphans: () => 0 };
@@ -151,11 +151,12 @@ export async function probe(account) {
         const k = String(it && it.category_id != null ? it.category_id : '').trim();
         (byCat.get(k) || byCat.set(k, []).get(k)).push(String(it.name || ''));
       }
+      // Raw panel names, not the synced ones (cleaned and merged): this report studies what the panel sends.
       // Leading tag of each title ("FR - x", "|4K| x", "[EN] x"): the only per-title language hint panels give.
-      report.categories[t] = c.cats[t].map((k) => {
-        const names = byCat.get(k.id) || [];
-        return { nom: k.name, nombre: k.count, prefixes: top(names.map(prefixOf), 5), exemples: names.slice(0, 2) };
-      });
+      report.categories[t] = [...catName].map(([id, nom]) => {
+        const names = byCat.get(id) || [];
+        return { nom, nombre: names.length, prefixes: top(names.map(prefixOf), 5), exemples: names.slice(0, 2) };
+      }).filter((k) => k.nombre > 0);
     }
 
     const acc = { server: result.server, user: account.user, pass: account.pass };

@@ -7,7 +7,7 @@ Development tools that stay out of the `.wgt` (architecture D8).
 | File | Purpose |
 |---|---|
 | `README.md` | This file |
-| `mock-xtream.mjs` | Fake Xtream Codes panel: seeded catalogue of any size, all `player_api.php` actions the app uses, edge cases (accents, long names, missing icons, numbers as strings, ~5 % archive channels, mp4/mkv/avi, empty and unknown categories), server clock at UTC+01:00 |
+| `mock-xtream.mjs` | Fake Xtream Codes panel: seeded catalogue of any size, all `player_api.php` actions the app uses, edge cases (accents, long names, missing icons, numbers as strings, ~5 % archive channels, mp4/mkv/avi, empty and unknown categories), category names in the real panel's style (`VOD - DRAME [FR]`, `|UK| NEWS`, some without language), a quarter of titles prefixed (`FR - `, `EN - `, `DE - `, `4K - `), `category_id=` filtering (option `ignoreCategory` answers with the whole list, as some panels do), server clock at UTC+01:00 |
 | `xtream-probe.mjs` | Probes a real account through the app's own sync code (`sync-worker.js`), then samples `get_vod_info`, `get_series_info`, `get_short_epg`, `get_simple_data_table`. Prints a summary and writes `rapport.json` (field fill rates, distributions, image hosts, category names, clipped samples) next to the account file. User, password and host are redacted; never opens a stream |
 
 Probe: `node tools/xtream-probe.mjs [compte.txt]`. The account file defaults to `~/.kubeplayer/compte.txt`, three lines `serveur=`, `utilisateur=`, `mot_de_passe=`; the tool refuses a file inside the repo.

@@ -13,11 +13,28 @@ async function withMock(opts, fn) {
   try { return await fn(server.address().port); } finally { await new Promise((r) => server.close(r)); }
 }
 
-function runSync(account) {
-  const KP = load(['xtream.js', 'search.js', 'db.js', 'sync-worker.js']);
-  const posted = [];
+const MODULES = ['xtream.js', 'search.js', 'db.js', 'lang.js', 'names.js', 'sync-worker.js'];
+
+// fetchHook(url) may return a Response to stand in for the panel's answer.
+function runSync(account, langs, fetchHook) {
+  const KP = load(MODULES);
+  const posted = [], urls = [];
+  const fetch = (u, o) => { urls.push(u); return (fetchHook && fetchHook(u)) || globalThis.fetch(u, o); };
   const db = { writes: [], prunes: 0, writeCatalog(c) { this.writes.push(c); return Promise.resolve(); }, pruneOrphans() { this.prunes++; return Promise.resolve(0); } };
-  return KP.sync.run(account, { db, post: (m) => posted.push(plain(m)) }).then((result) => ({ KP, posted, db, result: plain(result) }));
+  return KP.sync.run(account, { db, fetch, post: (m) => posted.push(plain(m)) }, langs).then((result) => ({ KP, posted, db, urls, result: plain(result) }));
+}
+
+const KINDS = [['live', 'liveCats', 'stream_id', 'get_live_streams'], ['vod', 'vodCats', 'stream_id', 'get_vod_streams'], ['series', 'seriesCats', 'series_id', 'get_series']];
+
+// What a language-filtered sync must keep: items of a category in a chosen language or in none, whose title
+// (prefix first, category otherwise) is in a chosen language. Items of an unlisted category are never kept.
+function expectedIds(KP, ref, kind, langs) {
+  const [list, catsKey, idKey] = kind;
+  const catLang = new Map(ref[catsKey].map((k) => [k.category_id, KP.lang.ofCategory(k.category_name)]));
+  return ref[list].filter((it) => {
+    const cl = catLang.get(it.category_id);
+    return cl !== undefined && (cl === '' || langs.includes(cl)) && langs.includes(KP.lang.ofTitle(it.name, cl));
+  }).map((it) => KP.xtream.id(it[idKey])).sort((a, b) => a - b);
 }
 
 test('full sync against the mock panel', async () => {
@@ -44,7 +61,14 @@ test('full sync against the mock panel', async () => {
       assert.ok(cats.every((k) => k.count > 0), `${type}: empty categories dropped`);
       for (const k of cats) assert.equal(c.items[`${type}:${k.id}`].length, k.count);
     }
-    assert.ok(c.cats.live.some((k) => k.name === 'Autres'), 'unknown categories grouped under Autres');
+    let orphans = 0;
+    for (const [type, catsKey] of KINDS) {
+      const listed = new Set(ref[catsKey].map((k) => k.category_id));
+      const n = ref[type].filter((it) => !listed.has(it.category_id)).length;
+      orphans += n;
+      if (n) assert.equal(c.cats[type].find((k) => k.name === 'Autres').count, n, `${type}: unlisted categories grouped under Autres`);
+    }
+    assert.ok(orphans > 0, 'the mock sends some items of unlisted categories');
     const anyLive = Object.keys(c.items).find((k) => k.startsWith('live:'));
     assert.deepEqual(Object.keys(c.items[anyLive][0]).sort(), ['arch', 'archDays', 'epgId', 'icon', 'id', 'name', 'num']);
     assert.ok(c.index.live.every((r) => typeof r[1] === 'number'), 'string ids canonicalised to numbers');
@@ -87,9 +111,89 @@ test('unreachable server: serveur injoignable, nothing written', async () => {
   assert.equal(db.writes.length, 0);
 });
 
+test('language choice: only wanted categories are requested, titles filtered, same-name categories merged', async () => {
+  await withMock({}, async (port) => {
+    const langs = ['fr', 'en'];
+    const { KP, posted, db, urls, result } = await runSync({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, langs);
+    assert.equal(result.type, 'done', JSON.stringify(result));
+    const c = plain(db.writes[0]);
+    const ref = buildCatalog(SIZES);
+    assert.deepEqual(c.meta.langs, langs);
+    for (const kind of KINDS) {
+      const [type, catsKey, , action] = kind;
+      const wanted = ref[catsKey].filter((k) => ['', ...langs].includes(KP.lang.ofCategory(k.category_name))).map((k) => k.category_id);
+      const asked = urls.filter((u) => u.includes(`action=${action}&`)).map((u) => new URL(u).searchParams.get('category_id'));
+      assert.deepEqual(asked.sort(), [...wanted].sort(), `${type}: one request per wanted category, none for the others`);
+      assert.ok(wanted.length < ref[catsKey].length, `${type}: some categories are left out`);
+
+      const kept = c.index[type].map((row) => row[1]).sort((a, b) => a - b);
+      const exp = expectedIds(KP, ref, kind, langs);
+      assert.deepEqual(kept, exp, `${type}: kept titles`);
+      assert.ok(exp.length > 0 && exp.length < ref[type].length, `${type}: the filter keeps some and drops some`);
+      assert.equal(c.meta.counts[type], exp.length);
+
+      const keys = c.cats[type].map((k) => k.country + '|' + k.name);
+      assert.equal(new Set(keys).size, keys.length, `${type}: no two categories read the same`);
+      assert.ok(c.cats[type].length < wanted.length, `${type}: same-name categories were merged`);
+      assert.ok(c.cats[type].every((k) => !/\[|\|/.test(k.name)), `${type}: tags are gone from names`);
+    }
+    const last = (label) => posted.filter((m) => m.label === label && m.parts).pop();
+    for (const label of ['Chaînes', 'Films', 'Séries']) assert.equal(last(label).part, last(label).parts, `${label}: progress reaches the end`);
+    assert.ok(c.cats.live.some((k) => k.country === 'Royaume-Uni'), 'live categories keep their country');
+  });
+});
+
+test('panel that ignores category_id: its first whole answer is used, same result, no more requests', async () => {
+  const langs = ['fr', 'en'];
+  const runs = [];
+  for (const ignoreCategory of [false, true]) {
+    await withMock({ ignoreCategory }, async (port) => {
+      runs.push(await runSync({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, langs));
+    });
+  }
+  const [normal, ignoring] = runs;
+  assert.equal(ignoring.result.type, 'done', JSON.stringify(ignoring.result));
+  const ids = (r) => Object.fromEntries(['live', 'vod', 'series'].map((t) => [t, plain(r.db.writes[0]).index[t].map((x) => x[1]).sort((a, b) => a - b)]));
+  assert.deepEqual(ids(ignoring), ids(normal));
+  for (const [, , , action] of KINDS) {
+    assert.ok(ignoring.urls.filter((u) => u.includes(`action=${action}&`)).length <= 2, `${action}: at most the requests already in flight`);
+  }
+});
+
+test('a failing category request stops the sync: error reported, nothing written, no runaway requests', async () => {
+  await withMock({}, async (port) => {
+    let n = 0;
+    const hook = (u) => (u.includes('category_id=') && ++n === 3 ? Promise.resolve(new Response('', { status: 500 })) : null);
+    const { result, db, urls } = await runSync({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, ['fr'], hook);
+    assert.deepEqual(result, { type: 'error', reason: 'http', message: 'le serveur a répondu une erreur (HTTP 500)' });
+    assert.equal(db.writes.length, 0);
+    assert.ok(urls.filter((u) => u.includes('category_id=')).length <= 4, 'the other worker stops after its current request');
+  });
+});
+
+test('languages on offer: from the category lists only, French, English, VO and not stated first', async () => {
+  await withMock({}, async (port) => {
+    const KP = load(MODULES);
+    const urls = [];
+    const fetch = (u, o) => { urls.push(u); return globalThis.fetch(u, o); };
+    const r = plain(await KP.sync.languages({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { fetch, post() {} }));
+    assert.equal(r.type, 'langs', JSON.stringify(r));
+    assert.deepEqual(r.langs.slice(0, 4).map((l) => l.code), ['fr', 'en', 'multi', '']);
+    assert.equal(r.langs[3].label, 'Langue non indiquée');
+    const ref = buildCatalog(SIZES);
+    for (const [type, catsKey] of KINDS) {
+      for (const row of r.langs) {
+        const n = ref[catsKey].filter((k) => KP.lang.ofCategory(k.category_name) === row.code).length;
+        assert.equal(row.cats[type], n, `${type} ${row.code}`);
+      }
+    }
+    assert.ok(urls.every((u) => !/get_(live_streams|vod_streams|series)&/.test(u)), 'no item list is downloaded');
+  });
+});
+
 test('a failed write is reported and not followed by a prune', async () => {
   await withMock({ live: 5, vod: 5, series: 5 }, async (port) => {
-    const KP = load(['xtream.js', 'search.js', 'db.js', 'sync-worker.js']);
+    const KP = load(MODULES);
     let pruned = false;
     const db = { writeCatalog: () => Promise.reject(new Error('QuotaExceededError')), pruneOrphans: () => { pruned = true; } };
     const r = plain(await KP.sync.run({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { db, post() {} }));

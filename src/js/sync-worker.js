@@ -1,20 +1,19 @@
 var KP = self.KP || (self.KP = {});
-// In the worker nothing is loaded yet; Node tests load the three modules themselves before this file.
-if (!KP.xtream) importScripts('xtream.js', 'search.js', 'db.js');
+// In the worker nothing is loaded yet; Node tests load the modules themselves before this file.
+if (!KP.xtream) importScripts('xtream.js', 'search.js', 'db.js', 'lang.js', 'names.js');
 
 KP.sync = (function () {
   'use strict';
 
   var X = KP.xtream;
-  var AUTH_MS = 15000, LIST_MS = 240000;
+  var AUTH_MS = 15000, LIST_MS = 240000, CAT_MS = 60000;
+  // Category requests in flight at once: twice as fast as one by one, without hammering the panel.
+  var POOL = 2;
   var OTHER_ID = '__autres', OTHER_NAME = 'Autres';
-  var STEPS = [
-    ['get_live_categories', 'Catégories des chaînes'],
-    ['get_live_streams', 'Chaînes'],
-    ['get_vod_categories', 'Catégories des films'],
-    ['get_vod_streams', 'Films'],
-    ['get_series_categories', 'Catégories des séries'],
-    ['get_series', 'Séries']
+  var TYPES = [
+    { type: 'live', cats: 'get_live_categories', items: 'get_live_streams', slim: X.slimLive, labels: ['Catégories des chaînes', 'Chaînes'] },
+    { type: 'vod', cats: 'get_vod_categories', items: 'get_vod_streams', slim: X.slimVod, labels: ['Catégories des films', 'Films'] },
+    { type: 'series', cats: 'get_series_categories', items: 'get_series', slim: X.slimSeries, labels: ['Catégories des séries', 'Séries'] }
   ];
 
   function fail(reason, message) { var e = new Error(message); e.reason = reason; return e; }
@@ -67,33 +66,57 @@ KP.sync = (function () {
     return next();
   }
 
-  function asList(v) {
-    if (Array.isArray(v)) return v;
-    if (v == null || (typeof v === 'object' && Object.keys(v).length === 0)) return [];
-    throw fail('format', 'réponse du serveur illisible');
+  function fetchList(env, acc, action, params, ms) {
+    return getJson(env, X.apiUrl(acc, action, params), ms).then(function (json) {
+      if (json && json.user_info && !Array.isArray(json)) throw fail('auth', 'identifiants refusés');
+      if (Array.isArray(json)) return json;
+      if (json == null || (typeof json === 'object' && Object.keys(json).length === 0)) return [];
+      throw fail('format', 'réponse du serveur illisible');
+    });
   }
 
-  // Server order is kept; empty categories are dropped; items whose category is unknown land in "Autres".
-  function group(type, rawCats, rawItems, slim) {
-    var byId = {}, order = [], items = {}, flat = [];
+  function categoriesOf(rawCats) {
+    var seen = {}, out = [];
     rawCats.forEach(function (c) {
       var id = String(c && c.category_id != null ? c.category_id : '').trim();
-      if (!id || byId[id]) return;
-      byId[id] = { id: id, name: String(c.category_name == null ? '' : c.category_name).trim() || 'Sans nom', count: 0 };
-      order.push(byId[id]);
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      var name = String(c.category_name == null ? '' : c.category_name).trim() || 'Sans nom';
+      out.push({ id: id, name: name, lang: KP.lang.ofCategory(name) });
     });
-    rawItems.forEach(function (raw) {
-      if (!raw || typeof raw !== 'object') return;
-      var s = slim(raw), cid = String(raw.category_id == null ? '' : raw.category_id).trim();
-      if (!byId[cid]) {
-        cid = OTHER_ID;
-        if (!byId[cid]) byId[cid] = { id: OTHER_ID, name: OTHER_NAME, count: 0 };
-      }
-      byId[cid].count++;
-      (items[type + ':' + cid] || (items[type + ':' + cid] = [])).push(s);
-      flat.push({ id: s.id, name: s.name, catId: cid });
+    return out;
+  }
+
+  // Categories that read the same once cleaned ("Action [FR]", "Action [EN]") become one, in server order, under
+  // the id of the first; an item listed twice in it counts once. With languages chosen, an item is kept when its
+  // category is wanted and its title is in one of them; otherwise unknown categories land in "Autres".
+  function group(type, cats, parts, slim, langs) {
+    var byId = {}, merged = {}, order = [], items = {}, inCat = {}, seen = {}, flat = [];
+    function target(key, id, name, country) {
+      if (!merged[key]) order.push(merged[key] = { id: id, name: name, country: country, count: 0 });
+      return merged[key];
+    }
+    cats.forEach(function (c) {
+      var n = KP.names.category(c.name), country = type === 'live' ? n.country : '';
+      byId[c.id] = { cat: target(country + '\n' + n.name, c.id, n.name, country), lang: c.lang };
     });
-    if (byId[OTHER_ID]) order.push(byId[OTHER_ID]);
+    parts.forEach(function (part) {
+      part.list.forEach(function (raw) {
+        if (!raw || typeof raw !== 'object') return;
+        // Listed under the requested category when it belongs there, possibly through category_ids only.
+        var src = byId[part.cid && belongs(raw, part.cid) ? part.cid : String(raw.category_id == null ? '' : raw.category_id).trim()];
+        if (langs && (!src || (src.lang && langs.indexOf(src.lang) < 0) || langs.indexOf(KP.lang.ofTitle(raw.name, src.lang)) < 0)) return;
+        var cat = src ? src.cat : target('\n' + OTHER_NAME, OTHER_ID, OTHER_NAME, '');
+        var s = slim(raw);
+        if (inCat[cat.id + '\n' + s.id]) return;
+        inCat[cat.id + '\n' + s.id] = true;
+        cat.count++;
+        (items[type + ':' + cat.id] || (items[type + ':' + cat.id] = [])).push(s);
+        if (seen[s.id]) return;
+        seen[s.id] = true;
+        flat.push({ id: s.id, name: s.name, catId: cat.id });
+      });
+    });
     return {
       cats: order.filter(function (c) { return c.count > 0; }),
       items: items,
@@ -102,41 +125,106 @@ KP.sync = (function () {
     };
   }
 
-  function run(account, env) {
+  // Runs the tasks with at most `size` in flight; after a failure the others stop at their current request.
+  function pool(tasks, size) {
+    var next = 0, failed = null;
+    function worker() {
+      if (failed || next >= tasks.length) return Promise.resolve();
+      return tasks[next++]().then(worker, function (e) { failed = failed || e; });
+    }
+    var running = [];
+    for (var i = 0; i < Math.min(size, tasks.length); i++) running.push(worker());
+    return Promise.all(running).then(function () { if (failed) throw failed; });
+  }
+
+  function belongs(raw, id) {
+    return String(raw.category_id).trim() === id || (Array.isArray(raw.category_ids) && raw.category_ids.map(String).indexOf(id) >= 0);
+  }
+  // Most items of the answer belong to the requested category.
+  function inCategory(list, id) {
+    var hits = 0;
+    list.forEach(function (raw) { if (raw && belongs(raw, id)) hits++; });
+    return hits * 2 >= list.length;
+  }
+
+  // One request per wanted category. A panel that ignores category_id answers with the whole list: that answer is
+  // used as such and the remaining requests are skipped.
+  function byCategory(env, acc, t, wanted, step) {
+    var parts = [], whole = null, done = 0;
+    var tasks = wanted.map(function (c, k) {
+      return function () {
+        if (whole) return Promise.resolve();
+        return fetchList(env, acc, t.items, { category_id: c.id }, CAT_MS).then(function (list) {
+          if (whole) return;
+          if (!inCategory(list, c.id)) { whole = list; return; }
+          parts[k] = { cid: c.id, list: list };
+          env.post({ type: 'progress', step: step, label: t.labels[1], part: ++done, parts: wanted.length });
+        });
+      };
+    });
+    return pool(tasks, POOL).then(function () {
+      return whole ? [{ cid: null, list: whole }] : parts.filter(Boolean);
+    });
+  }
+
+  function syncType(env, acc, t, step, langs) {
+    env.post({ type: 'progress', step: step, label: t.labels[0] });
+    return fetchList(env, acc, t.cats, null, LIST_MS).then(function (rawCats) {
+      var cats = categoriesOf(rawCats);
+      env.post({ type: 'progress', step: step + 1, label: t.labels[1] });
+      var got = langs
+        ? byCategory(env, acc, t, cats.filter(function (c) { return !c.lang || langs.indexOf(c.lang) >= 0; }), step + 1)
+        : fetchList(env, acc, t.items, null, LIST_MS).then(function (list) { return [{ cid: null, list: list }]; });
+      return got.then(function (parts) { return group(t.type, cats, parts, t.slim, langs); });
+    });
+  }
+
+  function defaults(env) {
     env = env || {};
     env.fetch = env.fetch || function (u, o) { return self.fetch(u, o); };
     env.db = env.db || KP.db;
     env.post = env.post || function (m) { self.postMessage(m); };
     env.now = env.now || Date.now;
-    var acc, info, raw = [];
+    return env;
+  }
+
+  function reportError(env) {
+    return function (e) {
+      var msg = { type: 'error', reason: e.reason || 'unknown', message: e.reason ? e.message : 'erreur inattendue pendant la synchronisation' };
+      env.post(msg);
+      return msg;
+    };
+  }
+
+  // langs: language codes to keep ('' = not stated), downloaded category by category; null downloads everything.
+  function run(account, env, langs) {
+    env = defaults(env);
+    langs = Array.isArray(langs) ? langs : null;
+    var acc, info, groups = [];
 
     return authenticate(env, account).then(function (a) {
       acc = a.account;
       info = a.info;
       var chain = Promise.resolve();
-      STEPS.forEach(function (step, i) {
-        chain = chain.then(function () {
-          env.post({ type: 'progress', step: i + 1, label: step[1] });
-          return getJson(env, X.apiUrl(acc, step[0]), LIST_MS);
-        }).then(function (json) {
-          if (json && json.user_info && !Array.isArray(json)) throw fail('auth', 'identifiants refusés');
-          raw[i] = asList(json);
-        });
+      TYPES.forEach(function (t, i) {
+        chain = chain.then(function () { return syncType(env, acc, t, 2 * i + 1, langs); }).then(function (g) { groups[i] = g; });
       });
       return chain;
     }).then(function () {
-      var live = group('live', raw[0], raw[1], X.slimLive);
-      var vod = group('vod', raw[2], raw[3], X.slimVod);
-      var series = group('series', raw[4], raw[5], X.slimSeries);
-      raw = null;
-      var counts = { live: live.count, vod: vod.count, series: series.count };
-      var items = {};
-      [live, vod, series].forEach(function (g) { Object.keys(g.items).forEach(function (k) { items[k] = g.items[k]; }); });
+      var counts = {}, cats = {}, index = {}, items = {};
+      TYPES.forEach(function (t, i) {
+        var g = groups[i];
+        counts[t.type] = g.count;
+        cats[t.type] = g.cats;
+        index[t.type] = g.index;
+        Object.keys(g.items).forEach(function (k) { items[k] = g.items[k]; });
+      });
+      groups = null;
       var catalog = {
-        meta: { at: env.now(), counts: counts, account: { exp: info.exp, maxConn: info.maxConn, status: info.status }, tzOff: info.tzOff },
-        cats: { live: live.cats, vod: vod.cats, series: series.cats },
+        meta: { at: env.now(), counts: counts, langs: langs, account: { exp: info.exp, maxConn: info.maxConn, status: info.status }, tzOff: info.tzOff },
+        cats: cats,
         items: items,
-        index: { live: live.index, vod: vod.index, series: series.index }
+        index: index
       };
       return Promise.resolve(env.db.writeCatalog(catalog)).catch(function () {
         throw fail('storage', 'enregistrement du catalogue impossible sur le téléviseur');
@@ -148,18 +236,44 @@ KP.sync = (function () {
         env.post(done);
         return done;
       });
-    }).catch(function (e) {
-      var msg = { type: 'error', reason: e.reason || 'unknown', message: e.reason ? e.message : 'erreur inattendue pendant la synchronisation' };
-      env.post(msg);
-      return msg;
-    });
+    }).catch(reportError(env));
   }
 
-  return { run: run, group: group };
+  // First launch: the languages found in the three category lists, with their number of categories per type.
+  // No item is downloaded; French, English, VO and "not stated" come first, then the others by size.
+  function languages(account, env) {
+    env = defaults(env);
+    var FIRST = ['fr', 'en', 'multi', ''];
+    function rank(row) { var i = FIRST.indexOf(row.code); return i < 0 ? FIRST.length : i; }
+    function size(row) { return row.cats.live + row.cats.vod + row.cats.series; }
+
+    return authenticate(env, account).then(function (a) {
+      return Promise.all(TYPES.map(function (t) { return fetchList(env, a.account, t.cats, null, LIST_MS); }));
+    }).then(function (lists) {
+      var by = {};
+      lists.forEach(function (raw, i) {
+        categoriesOf(raw).forEach(function (c) {
+          var row = by[c.lang] || (by[c.lang] = { code: c.lang, label: KP.lang.label(c.lang), cats: { live: 0, vod: 0, series: 0 } });
+          row.cats[TYPES[i].type]++;
+        });
+      });
+      var rows = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) {
+        return rank(a) - rank(b) || size(b) - size(a);
+      });
+      var msg = { type: 'langs', langs: rows };
+      env.post(msg);
+      return msg;
+    }).catch(reportError(env));
+  }
+
+  return { run: run, languages: languages };
 })();
 
 if (typeof importScripts === 'function') {
   self.onmessage = function (e) {
-    if (e.data && e.data.account) KP.sync.run(e.data.account);
+    var d = e.data || {};
+    if (!d.account) return;
+    if (d.ask === 'langs') KP.sync.languages(d.account);
+    else KP.sync.run(d.account, null, d.langs);
   };
 }
