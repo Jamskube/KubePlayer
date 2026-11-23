@@ -6,3 +6,7 @@ research/samples/
 /graft/
 .agent/
 .playwright-mcp/
+
+# Tizen build output and signed packages
+.buildResult/
+*.wgt

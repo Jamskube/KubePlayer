@@ -1,5 +1,5 @@
 // Fake Xtream Codes panel for development and tests. Zero dependencies, deterministic (seeded) catalogue.
-// Usage: node tools/mock-xtream.mjs --port 8780 --live 5000 --vod 30000 --series 3000 --user demo --pass demo [--expired] [--video <url|file>]
+// Usage: node tools/mock-xtream.mjs --port 8780 --live 5000 --vod 30000 --series 3000 --user demo --pass demo [--expired] [--video <url|file>] [--report <file>]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -241,6 +241,18 @@ export function createMockServer(opts = {}) {
   return http.createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     const u = new URL(req.url, 'http://x');
+    if (req.method === 'POST' && u.pathname === '/report') {
+      // M0 test bench on the TV posts its findings here (already redacted on the TV).
+      let body = '';
+      req.on('data', (c) => { body += c; if (body.length > 2e6) req.destroy(); });
+      req.on('end', () => {
+        if (o.report) fs.writeFileSync(o.report, body);
+        console.log(`rapport reçu : ${body.length} octets${o.report ? ` → ${o.report}` : ''}`);
+        res.writeHead(204);
+        res.end();
+      });
+      return;
+    }
     if (u.pathname === '/player_api.php') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       const host = req.headers.host || 'localhost';
@@ -260,7 +272,7 @@ export function createMockServer(opts = {}) {
 }
 
 function parseArgs(argv) {
-  const a = { port: 8780, live: 5000, vod: 30000, series: 3000, user: 'demo', pass: 'demo', expired: false, video: null, seed: 42 };
+  const a = { port: 8780, live: 5000, vod: 30000, series: 3000, user: 'demo', pass: 'demo', expired: false, video: null, seed: 42, report: null };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i].replace(/^--/, '');
     if (k === 'expired') a.expired = true;

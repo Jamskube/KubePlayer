@@ -12,7 +12,7 @@ Development tools that stay out of the `.wgt` (architecture D8).
 
 Probe: `node tools/xtream-probe.mjs [compte.txt]`. The account file defaults to `~/.kubeplayer/compte.txt`, three lines `serveur=`, `utilisateur=`, `mot_de_passe=`; the tool refuses a file inside the repo.
 
-Run: `node tools/mock-xtream.mjs --port 8780 --live 5000 --vod 30000 --series 3000 --user demo --pass demo [--expired] [--video <url|file>]`.
+Run: `node tools/mock-xtream.mjs --port 8780 --live 5000 --vod 30000 --series 3000 --user demo --pass demo [--expired] [--video <url|file>] [--report <file>]`. With `--report`, a `POST /report` (sent by the M0 bench on the TV) is written to that file.
 Stream paths (`/live`, `/movie`, `/series`, `/timeshift`) redirect to `--video` (URL) or serve it with Range support (local file); without `--video` they answer 404. Icons are SVGs served at `/img/`, some deliberately missing. Also importable: `createMockServer(opts)`, `buildCatalog(opts)`.
 
 ## Dependencies

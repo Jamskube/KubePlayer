@@ -7,6 +7,10 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | File | Purpose |
 |---|---|
 | `README.md` | This file |
+| `config.xml` | Tizen manifest: app id `KubPlay001.KubePlayer`, TV privileges (internet, avplay, productinfo, inputdevice), CSP (architecture §6) |
+| `index.html`, `icon.png` | M0 test bench page and app icon; the page is replaced by the real app after M0 |
+| `js/m0.js` | `KP.m0`, throwaway M0 bench (architecture §8): device facts, fr+en sync timing, live `.ts`/`.m3u8` and film playback, picture format, redacted report POSTed to the PC's mock server; "Test réseau" tries page/worker × fetch/XHR |
+| `js/m0-net-worker.js` | Worker half of the M0 network test |
 | `js/xtream.js` | `KP.xtream`, pure: server candidates, API/stream/timeshift URLs, account parsing (`tzOff`), base64 guide text, slim catalog shapes |
 | `js/search.js` | `KP.search`, pure: accent/case-free normalisation, search index rows, ranked substring search |
 | `js/lang.js` | `KP.lang`, pure: language of a title from its category name and title prefix, French labels (FR-15); used by the sync |
