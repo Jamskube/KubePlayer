@@ -161,9 +161,10 @@ Priorité : P2
 Description : choisir les langues à garder ; seule cette partie du catalogue est téléchargée et affichée.
 User story : en tant que propriétaire, je veux ne garder que le français et l'anglais, pour une synchronisation qui tienne sur la TV et des listes sans contenus que personne ne comprend.
 Acceptation :
-- Étant donné la première connexion réussie, quand l'app a lu les catégories, alors elle propose les langues détectées, Français coché par défaut. « VO sous-titrée » (catégories `[MULTISUB]`) et « Langue non indiquée » sont deux choix à part.
+- Étant donné la première connexion réussie, quand l'app a lu les catégories, alors elle propose les langues détectées, Français coché par défaut, chacune avec son nombre de catégories de chaînes, films et séries (le nombre de titres n'est connu qu'après la synchronisation). « VO sous-titrée » (catégories `[MULTISUB]`) et « Langue non indiquée » sont deux choix à part.
 - Étant donné un titre qui commence par un code de langue (« EN - … », « FR| … »), alors ce code fait foi, même si la catégorie en indique une autre. Sinon, c'est la langue de la catégorie : étiquette (`[FR]`, `|UK|`), mot (« ENGLISH », « FRANCE ») ou pays (« USA »). Sinon : « Langue non indiquée ». Un préfixe qui n'est pas une langue (« 4K - », « NF - ») renvoie à la catégorie.
-- Étant donné des langues choisies, quand l'app synchronise, alors elle ne télécharge que les catégories de ces langues et celles sans langue indiquée, une catégorie à la fois, et ne garde que les titres des langues choisies.
+- Étant donné des langues choisies, quand l'app synchronise, alors elle ne télécharge que les catégories de ces langues et celles sans langue indiquée, catégorie par catégorie, et ne garde que les titres des langues choisies. Mesure du 2026-11-23 sur le compte réel, français et anglais, depuis le PC : 8 267 chaînes, 24 037 films et 9 465 séries gardés ; 24,2 Mo reçus au lieu de 79 ; 24 s.
+- Étant donné un panel qui ignore le filtre par catégorie, alors sa première réponse (la liste entière) sert telle quelle, sans autre requête, et le résultat est le même.
 - Étant donné Réglages > Langues, quand je modifie le choix, alors une resynchronisation l'applique.
 - Mesure sur le catalogue réel du 2026-11-23 (`src/js/lang.js` via `tools/xtream-probe.mjs`) : une langue est trouvée pour 99,8 % des films, 98,8 % des séries et 89,6 % des chaînes.
 Priorité : P0 (le catalogue réel fait 3,5 à 8 fois la référence ; le télécharger en entier risque de saturer la mémoire de la TV)

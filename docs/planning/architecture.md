@@ -39,7 +39,7 @@ src/                      empaqueté tel quel en .wgt
     keys.js               codes de touches + tizen.tvinputdevice.registerKey
     xtream.js             PUR : URL d'API et de flux, lecture du compte, décodage du guide, horodatage du replay
     db.js                 IndexedDB : lectures par catégorie, favoris, reprise
-    sync-worker.js        worker classique : 6 téléchargements → allègement → une transaction
+    sync-worker.js        worker classique : catégories → titres par catégorie et par langue → allègement → une transaction
     player.js             avplay : open/close, suspend/restore, pistes, surveillance du flux
     list.js               liste/grille virtualisée + focus par index
     search.js             PUR : normalisation (casse, accents) + recherche
@@ -71,10 +71,10 @@ NOTICE.md                 attributions MIT
 ## 5. Flux principaux
 
 **Synchronisation (FR-1)**
-1. `main` lance `sync-worker` avec les identifiants.
+1. Au premier lancement, `main` demande au worker les langues (`{ask: 'langs'}`) : il ne lit que les 3 listes de catégories et renvoie, par langue, le nombre de catégories de chaînes, films et séries (FR-15). Ensuite `main` lance `sync-worker` avec les identifiants et les langues choisies.
 2. Le worker appelle d'abord `player_api.php` pour vérifier le compte. Il en tire `tzOff`, l'écart entre l'heure du serveur et UTC : `server_info.time_now` lu comme UTC, moins `timestamp_now`, arrondi au quart d'heure (pattern APL-TV `data.js:124`).
-3. Il télécharge ensuite les 6 listes à la suite, avec un délai de 240 s chacune et un message de progression à chaque étape.
-4. Il allège les données, découpe par catégorie et construit l'index de recherche, puis écrit tout en une seule transaction.
+3. Pour chaque type, il lit la liste des catégories, puis demande les titres catégorie par catégorie (`category_id=`, 2 requêtes à la fois, 60 s chacune) : catégories des langues choisies et catégories sans langue indiquée. Il garde un titre si son préfixe (« FR - ») ou, à défaut, sa catégorie est dans une langue choisie. Un panel qui ignore `category_id` renvoie la liste entière : cette réponse est alors utilisée telle quelle et les autres requêtes sont annulées. Sans choix de langue, il télécharge les listes entières (240 s chacune).
+4. Il allège les données, nettoie les noms de catégories et fusionne celles qui se lisent pareil (FR-17), construit l'index de recherche, puis écrit tout en une seule transaction.
 5. En cas d'échec, l'ancien cache reste intact et un message d'erreur s'affiche.
 
 **Lecture (FR-2 à FR-5)**
@@ -137,7 +137,7 @@ Source : tableau « Web Engine Specifications » de Samsung (5.5 = M69, 6.0 = M7
 Budget (guide mémoire Samsung) : une image 1920×1080 décodée coûte environ 8,3 Mo, et chaque calque composité w×h×4 octets. Images redimensionnées à leur taille d'affichage, `will-change` posé seulement pendant une animation, pas de grandes ombres floues.
 
 ## 9. Risques techniques
-- **Mémoire au moment du parse de `get_vod_streams`** (plusieurs dizaines de Mo de JSON) : si le worker sature, passer à une synchronisation par catégorie (`category_id=` sur `get_vod_streams`).
+- **Mémoire au moment du parse de `get_vod_streams`** (plusieurs dizaines de Mo de JSON) : traité par la synchronisation par catégorie (voir §5). Mesure du 2026-11-23, français et anglais, depuis le PC : 227 requêtes, 24,2 Mo reçus au lieu de 79, réponse la plus grosse 3,9 Mo, pic du tas JavaScript 43 Mo, 24 s. Le panel respecte `category_id`. Reste à mesurer sur la TV.
   Mesure du 2026-11-23 sur le compte réel du propriétaire (`tools/xtream-probe.mjs`, depuis le PC) : 21 799 chaînes, 106 298 films, 25 486 séries, soit 3,5 à 8 fois le catalogue de test. JSON reçu : 7,1 Mo pour les chaînes, 41,8 Mo pour les films et 29,9 Mo pour les séries, en 15 s au total. La synchro de l'app passe sans erreur dans Node. Le catalogue mêle une vingtaine de langues : les catégories françaises ne font qu'environ 1 400 chaînes, 8 900 films et 4 700 séries. Une synchro limitée aux catégories choisies diviserait donc le volume par dix environ.
 - **Écart réel entre M69 et la TV** : la garde de syntaxe couvre la syntaxe, pas les API ; tester tôt sur la TV.
 - **`tzOff` faux chez certains panels** (`time_now` absent) : se rabattre sur le fuseau local de la TV, comme le fait APL-TV.
