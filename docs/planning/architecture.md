@@ -3,7 +3,7 @@
 Date : 2026-11-23 · Statut : Draft · Contrat produit : `docs/planning/PRD.md` (v1.0) · Études : `research/README.md`
 
 ## 1. Contraintes qui décident de tout
-- **Moteur web** : Tizen 5.5 embarque Chromium M69 (spécifications web engine de Samsung ; à confirmer sur la TV au M0). Conséquences :
+- **Moteur web** : plancher Tizen 6.5 = Chromium M85 (cible révisée, voir §8bis ; à confirmer au M0). Le JS reste volontairement au niveau M69 par prudence :
   - modules ES natifs : oui ;
   - async/await : oui ;
   - optional chaining `?.` et opérateur `??` : non ;
@@ -17,7 +17,7 @@ Date : 2026-11-23 · Statut : Draft · Contrat produit : `docs/planning/PRD.md` 
 
 | # | Décision | Alternative écartée | Pourquoi |
 |---|---|---|---|
-| D1 | JavaScript ES2017 sans framework ni étape de build ; modules ES natifs | React/Solid + TS + Vite (OpenIPTV, nyx) | Moins de code et d'outillage ; le moteur M69 lit les modules directement. On garde les patterns de ces apps, pas leur stack. |
+| D1 | JavaScript ES2017 sans framework ni étape de build ; **scripts classiques** sous un espace de noms global `KP` (un fichier = `KP.xxx`), pas de modules ES | React/Solid + TS + Vite (OpenIPTV, nyx) ; modules ES natifs | Moins de code et d'outillage. Sous M69, un worker ne peut pas importer de module (les workers de type module arrivent avec Chrome 80) : en scripts classiques, le même fichier se charge dans la page (`<script>`), dans le worker (`importScripts`) et dans les tests Node (`node:vm`). |
 | D2 | Catalogue dans IndexedDB, découpé **par catégorie** ; `localStorage` réservé aux identifiants et réglages | Un seul gros enregistrement ; `localStorage` | Un démarrage en 3 s au plus (NFR-1) impose de ne lire que ce qu'on affiche. `localStorage` est limité à environ 5 Mo. |
 | D3 | Synchronisation dans un Web Worker classique, qui écrit lui-même dans IndexedDB en **une transaction** | Parse sur le thread principal | La télécommande doit répondre en 200 ms au plus pendant la synchro (NFR-2). Une transaction unique rend la mise à jour atomique : un échec laisse l'ancien cache intact. |
 | D4 | Un module `player` unique autour de `webapis.avplay`, avec un jeton de génération ; `<video>` hors TV pour le développement | Plusieurs instances, ou hls.js | NFR-6 (jamais deux flux). Le jeton ignore les rappels d'un flux déjà abandonné. hls.js ne lit ni `.ts` brut ni mkv. |
@@ -30,7 +30,7 @@ Date : 2026-11-23 · Statut : Draft · Contrat produit : `docs/planning/PRD.md` 
 
 ```
 src/                      empaqueté tel quel en .wgt
-  config.xml              privilèges, CSP, Tizen 5.5
+  config.xml              privilèges, CSP, Tizen 6.5
   index.html              un seul document ; l'<object> avplay vit ici
   css/app.css             thème 10-foot (texte ≥ 24 px, focus contrasté)
   img/icon.png
@@ -43,6 +43,8 @@ src/                      empaqueté tel quel en .wgt
     player.js             avplay : open/close, suspend/restore, pistes, surveillance du flux
     list.js               liste/grille virtualisée + focus par index
     search.js             PUR : normalisation (casse, accents) + recherche
+    lang.js               PUR : langue d'un titre d'après sa catégorie et son préfixe (FR-15)
+    names.js              PUR : nom affiché d'une catégorie, pays à part pour le direct (FR-17)
     screens/              login, home, live, vod, series, detail, player-ui, search-ui, settings
 tools/mock-xtream.mjs     serveur Xtream factice (taille de catalogue paramétrable)
 test/*.test.mjs           node --test
@@ -88,7 +90,7 @@ NOTICE.md                 attributions MIT
 **Replay (FR-10)** : `get_simple_data_table` fournit les programmes avec `has_archive`. L'URL est `/timeshift/{user}/{pass}/{minutes}/{AAAA-MM-JJ:HH-MM}/{id}.ts`, où l'heure de début est exprimée **à l'heure du serveur** (`start_timestamp` + `tzOff`).
 
 ## 6. Configuration Tizen (`src/config.xml`)
-- `required_version="5.5"`, profil `tv-samsung`, `<access origin="*" subdomains="true"/>`.
+- `required_version="6.5"`, profil `tv-samsung`, `<access origin="*" subdomains="true"/>`.
 - Privilèges : `tizen.org/privilege/internet`, `developer.samsung.com/privilege/network.public`, `developer.samsung.com/privilege/avplay`, `tizen.org/privilege/tv.inputdevice`.
 - CSP, reprise de celle d'OpenIPTV, car déclarer une CSP fait ignorer `<access>` :
   `default-src 'self'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src * blob:; connect-src *; object-src 'self'; frame-src 'none'`.
@@ -102,7 +104,7 @@ NOTICE.md                 attributions MIT
   - le décodage base64 UTF-8 du guide ;
   - la normalisation de recherche (« ete » trouve « Été ») ;
   - les règles de reprise (2 min / 95 %) ;
-  - **une garde de syntaxe** : aucun `?.`, `??` ni worker de type module dans `src/js`, que M69 ne comprendrait pas.
+  - **une garde de syntaxe** : aucun `?.`, `??`, `import` ni `export` dans `src/js`, que M69 ou un worker classique ne comprendraient pas.
 - Dans Chrome, `tools/mock-xtream.mjs --live 5000 --vod 30000` sert à mesurer NFR-2 et NFR-3 (comptage du DOM).
 - Sur la TV : NFR-1, NFR-4 et NFR-5, mesurés selon le PRD §5.
 
@@ -115,7 +117,27 @@ NOTICE.md                 attributions MIT
 
 Sortie du M0 : une vraie vidéo du fournisseur à l'écran de la TV, et ce document corrigé avec les relevés.
 
+## 8bis. CSS sur la cible (Tizen 6.5+, Chromium M85)
+**Cible révisée le 2026-11-23** : la TV du propriétaire est « probablement de 2023 » (Tizen 7.0, M94). Le plancher est fixé à **Tizen 6.5 (2022, M85)**, à confirmer au M0 par `navigator.userAgent`. Le JS reste en ES2017 et en scripts classiques (D1) : cela ne coûte rien et protège si la TV s'avère plus ancienne.
+
+Source : tableau « Web Engine Specifications » de Samsung (5.5 = M69, 6.0 = M76, 6.5 = M85, 7.0 = M94, 8.0 = M108, 9.0 = M120), caniuse, et les clones dans `research/clones` (citations : `research/README.md`).
+
+| Propriété | Sur M85 | Règle chez nous |
+|---|---|---|
+| `backdrop-filter` | Oui (depuis M76) | Autorisé sur **1 ou 2 éléments fixes** (barre de navigation), jamais animé, jamais au-dessus de la vidéo. nyx-tv et VexonTV l'évitent pour raisons de performance : à mesurer au M0. Repli : verre simulé (ci-dessous). |
+| `gap` en flexbox | Oui (depuis M84) | Autorisé. Sur M69/M76, il serait ignoré en silence : c'est la première chose à vérifier si la TV s'avère plus ancienne. |
+| `inset` (M87), `aspect-ratio` (M88), `clamp()` (M79 : OK) | `inset` et `aspect-ratio` : non | `top/right/bottom/left` ; tailles en px (l'écran fait toujours 1920×1080) |
+| `filter: blur()` | Oui | Seulement sur un calque statique, jamais animé |
+| `mask-image` | Préfixe `-webkit-` seulement | Écrire `-webkit-mask-image` |
+| Animations | — | Transitions et keyframes CSS sur `transform` et `opacity` uniquement ; pas de `linear()` (M113) |
+| Filtres SVG (déplacement, réfraction) | Rendu logiciel | Interdits |
+
+**Verre simulé (repli si `backdrop-filter` rame au M0)** : à chaque changement d'image de fond, on dessine l'affiche une seule fois dans un petit canvas (environ 240×135), flouté ou simplement agrandi. On l'exporte en blob, puis on remet le canvas à 0×0. Chaque panneau prend ce blob comme `background-image` (`background-size:1920px 1080px`, position = moins le décalage du panneau). Par-dessus : une teinte, un reflet intérieur d'1 px (`inset 0 1px 0`) et un bruit léger. **Au-dessus de la vidéo, rien ne peut être flouté**, car la vidéo `avplay` est un plan matériel sous la page : on y met une teinte unie.
+
+Budget (guide mémoire Samsung) : une image 1920×1080 décodée coûte environ 8,3 Mo, et chaque calque composité w×h×4 octets. Images redimensionnées à leur taille d'affichage, `will-change` posé seulement pendant une animation, pas de grandes ombres floues.
+
 ## 9. Risques techniques
 - **Mémoire au moment du parse de `get_vod_streams`** (plusieurs dizaines de Mo de JSON) : si le worker sature, passer à une synchronisation par catégorie (`category_id=` sur `get_vod_streams`).
+  Mesure du 2026-11-23 sur le compte réel du propriétaire (`tools/xtream-probe.mjs`, depuis le PC) : 21 799 chaînes, 106 298 films, 25 486 séries, soit 3,5 à 8 fois le catalogue de test. JSON reçu : 7,1 Mo pour les chaînes, 41,8 Mo pour les films et 29,9 Mo pour les séries, en 15 s au total. La synchro de l'app passe sans erreur dans Node. Le catalogue mêle une vingtaine de langues : les catégories françaises ne font qu'environ 1 400 chaînes, 8 900 films et 4 700 séries. Une synchro limitée aux catégories choisies diviserait donc le volume par dix environ.
 - **Écart réel entre M69 et la TV** : la garde de syntaxe couvre la syntaxe, pas les API ; tester tôt sur la TV.
 - **`tzOff` faux chez certains panels** (`time_now` absent) : se rabattre sur le fuseau local de la TV, comme le fait APL-TV.

@@ -1,9 +1,9 @@
 # PRD : KubePlayer
 
-Date : 2026-11-23 · Statut : Approved (validé par le propriétaire le 2026-11-23) · Version : 1.0
+Date : 2026-11-23 · Statut : Approved (validé par le propriétaire le 2026-11-23) · Version : 1.1 (même jour : FR-15 et FR-16 ajoutés à sa demande, après mesure de son catalogue réel)
 
 ## 1. Vue d'ensemble
-KubePlayer est une application pour TV Samsung (Tizen 5.5+, modèles 2020 et plus récents). Elle lit le compte Xtream Codes de son propriétaire : chaînes en direct avec guide des programmes et replay, films et séries avec reprise de lecture. Usage personnel : l'app est installée en mode développeur sur les TV du foyer. Il n'y a ni publication sur le Samsung Store, ni activation, ni paiement, ni publicité.
+KubePlayer est une application pour TV Samsung (Tizen 6.5+, modèles 2022 et plus récents ; la TV du propriétaire est probablement de 2023). Elle lit le compte Xtream Codes de son propriétaire : chaînes en direct avec guide des programmes et replay, films et séries avec reprise de lecture. Usage personnel : l'app est installée en mode développeur sur les TV du foyer. Il n'y a ni publication sur le Samsung Store, ni activation, ni paiement, ni publicité.
 
 ## 2. Problème
 - Les lecteurs IPTV commerciaux pour Tizen (IBO Player, Smart IPTV, Smarters…) font payer une activation par TV ou un abonnement. Certains embarquent publicité, suivi analytique et mises à jour par des canaux non sécurisés. L'analyse statique de Smarters 3.1.5.1 contient AdMob, Facebook Audience Network, Firebase et un point de mise à jour `http://` sur IP brute (voir `research/README.md`).
@@ -70,6 +70,7 @@ Acceptation :
 - Étant donné que l'app passe en arrière-plan (touche Home, source), alors le lecteur est suspendu (`suspend`) et la position est sauvegardée. Au retour, il reprend (`restore`) à la même position en moins de 3 s.
 - Étant donné un flux figé (position inchangée pendant 10 s en lecture), alors le lecteur relance le flux une fois, puis affiche une erreur.
 - Étant donné un codec non supporté par la TV, alors un message nomme le problème (« format non supporté par ce téléviseur ») au lieu d'un écran noir.
+- Format d'image (ajouté le 2026-11-23 à la demande du propriétaire) : étant donné un film qui n'est pas au format 16:9, alors il s'affiche par défaut sans déformation (« Automatique », `PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO` ; repli « Bandes noires » si la TV le refuse). Le panneau d'options du lecteur et Réglages > Lecture proposent Automatique, Bandes noires et Plein écran étiré. Le changement s'applique en moins de 1 s, sans relancer le flux. Le choix fait dans le lecteur est retenu pour ce film ou cette série. `avplay` n'offre ni zoom ni recadrage à une app TV.
 Priorité : P0
 
 ### FR-6 : Guide des programmes (EPG)
@@ -156,9 +157,55 @@ Acceptation :
 - Étant donné une resynchronisation, alors les choix de masquage sont conservés, y compris pour les catégories renommées si leur `category_id` est inchangé.
 Priorité : P2
 
+### FR-15 : Langues du catalogue
+Description : choisir les langues à garder ; seule cette partie du catalogue est téléchargée et affichée.
+User story : en tant que propriétaire, je veux ne garder que le français et l'anglais, pour une synchronisation qui tienne sur la TV et des listes sans contenus que personne ne comprend.
+Acceptation :
+- Étant donné la première connexion réussie, quand l'app a lu les catégories, alors elle propose les langues détectées, Français coché par défaut. « VO sous-titrée » (catégories `[MULTISUB]`) et « Langue non indiquée » sont deux choix à part.
+- Étant donné un titre qui commence par un code de langue (« EN - … », « FR| … »), alors ce code fait foi, même si la catégorie en indique une autre. Sinon, c'est la langue de la catégorie : étiquette (`[FR]`, `|UK|`), mot (« ENGLISH », « FRANCE ») ou pays (« USA »). Sinon : « Langue non indiquée ». Un préfixe qui n'est pas une langue (« 4K - », « NF - ») renvoie à la catégorie.
+- Étant donné des langues choisies, quand l'app synchronise, alors elle ne télécharge que les catégories de ces langues et celles sans langue indiquée, une catégorie à la fois, et ne garde que les titres des langues choisies.
+- Étant donné Réglages > Langues, quand je modifie le choix, alors une resynchronisation l'applique.
+- Mesure sur le catalogue réel du 2026-11-23 (`src/js/lang.js` via `tools/xtream-probe.mjs`) : une langue est trouvée pour 99,8 % des films, 98,8 % des séries et 89,6 % des chaînes.
+Priorité : P0 (le catalogue réel fait 3,5 à 8 fois la référence ; le télécharger en entier risque de saturer la mémoire de la TV)
+
+### FR-16 : Distribution et pages acteur
+Description : la fiche d'un film ou d'une série montre les acteurs avec leur photo. Choisir un acteur ouvre sa page, avec ses films et séries présents sur l'abonnement.
+User story : en tant que spectateur, je veux passer d'un film à un acteur, puis à ses autres films disponibles, pour explorer le catalogue autrement que par catégorie.
+Acceptation :
+- Étant donné une fiche dont le titre a un identifiant TMDB (champ `tmdb` : 97 % des films et 100 % des séries chez le fournisseur actuel), quand elle s'ouvre, alors une rangée « Distribution » montre jusqu'à 15 acteurs, avec photo, nom et rôle.
+- Étant donné un acteur qui a le focus, quand j'appuie sur OK, alors sa page affiche sa photo, son nom et ses films et séries présents dans le catalogue synchronisé, du plus récent au plus ancien. Le premier titre est sélectionnable en 2 s au plus.
+- Étant donné une œuvre présente en plusieurs versions (FR et EN, même identifiant TMDB), alors elle n'apparaît qu'une fois sur la page acteur, et sa fiche propose la version.
+- Étant donné aucune clé TMDB, ou TMDB injoignable, alors la fiche affiche les noms fournis par le serveur Xtream, sans photo ni page acteur.
+Priorité : P1
+Données : TMDB (`/movie/{id}/credits`, `/tv/{id}/aggregate_credits`, `/person/{id}/combined_credits`), croisées en local avec l'index identifiant TMDB → titre construit à la synchronisation. La clé TMDB est personnelle et gratuite ; elle est saisie dans Réglages et n'entre jamais dans le dépôt. À propos affiche la mention TMDB exigée par ses conditions d'utilisation.
+
+### FR-17 : Noms de catégories lisibles
+Description : les noms bruts du serveur (« VOD - NEW ADDED [EN] », « |UK| NEWS ») sont affichés en français propre (« Nouveautés », « Info »).
+User story : en tant que spectateur, je veux des catégories aux noms clairs et sans doublon, pour trouver un film sans déchiffrer les conventions du fournisseur.
+Acceptation :
+- Étant donné un nom de catégorie, alors l'app retire le préfixe de type (« VOD - », « SRS - »), les étiquettes de langue (`[FR]`, `[MULTISUB]`) et traduit les genres (« COMEDIE » → « Comédie », « CRIME/MYSTERE » → « Policier et mystère »). Les sigles et marques restent écrits comme il faut (« ESPN+ », « Prime Video », « DAZN La Liga »).
+- Étant donné deux catégories de films ou de séries au même nom propre (« Action [FR] » et « Action [EN] »), alors elles n'en font qu'une, qui contient les titres des deux langues choisies.
+- Étant donné une catégorie de chaînes avec un pays (« |UK| NEWS », « |NA| USA NEWS »), alors le pays est gardé à part : deux catégories « Info » de pays différents restent distinctes.
+- Étant donné un nom sans lettre latine, alors il est affiché tel quel.
+- Mesure : `src/js/names.js`, vérifié sur les 239 catégories françaises, anglaises et VO du catalogue réel du 2026-11-23 (`test/names.test.mjs`).
+Priorité : P1
+
+### FR-18 : Accueil, catégorie à la une
+Description : l'accueil met en avant les derniers titres arrivés dans une catégorie de films ou de séries choisie dans Réglages, au-dessus d'une rangée « Reprendre ».
+User story : en tant que propriétaire, je veux voir en ouvrant l'app ce qui vient d'arriver dans la catégorie qui m'intéresse, et reprendre en un clic ce que j'ai commencé.
+Acceptation :
+- Étant donné Réglages > Accueil, quand je choisis Films ou Séries puis une catégorie (noms de FR-17), alors elle devient la une. Par défaut : Films · Nouveautés.
+- Étant donné l'ouverture de l'app, alors la une montre le titre le plus récent de cette catégorie en grand (image de fond, titre, genre, année, durée, note, résumé, boutons Regarder et Détails), et une rangée « Derniers arrivés » montre les 12 plus récents. Le focus est sur Regarder.
+- Étant donné la une affichée sans action pendant 8 s, alors elle passe au titre suivant de la rangée (fondu de 400 ms). Déplacer le focus dans la rangée change la une tout de suite et arrête le défilement. Le défilement se désactive dans Réglages.
+- Étant donné des lectures commencées, alors une rangée « Reprendre » montre jusqu'à 8 titres avec progression et temps restant. OK reprend la lecture à la position enregistrée (FR-8). Sans lecture commencée, la rangée n'apparaît pas.
+- Étant donné une catégorie choisie devenue vide ou disparue après une synchronisation, alors la une revient à Nouveautés, ou à la première catégorie de films si Nouveautés n'existe pas.
+- Ordre « plus récent » : champ `added` des films et `last_modified` des séries (100 % remplis le 2026-11-23). Une série remonte quand un épisode arrive.
+Priorité : P1
+Données : tri local, sans requête. Seule l'image de fond d'un film demande `get_vod_info` (`backdrop_path`), une fois par titre affiché puis mise en cache. Sans image de fond, l'affiche est posée à droite sur fond uni.
+
 ## 5. Exigences non fonctionnelles
 
-Référence de mesure : TV Samsung de 2020 ou plus récente (Tizen 5.5+), interface en 1920×1080, catalogue de test d'au moins 5 000 chaînes et 30 000 films et séries (réel ou serveur factice).
+Référence de mesure : TV Samsung de 2022 ou plus récente (Tizen 6.5+), interface en 1920×1080, catalogue de test d'au moins 5 000 chaînes et 30 000 films et séries (réel ou serveur factice).
 
 | # | Catégorie | Exigence | Cible mesurable | Mesure |
 |---|---|---|---|---|
@@ -171,7 +218,7 @@ Référence de mesure : TV Samsung de 2020 ou plus récente (Tizen 5.5+), interf
 | NFR-7 | Sécurité | Identifiants | Stockés seulement sur la TV ; jamais dans le dépôt git, les logs ou les messages affichés | Grep du dépôt et des logs ; revue |
 | NFR-8 | Sécurité | Code exécuté | Tout le code est dans le paquet `.wgt` : aucun script distant, aucune mise à jour à distance, aucun CDN | Revue de `config.xml` (CSP) + grep des `<script src="http` |
 | NFR-9 | Stockage | Cache | Catalogue dans IndexedDB ; `localStorage` réservé aux réglages (< 100 Ko) | Inspection du stockage dans DevTools |
-| NFR-10 | Compatibilité | Plateforme | Tizen 5.5+, profil TV, 1920×1080 ; sans framework lourd | Installation sur la TV cible |
+| NFR-10 | Compatibilité | Plateforme | Tizen 6.5+, profil TV, 1920×1080 ; sans framework lourd | Installation sur la TV cible |
 | NFR-11 | Accessibilité | Lisibilité à 3 m | Texte ≥ 24 px en 1080p ; focus avec contraste ≥ 3:1 et toujours visible ; aucune action ne nécessite un pointeur | Revue visuelle sur la TV |
 | NFR-12 | Langue | Interface | 100 % des textes visibles en français | Revue des chaînes de texte |
 
@@ -182,13 +229,14 @@ Référence de mesure : TV Samsung de 2020 ou plus récente (Tizen 5.5+), interf
 - Direct, films, séries et lecteur (P0) : le cœur du produit.
 - Guide, favoris, reprise, recherche, replay, pistes (P1) : jugés indispensables par le propriétaire, livrés juste après le socle.
 - Dernière chaîne et masquage de catégories (P2) : confort sur gros catalogue, faible coût.
+- Langues du catalogue (P0, FR-15) et distribution avec pages acteur (P1, FR-16) : ajoutées le 2026-11-23 après mesure du catalogue réel (21 799 chaînes, 106 298 films, 25 486 séries) et à la demande du propriétaire.
 
 **HORS v1 (reporté à)**
 - Playlists M3U et portails Stalker/MAC : v2, si un second fournisseur le demande.
 - Multi-comptes et profils : v2.
 - Contrôle parental par code : v2 ; le masquage FR-14 couvre le besoin immédiat.
 - Publication sur le Samsung Store, activation, paiement : non prévu (usage perso).
-- Enrichissement TMDB, sous-titres OpenSubtitles : v2 ; on utilise les métadonnées Xtream.
+- Enrichissement TMDB au-delà de la distribution (FR-16), sous-titres OpenSubtitles : v2 ; on utilise les métadonnées Xtream.
 - Grille EPG complète (plusieurs heures × plusieurs chaînes) et XMLTV complet : v2 ; la v1 affiche en cours et suivant.
 - Multi-vue, enregistrement, appairage téléphone, mise à jour automatique à distance : non prévu.
 - DRM : non nécessaire pour Xtream.
