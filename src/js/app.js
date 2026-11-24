@@ -185,7 +185,8 @@ KP.app = (function () {
 
   // Long enough to read: 3 s plus 40 ms per character, 8 s at most.
   function toastMs(msg, title) { return Math.min(8000, 3000 + 40 * (String(msg || '').length + String(title || '').length)); }
-  // toast(msg) or toast(msg, { title, icon }): the notification card; `icon` names a KP.icons entry.
+  // toast(msg) or toast(msg, { title, icon, ms }): the notification card; `icon` names a KP.icons entry, `ms` overrides
+  // the display time (a reminder stays up long enough to press OK).
   function toast(msg, o) {
     o = o || {};
     var ic = o.icon && KP.icons[o.icon];
@@ -199,7 +200,7 @@ KP.app = (function () {
     toastTimer = setTimeout(function () {
       toastEl.classList.remove('on');
       document.body.classList.remove('toasting');
-    }, toastMs(msg, o.title));
+    }, o.ms || toastMs(msg, o.title));
   }
 
   // Colour buttons that open a section from anywhere (red, favourites, depends on the screen). Screens that use a
