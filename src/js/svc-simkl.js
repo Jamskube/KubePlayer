@@ -6,25 +6,29 @@ KP.simkl = (function () {
   var api = { base: 'https://api.simkl.com', POST_GAP: 1000, SAME_GAP: 20000, PIN_URL: 'https://simkl.com/pin' };
 
   function q(client) { return 'client_id=' + encodeURIComponent(client) + '&app-name=kubeplayer&app-version=0.0.1'; }
+  // Our errors carry fr (a French sentence); a network failure or a body that is not JSON becomes one too.
+  function fail(msg) { var e = new Error(msg); e.fr = true; return e; }
   function getJson(u) {
     return fetch(u).then(function (r) {
-      if (!r.ok) throw new Error('Simkl ne répond pas (' + r.status + ').');
+      if (!r.ok) throw fail('Simkl ne répond pas (' + r.status + ').');
       return r.json();
-    });
+    }).then(null, function (e) { throw e && e.fr ? e : fail('Connexion impossible à Simkl.'); });
   }
+  // The "Enfant" profile (profiles builder) sends nothing to the owner's Simkl account.
+  function child() { var Pr = KP.profiles; return !!(Pr && Pr.isChild && Pr.isChild()); }
 
   // onCode({ code, url, expiresAt }) once Simkl gives a code, then polls at the interval it asks for until the
   // owner enters it (done resolves with the token), the code expires, or cancel().
   function pair(client, onCode) {
     var stopped = false, timer = null;
     var done = getJson(api.base + '/oauth/pin?' + q(client)).then(function (r) {
-      if (!r || !r.user_code) throw new Error('Simkl refuse ce client_id.');
+      if (!r || !r.user_code) throw fail('Simkl refuse ce client_id.');
       var every = Math.max(1, Number(r.interval) || 5) * 1000, end = Date.now() + (Number(r.expires_in) || 900) * 1000;
       if (!stopped) onCode({ code: String(r.user_code), url: r.verification_url || api.PIN_URL, expiresAt: end });
       return new Promise(function (resolve, reject) {
         function poll() {
           if (stopped) return;
-          if (Date.now() >= end) { reject(new Error('Code expiré : recommencez l’association.')); return; }
+          if (Date.now() >= end) { reject(fail('Code expiré : recommencez l’association.')); return; }
           getJson(api.base + '/oauth/pin/' + encodeURIComponent(r.user_code) + '?' + q(client)).then(function (s) {
             if (stopped) return;
             if (s && s.result === 'OK' && s.access_token) resolve(String(s.access_token));
@@ -57,7 +61,7 @@ KP.simkl = (function () {
   function tkey(t) { return t.tmdb + (t.season != null ? ':' + t.season + ':' + t.episode : ''); }
 
   function scrobble(cred, action, t, progress) {
-    if (!cred || !cred.client || !cred.token || !t || !t.tmdb) return;
+    if (child() || !cred || !cred.client || !cred.token || !t || !t.tmdb) return;
     var k = tkey(t);
     pending = pending.filter(function (p) { return p.k !== k; });
     if (!(sent[k] && sent[k].action === action && action !== 'stop')) pending.push({ k: k, cred: cred, action: action, t: t, progress: progress });
@@ -67,6 +71,7 @@ KP.simkl = (function () {
   function pump() {
     clearTimeout(timer);
     timer = null;
+    if (child()) pending = [];
     if (!pending.length) return;
     var now = Date.now(), best = 0;
     for (var i = 1; i < pending.length; i++) if (readyAt(pending[i]) < readyAt(pending[best])) best = i;

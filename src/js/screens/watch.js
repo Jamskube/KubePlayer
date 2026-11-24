@@ -62,6 +62,7 @@ KP.screens.watch = function (arg) {
   // buffering stamps for "Flux en retard"; idsP: the title's TMDB ids, memoised; extSub: the OpenSubtitles file
   // in use (path or blob URL) and osList its search state (null: not asked, 'busy', or the results).
   var livePaused = 0, lateAt = [], lateWarned = false, idsP = null, extSub = null, extSubId = null, osList = null, osLeft = null, imageToast = false;
+  var osGen = 0, keptAudio = null;
   var simklOn = !!(S.simklClient && S.simklToken) && !live && !replay;
 
   function fitKey() { return arg.kind === 'episode' ? 'series:' + arg.seriesId : (replay ? 'live' : arg.kind) + ':' + arg.id; }
@@ -270,6 +271,8 @@ KP.screens.watch = function (arg) {
   // Another title in the same screen: what belonged to the previous one goes.
   function newTitle() {
     idsP = null;
+    osGen++;
+    dropSub(extSub);
     extSub = extSubId = null;
     osList = null;
   }
@@ -287,22 +290,28 @@ KP.screens.watch = function (arg) {
     }).then(function () { if (!left && !panel.hidden) renderPanel(); });
   }
   // The file goes on disk first, then the stream reopens at the same place: avplay only takes an external file before prepare.
+  // The reopen keeps what the viewer set: the audio track chosen by hand (not audioLang again) and a pause.
+  // Only the last pick loads (osGen); nothing reopens once the title has ended.
   function osLoad(item) {
     if (item.id === extSubId) { subsOn = true; P.subtitles(true); return; }
-    var my = arg.id;
+    var my = arg.id, gen = ++osGen;
     A.toast('Téléchargement du sous-titre…');
     KP.opensubs.download(S.osKey, item.id).then(function (r) {
       osLeft = r.remaining;
       return KP.opensubs.keep(r.text, item.id);
     }).then(function (where) {
-      if (left || my !== arg.id) return;
+      if (left || my !== arg.id || gen !== osGen || ended) { dropSub(where); return; }
+      dropSub(extSub);
       extSub = where;
       extSubId = item.id;
       subsOn = true;
-      openStream(url(arg.id, arg.ext), { seekable: true, start: P.position() });
+      keptAudio = L.activeAudio(P.getTracks());
+      openStream(url(arg.id, arg.ext), { seekable: true, start: P.position(), paused: P.state() === 'paused' });
       A.toast('Sous-titres chargés' + (osLeft != null ? ' · ' + osLeft + ' téléchargement' + (osLeft > 1 ? 's' : '') + ' restant' + (osLeft > 1 ? 's' : '') + ' aujourd’hui.' : '.'));
-    }, function (e) { if (!left) A.toast(e.message || 'Téléchargement impossible.'); });
+    }, function (e) { if (!left && gen === osGen) A.toast(e.message || 'Téléchargement impossible.'); });
   }
+  // A Chrome subtitle is a blob URL: freed once nothing uses it (the TV file stays in the private tmp folder).
+  function dropSub(where) { if (where && /^blob:/.test(where)) { try { URL.revokeObjectURL(where); } catch (e) { /* gone */ } } }
   function prevIndex() {
     var id = A.load('prevLive');
     for (var i = 0; id != null && i < arg.list.length; i++) if (String(arg.list[i].id) === String(id) && i !== arg.index) return i;
@@ -752,9 +761,36 @@ KP.screens.watch = function (arg) {
   function firstFrame() {
     if (langDone) return;
     langDone = true;
-    var tracks = P.getTracks(), idx = L.audioFor(tracks, S.audioLang);
+    var tracks = P.getTracks(), idx = L.audioPick(tracks, S.audioLang, keptAudio);
+    keptAudio = null;
     if (idx >= 0 && !tracks.some(function (t) { return t.type === 'AUDIO' && t.index === idx && t.on; })) P.selectTrack('AUDIO', idx);
     if (!live && subOffset()) P.subtitleOffset(subOffset());
+  }
+
+  // Opening waits for the profile data (KP.profiles.prepare, 1.5 s at most) so a profile just switched to is not refused wrongly.
+  function profilesReady() {
+    var Pr = KP.profiles;
+    if (!Pr || !Pr.prepare) return Promise.resolve();
+    return Promise.race([Promise.resolve().then(function () { return Pr.prepare(); }).then(null, function () {}), new Promise(function (r) { setTimeout(r, 1500); })]);
+  }
+  function openFirst() {
+    if (left) return;
+    if (locked()) { arg.keep = null; A.back(); return; }
+    if (arg.keep && P.state() !== 'idle') {
+      P.setRect(FULL);
+      wait.hidden = P.state() !== 'opening' && P.state() !== 'buffering';
+      langDone = true;
+      if (live && P.state() === 'playing') recordSoon();
+    } else {
+      P.setFit((A.load('fits') || {})[fitKey()] || S.fit || 'auto');
+      if (replay) {
+        wait.hidden = false;
+        KP.db.getMeta().then(function (m) { if (m && typeof m.tzOff === 'number') tzOff = m.tzOff; }, function () {}).then(function () { openReplay(0); });
+      } else {
+        var id = live ? arg.list[arg.index].id : arg.id;
+        openStream(url(id, live ? 'ts' : arg.ext), { seekable: !live, start: arg.start || 0 });
+      }
+    }
   }
 
   return {
@@ -796,8 +832,9 @@ KP.screens.watch = function (arg) {
           imageToast = true;
           return;
         }
-        var t = s.text.replace(/<[^>]+>/g, '');
-        subs.innerHTML = t ? '<span>' + esc(t) + '</span>' : '';
+        // HTML tags (<i>) and ASS override tags ({\an8}) are dropped; line breaks are kept.
+        var t = s.text.replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim();
+        subs.innerHTML = t ? '<span>' + esc(t).replace(/\n/g, '<br>') + '</span>' : '';
         clearTimeout(subTimer);
         subTimer = setTimeout(function () { subs.textContent = ''; }, s.ms || 4000);
       }));
@@ -813,28 +850,14 @@ KP.screens.watch = function (arg) {
       }));
       left = false;
       livePaused = 0;
-      // Locked for this profile, or the sleep timer ran out during the Recommencer replay: this screen goes, without opening.
-      if (sl.quit || locked()) {
+      // The sleep timer ran out during the Recommencer replay: this live screen goes too, without reopening.
+      if (sl.quit) {
         sl.quit = false;
         arg.keep = null;
         setTimeout(function () { if (!left) A.back(); }, 0);
         return;
       }
-      if (arg.keep && P.state() !== 'idle') {
-        P.setRect(FULL);
-        wait.hidden = P.state() !== 'opening' && P.state() !== 'buffering';
-        langDone = true;
-        if (live && P.state() === 'playing') recordSoon();
-      } else {
-        P.setFit((A.load('fits') || {})[fitKey()] || S.fit || 'auto');
-        if (replay) {
-          wait.hidden = false;
-          KP.db.getMeta().then(function (m) { if (m && typeof m.tzOff === 'number') tzOff = m.tzOff; }, function () {}).then(function () { openReplay(0); });
-        } else {
-          var id = live ? arg.list[arg.index].id : arg.id;
-          openStream(url(id, live ? 'ts' : arg.ext), { seekable: !live, start: arg.start || 0 });
-        }
-      }
+      profilesReady().then(openFirst);
       // Carried over from the live screen to its replay and back: the sleep timer runs on from where it was.
       armSleep();
       loadEpisodes();
@@ -847,6 +870,9 @@ KP.screens.watch = function (arg) {
       if (!ended) scrobble('stop');
       saveResume();
       if (arg.keep) P.setRect(arg.keep); else P.stop();
+      osGen++;
+      dropSub(extSub);
+      extSub = extSubId = null;
       // The next stream takes the default format again unless it has its own.
       P.setFit(A.settings().fit || 'auto');
       offs.forEach(function (off) { off(); });

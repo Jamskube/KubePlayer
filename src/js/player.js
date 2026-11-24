@@ -100,9 +100,11 @@ KP.player = (function () {
         v.appendChild(tr);
         tr.track.mode = 'hidden';
         tr.addEventListener('load', moveCues);
+        // Every cue on screen, joined; none left sends an empty text, which clears the line.
         tr.track.oncuechange = function () {
-          var c = tr && tr.track.activeCues && tr.track.activeCues[0];
-          if (c) call('onsubtitlechange', Math.round((c.endTime - c.startTime) * 1000), c.text);
+          var cues = (tr && tr.track.activeCues) || [], text = [], end = v.currentTime;
+          for (var i = 0; i < cues.length; i++) { text.push(cues[i].text); end = Math.max(end, cues[i].endTime); }
+          call('onsubtitlechange', Math.round((end - v.currentTime) * 1000), text.join('\n'));
         };
       },
       setSubtitlePosition: function (ms) { shift = Number(ms) || 0; moveCues(); },
@@ -240,7 +242,7 @@ KP.player = (function () {
     }
   }
 
-  // opts: { start (ms), seekable (bool, VOD/replay), rect: {x,y,w,h} in 1920x1080 space }
+  // opts: { start (ms), seekable (bool, VOD/replay), rect: {x,y,w,h} in 1920x1080 space, paused, adaptive, subtitlePath }
   function open(u, o) {
     clearTimeout(zapTimer);
     zapTimer = null;
@@ -248,7 +250,8 @@ KP.player = (function () {
     url = u;
     opts = o || {};
     tries = 0;
-    holdPaused = false;
+    // opts.paused: the stream is reopened under a paused picture (a subtitle file added) and waits paused too.
+    holdPaused = !!opts.paused;
     lastGood = opts.start || 0;
     start();
   }

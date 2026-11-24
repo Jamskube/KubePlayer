@@ -94,6 +94,16 @@ KP.playerLogic = (function () {
     return -1;
   }
 
+  // Audio track at the first frame: the one chosen by hand before a reopen (kept) wins over the setting audioLang.
+  function audioPick(tracks, code, kept) {
+    for (var i = 0; kept != null && i < tracks.length; i++) if (tracks[i].type === 'AUDIO' && tracks[i].index === kept) return kept;
+    return audioFor(tracks, code);
+  }
+  function activeAudio(tracks) {
+    for (var i = 0; i < tracks.length; i++) if (tracks[i].type === 'AUDIO' && tracks[i].on) return tracks[i].index;
+    return null;
+  }
+
   // Pause of live (avplay keeps no local buffer): a channel with archive resumes through /timeshift/ from the
   // minute of the pause, for the rest of the programme (an hour at least); any other channel, or a pause older
   // than the archive, resumes on the live stream.
@@ -121,6 +131,6 @@ KP.playerLogic = (function () {
   return {
     hhmm: hhmm, endsAt: endsAt, sleepLeftMin: sleepLeftMin, addRecent: addRecent, stepOffset: stepOffset, offsetText: offsetText,
     replayAt: replayAt, neighbours: neighbours, otherVersions: otherVersions, versionLabel: versionLabel,
-    segments: segments, skipAt: skipAt, audioFor: audioFor, pausePlan: pausePlan, adaptiveInfo: adaptiveInfo, lateBuffering: lateBuffering
+    segments: segments, skipAt: skipAt, audioFor: audioFor, audioPick: audioPick, activeAudio: activeAudio, pausePlan: pausePlan, adaptiveInfo: adaptiveInfo, lateBuffering: lateBuffering
   };
 })();

@@ -26,8 +26,12 @@ KP.opensubs = (function () {
     if (status === 429) return 'Trop de demandes à OpenSubtitles : réessayez dans un instant.';
     return 'OpenSubtitles ne répond pas (' + status + ').';
   }
+  // Our own errors carry fr, a French sentence for the viewer. Anything else (network down, CORS, a body that is
+  // not JSON) becomes one sentence too: raw English never reaches a toast.
+  function fail(msg) { var e = new Error(msg); e.fr = true; return e; }
+  function french(e) { throw e && e.fr ? e : fail('Connexion impossible à OpenSubtitles.'); }
   function json(r) {
-    if (!r.ok) throw new Error(why(r.status));
+    if (!r.ok) throw fail(why(r.status));
     return r.json();
   }
 
@@ -38,7 +42,7 @@ KP.opensubs = (function () {
         var a = (d && d.attributes) || {}, f = (a.files || [])[0];
         return f && f.file_id ? { id: f.file_id, name: String(a.release || f.file_name || 'Sous-titres'), lang: String(a.language || ''), count: Number(a.download_count) || 0, hi: !!a.hearing_impaired } : null;
       }).filter(Boolean);
-    });
+    }).then(null, french);
   }
 
   // -> { text (SRT), remaining (downloads left today, or null when not said) }.
@@ -47,12 +51,12 @@ KP.opensubs = (function () {
     return fetch(api.base + '/download', { method: 'POST', headers: headers(key), body: JSON.stringify({ file_id: fileId, sub_format: 'srt' }) })
       .then(json).then(function (b) {
         if (typeof b.remaining === 'number') left = b.remaining;
-        if (!b.link) throw new Error(left === 0 ? why(406) : 'OpenSubtitles ne donne pas le fichier.');
+        if (!b.link) throw fail(left === 0 ? why(406) : 'OpenSubtitles ne donne pas le fichier.');
         return fetch(b.link);
       }).then(function (r) {
-        if (!r.ok) throw new Error('Téléchargement du sous-titre impossible (' + r.status + ').');
+        if (!r.ok) throw fail('Téléchargement du sous-titre impossible (' + r.status + ').');
         return r.text();
-      }).then(function (text) { return { text: text, remaining: left }; });
+      }).then(function (text) { return { text: text, remaining: left }; }, french);
   }
 
   function srtToVtt(srt) {

@@ -94,3 +94,28 @@ test('scrobble: a refused stop past 80 % falls back to the history; nothing with
   assert.match(calls[1].u, /\/sync\/history\?/);
   assert.deepEqual(JSON.parse(calls[1].o.body), { shows: [{ ids: { tmdb: 7 }, seasons: [{ number: 2, episodes: [{ number: 5 }] }] }] });
 });
+
+test('pairing over a dead network: a French sentence', async () => {
+  const S = load(['svc-simkl.js'], { fetch: () => Promise.reject(new TypeError('Failed to fetch')) }).simkl;
+  await assert.rejects(S.pair('CID', () => {}).done, { message: 'Connexion impossible à Simkl.' });
+});
+
+test('child profile: nothing is scrobbled nor sent to the history, queued items included', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 9000000 });
+  const { fetch, calls } = fakeFetch(() => ({ status: 201, body: {} }));
+  const KP = load(['svc-simkl.js'], { fetch, Date });
+  let isChild = true;
+  KP.profiles = { isChild: () => isChild };
+  const cred = { client: 'CID', token: 'T' };
+  KP.simkl.scrobble(cred, 'start', { tmdb: 1 }, 0);
+  KP.simkl.scrobble(cred, 'history', { tmdb: 2 }, 100);
+  await flush();
+  assert.equal(calls.length, 0);
+  isChild = false;
+  KP.simkl.scrobble(cred, 'start', { tmdb: 1 }, 0);
+  KP.simkl.scrobble(cred, 'start', { tmdb: 2 }, 0);
+  assert.equal(calls.length, 1, 'an adult profile scrobbles; the second waits its second');
+  isChild = true;
+  t.mock.timers.tick(5000); await flush();
+  assert.equal(calls.length, 1, 'the queued one is dropped once a child profile is on');
+});

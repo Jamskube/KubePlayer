@@ -315,3 +315,15 @@ test('picture subtitles (type 1) and binary text never reach the screen as text'
   ]);
   player.stop();
 });
+
+test('opts.paused: a stream reopened under a paused picture waits paused instead of playing', () => {
+  const { player, av } = setup();
+  player.open('V', { start: 5000, seekable: true, paused: true });
+  av.prepares[0].ok();
+  assert.equal(player.state(), 'paused');
+  assert.equal(av.playCalls, 0);
+  player.open('W', { start: 0 });
+  av.prepares[1].ok();
+  assert.equal(player.state(), 'playing', 'the next open plays as usual');
+  player.stop();
+});

@@ -122,3 +122,13 @@ test('late live stream: 3 bufferings inside 2 min, older ones forgotten', () => 
   assert.deepEqual(plain(r.stamps), [50000, 130000]);
   assert.equal(L.lateBuffering(undefined, 1).late, false);
 });
+
+test('audio after a reopen: the track chosen by hand wins over audioLang, audioLang applies otherwise', () => {
+  const tracks = [{ type: 'AUDIO', index: 1, lang: 'fra', on: false }, { type: 'AUDIO', index: 2, lang: 'eng', on: true }, { type: 'TEXT', index: 3, lang: 'fra' }];
+  assert.equal(L.activeAudio(tracks), 2);
+  assert.equal(L.audioPick(tracks, 'fr', 2), 2, 'English kept by hand, not French again');
+  assert.equal(L.audioPick(tracks, 'fr', null), 1);
+  assert.equal(L.audioPick(tracks, 'fr', 9), 1, 'a kept index the new stream lacks falls back to audioLang');
+  assert.equal(L.audioPick(tracks, 'fr', 3), 1, 'a TEXT index is not an audio track');
+  assert.equal(L.activeAudio([{ type: 'AUDIO', index: 1, on: false }]), null);
+});

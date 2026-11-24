@@ -67,3 +67,11 @@ test('keep: on Tizen the SRT goes to wgt-private-tmp and the absolute path comes
   assert.equal(where, '/opt/usr/home/owner/apps_rw/KubPlay001/tmp/kp-sub-42.srt');
   assert.deepEqual(written['wgt-private-tmp/kp-sub-42.srt'][0], 'w');
 });
+
+test('network failure or a body that is not JSON: a French sentence, never the raw error', async () => {
+  const KP = load(['svc-os.js'], { fetch: () => Promise.reject(new TypeError('Failed to fetch')) });
+  await assert.rejects(KP.opensubs.search('K', { tmdb: 1 }), { message: 'Connexion impossible à OpenSubtitles.' });
+  await assert.rejects(KP.opensubs.download('K', 1), { message: 'Connexion impossible à OpenSubtitles.' });
+  const KP2 = load(['svc-os.js'], { fetch: async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } }) });
+  await assert.rejects(KP2.opensubs.search('K', { tmdb: 1 }), { message: 'Connexion impossible à OpenSubtitles.' });
+});
