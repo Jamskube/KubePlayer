@@ -202,6 +202,11 @@ KP.app = (function () {
       document.body.classList.remove('toasting');
     }, o.ms || toastMs(msg, o.title));
   }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toastEl.classList.remove('on');
+    document.body.classList.remove('toasting');
+  }
 
   // Colour buttons that open a section from anywhere (red, favourites, depends on the screen). Screens that use a
   // colour key themselves list it in `colors` on their screen object; OWN covers the screens that predate that.
@@ -284,7 +289,7 @@ KP.app = (function () {
 
   return {
     load: load, save: save, esc: esc, account: account, settings: settings, setSetting: setSetting, api: api,
-    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, start: start
+    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, hideToast: hideToast, start: start
   };
 })();
 KP.screens = KP.screens || {};
