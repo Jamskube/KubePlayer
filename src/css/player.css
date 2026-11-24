@@ -15,15 +15,24 @@
 .skip{position:absolute;top:760px;right:96px}
 
 /* Stream info card. */
-.sinfo{position:absolute;top:180px;left:96px;width:560px;box-sizing:border-box;padding:28px 32px;border-radius:28px;background:rgba(13,14,18,.94);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 24px 60px rgba(0,0,0,.5)}
+.sinfo{position:absolute;top:180px;left:96px;width:560px;box-sizing:border-box;padding:28px 32px;border-radius:28px}
 .sinfo h3{font-size:28px;line-height:40px;font-weight:500;color:#f6f6fa;margin-bottom:8px}
 .sinfo p{display:flex;justify-content:space-between;gap:24px;font-size:24px;line-height:40px;font-variant-numeric:tabular-nums}
 
 /* "Toujours là ?" at the end of the sleep timer. */
-.ask{position:absolute;top:360px;left:560px;width:800px;box-sizing:border-box;padding:48px 56px;border-radius:36px;display:flex;flex-direction:column;align-items:flex-start;background:rgba(20,21,27,.96);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.07),0 30px 80px rgba(0,0,0,.6)}
+.ask{position:absolute;top:360px;left:560px;width:800px;box-sizing:border-box;padding:48px 56px;border-radius:36px;display:flex;flex-direction:column;align-items:flex-start}
 .ask h2{font-size:44px;line-height:52px;font-weight:400;color:#f6f6fa}
 .ask p{margin-top:12px;font-size:28px;line-height:40px;font-variant-numeric:tabular-nums}
 .ask .btn{margin-top:32px}
 
 /* Action rows of the options panel carry no radio dot. */
 .row.act{padding-left:28px}
+
+/* Subtitle offset: the row grows to hold a centred slider (KP.ui.slider, ±10 s); on the white focus it turns dark. */
+.row.off{height:120px;flex-wrap:wrap;align-content:center;gap:0 18px}
+.row.off .kp-slider{flex-basis:100%;margin:18px 0 14px}
+.row.off.focus .kp-slider{background:rgba(13,14,18,.14)}
+.row.off.focus .kp-slider-fill{background:#0d0e12}
+.row.off.focus .kp-slider-tick{background:rgba(13,14,18,.3)}
+.row.off.focus .kp-slider-tick.mid{background:rgba(13,14,18,.8)}
+.row.off.focus .kp-slider-knob{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.3),inset 0 0 0 1px rgba(13,14,18,.12),inset 0 1px 0 #fff}

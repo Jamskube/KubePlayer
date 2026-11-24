@@ -7,7 +7,7 @@
 KP.screens.watch = function (arg) {
   'use strict';
   var A = KP.app, P = KP.player, F = KP.fmt, I = KP.icons, L = KP.playerLogic, esc = A.esc;
-  var BAR_STEP = 30000, BTN_STEP = 10000, OSD_MS = 5000, BAR_W = 1728, ASK_S = 60, KEY_P = 80, SUB_STEP = 500;
+  var BAR_STEP = 30000, BTN_STEP = 10000, OSD_MS = 5000, BAR_W = 1728, ASK_S = 60, KEY_P = 80, SUB_STEP = 500, OFF_MAX = 10000;
   var FULL = { x: 0, y: 0, w: 1920, h: 1080 };
   var PATH = { vod: 'movie', episode: 'series', live: 'live' };
   var FITS = [['auto', 'Automatique', 'forme d’origine'], ['bars', 'Bandes noires', 'image entière'], ['fill', 'Plein écran étiré', 'peut déformer']];
@@ -24,25 +24,25 @@ KP.screens.watch = function (arg) {
   el.innerHTML =
     '<div class="wait c2" hidden>Chargement…</div>' +
     '<div class="osd"><div class="shade top"></div><div class="shade bot"></div>' +
-    '<div class="whead"><span class="c2 kick"></span><h1 class="ttl"></h1></div><div class="clock"></div>' +
+    '<div class="whead"><span class="c2 kick"></span><h1 class="ttl"></h1></div><div class="clock glass-video"></div>' +
     (live
-      ? '<div class="epg"><div class="ep-now"><span class="c2 ep-t"></span><span class="ep-n"></span></div>' +
-        '<div class="ep-bar"><span></span></div><div class="ep-next c2"></div><div class="c3 hint">CH+ CH− ou ▲ ▼ : chaîne · OK : options · Retour : liste</div></div>'
-      : '<div class="seek"><span class="bg"></span><span class="fill"></span><span class="knob"></span></div>' +
+      ? '<div class="epg glass-video"><div class="ep-now"><span class="kp-live">EN DIRECT</span><span class="c2 ep-t"></span><span class="ep-n"></span></div>' +
+        '<span class="kp-prog ep-bar"><i></i></span><div class="ep-next c2"></div><div class="c3 hint">CH+ CH− ou ▲ ▼ : chaîne · OK : options · Retour : liste</div></div>'
+      : '<div class="seek"><span class="bg"><span class="fill"></span></span><span class="knob"></span></div>' +
         '<span class="t-now"></span><span class="t-left c2"></span>' +
-        '<div class="ctl"><button class="btn glassy b-start">' + I.restart + 'Depuis le début</button>' +
-        '<div class="mid"><button class="btn glassy icon b-rew">' + I.rew + '</button><button class="pp"></button>' +
-        '<button class="btn glassy icon b-fwd">' + I.fwd + '</button></div>' +
-        '<button class="btn glassy b-opts">' + I.tracks + 'Options</button></div>') +
+        '<div class="ctl"><button class="btn glass-video b-start">' + I.restart + 'Depuis le début</button>' +
+        '<div class="mid"><button class="btn icon glass-video b-rew">' + I.rew + '</button><button class="pp glass-video"></button>' +
+        '<button class="btn icon glass-video b-fwd">' + I.fwd + '</button></div>' +
+        '<button class="btn glass-video b-opts">' + I.tracks + 'Options</button></div>') +
     '</div>' +
     '<div class="subs sz-' + esc(st.size || 'M') + (st.bg === 'none' ? '' : ' boxed') + (st.pos === 'raised' ? ' raised' : '') + '"></div>' +
-    '<div class="aclock"' + (S.clockOSD ? '' : ' hidden') + '><div class="clock"></div></div>' +
-    '<button class="skip btn glassy" hidden></button>' +
-    '<div class="sinfo" hidden></div>' +
-    '<aside class="panel" hidden><div class="pin"></div></aside>' +
-    '<div class="upnext" hidden><span class="un-img"></span><div class="unx"><span class="c2 un-k"></span><span class="un-t"></span>' +
+    '<div class="aclock"' + (S.clockOSD ? '' : ' hidden') + '><div class="clock glass-video"></div></div>' +
+    '<button class="skip btn glass-video" hidden></button>' +
+    '<div class="sinfo glass-menu" hidden></div>' +
+    '<aside class="panel glass-menu" hidden><div class="pin"></div></aside>' +
+    '<div class="upnext glass-menu" hidden><span class="un-img"></span><div class="unx"><span class="c2 un-k"></span><span class="un-t"></span>' +
     '<button class="btn focus">' + I.play + 'Lancer maintenant</button></div></div>' +
-    '<div class="ask" hidden><h2>Toujours là ?</h2><p class="c2 ask-k"></p><button class="btn focus">Je suis là</button></div>';
+    '<div class="ask glass-menu" hidden><h2>Toujours là ?</h2><p class="c2 ask-k"></p><button class="btn focus">Je suis là</button></div>';
   var $ = function (s) { return el.querySelector(s); };
   var osd = $('.osd'), wait = $('.wait'), subs = $('.subs'), panel = $('.panel'), up = $('.upnext'), skipEl = $('.skip'), ask = $('.ask'), sinfo = $('.sinfo');
   var btns = live ? [] : [$('.b-start'), $('.b-rew'), $('.pp'), $('.b-fwd'), $('.b-opts')];
@@ -106,6 +106,7 @@ KP.screens.watch = function (arg) {
     var n = names();
     $('.kick').textContent = n.kick + (livePaused ? ' · en pause depuis ' + L.hhmm(livePaused) : P.state() === 'paused' ? ' · en pause' : '');
     $('.ttl').textContent = n.title;
+    if (live) $('.epg .kp-live').hidden = !!livePaused;
     if (live) $('.hint').textContent = livePaused ? 'OK ou ⏯ : reprendre · CH+ CH− : chaîne · Retour : liste' : 'CH+ CH− ou ▲ ▼ : chaîne · OK : options · ⏯ : pause · Retour : liste';
   }
 
@@ -125,7 +126,8 @@ KP.screens.watch = function (arg) {
     var p = target >= 0 ? target : pos(), d = dur(), r = d > 0 ? Math.min(1, p / d) : 0;
     $('.t-now').textContent = F.clock(p);
     $('.t-left').textContent = d > 0 ? '−' + F.clock(Math.max(0, d - p)) + (replay ? '' : ' · se termine à ' + L.endsAt(Date.now(), p, d)) : '';
-    $('.fill').style.transform = 'scaleX(' + r + ')';
+    // A full-length pill slid in from the left inside the clipped track: its rounded end is never squashed.
+    $('.fill').style.transform = 'translateX(' + Math.round((r - 1) * BAR_W) + 'px)';
     $('.knob').style.transform = 'translateX(' + Math.round(r * BAR_W) + 'px)';
     $('.pp').innerHTML = P.state() === 'paused' ? I.bigPlay : I.pause;
     $('.seek').classList.toggle('focus', zone === 'bar' && panel.hidden);
@@ -156,7 +158,7 @@ KP.screens.watch = function (arg) {
       $('.ep-t').textContent = L.hhmm(cur.start) + ' – ' + L.hhmm(cur.end);
       $('.ep-n').textContent = cur.title;
       $('.ep-bar').hidden = false;
-      $('.ep-bar span').style.transform = 'scaleX(' + Math.max(0, Math.min(1, (Date.now() - cur.start) / (cur.end - cur.start))) + ')';
+      KP.ui.prog($('.ep-bar'), (Date.now() - cur.start) / (cur.end - cur.start));
       if (next) $('.ep-next').textContent = 'Ensuite · ' + L.hhmm(next.start) + '  ' + next.title;
     }, function () { epgFor = null; });
   }
@@ -548,6 +550,14 @@ KP.screens.watch = function (arg) {
     A.save('subOffset', L.stepOffset(A.load('subOffset'), offKey(), delta));
     if (!P.subtitleOffset(subOffset())) A.toast('Ce flux ne permet pas de décaler les sous-titres.');
   }
+  function offLabel() { return '◀ ' + L.offsetText(subOffset()) + ' ▶'; }
+  // The offset row's value and slider, updated in place so the knob slides (±10 s, KP.playerLogic.stepOffset).
+  function paintOffset() {
+    var row = $('.pin .off');
+    if (!row) return;
+    row.querySelector('.sub').textContent = offLabel();
+    KP.ui.slider(row.querySelector('.kp-slider'), subOffset(), -OFF_MAX, OFF_MAX);
+  }
 
   function infoText() {
     var i = P.streamInfo(), no = 'non indiqué';
@@ -592,7 +602,7 @@ KP.screens.watch = function (arg) {
       add('Sous-titres', 'TEXT', -1, 'Désactivés', '', !subsOn);
       text.forEach(function (t, i) { add('Sous-titres', 'TEXT', t.index, KP.lang.ofTrack(t.lang) || 'Sous-titres ' + (i + 1), '', subsOn && t.on); });
     }
-    if (!live) add('Sous-titres', 'offset', 0, 'Décalage', '◀ ' + L.offsetText(subOffset()) + ' ▶');
+    if (!live) add('Sous-titres', 'offset', 0, 'Décalage', offLabel());
     if (S.osKey && !live && !replay) {
       var OS = 'Sous-titres en ligne';
       add(OS, 'osfind', 0, osList === 'busy' ? 'Recherche…' : osList ? 'Chercher à nouveau' : 'Chercher sur OpenSubtitles',
@@ -621,10 +631,12 @@ KP.screens.watch = function (arg) {
         html += '<span class="sec">' + esc(r.sec) + '</span>';
         last = r.sec;
       }
-      html += '<button class="row' + (r.on ? ' picked' : '') + (r.on === undefined ? ' act' : '') + '">' + (r.on === undefined ? '' : '<span class="dot"></span>') +
-        (r.kind === 'os' ? '<span class="svc-rt">' + esc(r.text) + '</span>' : esc(r.text)) + (r.sub ? '<span class="sub">' + esc(r.sub) + '</span>' : '') + '</button>';
+      html += '<button class="row' + (r.on ? ' picked' : '') + (r.on === undefined ? ' act' : '') + (r.kind === 'offset' ? ' off' : '') + '">' + (r.on === undefined ? '' : '<span class="dot"></span>') +
+        (r.kind === 'os' ? '<span class="svc-rt">' + esc(r.text) + '</span>' : esc(r.text)) + (r.sub ? '<span class="sub">' + esc(r.sub) + '</span>' : '') +
+        (r.kind === 'offset' ? '<span class="kp-slider center"></span>' : '') + '</button>';
     });
     $('.pin').innerHTML = html;
+    paintOffset();
     rIdx = Math.min(rIdx, rows.length - 1);
     paintPanel();
   }
@@ -698,7 +710,7 @@ KP.screens.watch = function (arg) {
     }
     if (!panel.hidden) {
       var r = rows[rIdx];
-      if (r && r.kind === 'offset' && (act === 'left' || act === 'right')) { stepSub(act === 'left' ? -SUB_STEP : SUB_STEP); renderPanel(); }
+      if (r && r.kind === 'offset' && (act === 'left' || act === 'right')) { stepSub(act === 'left' ? -SUB_STEP : SUB_STEP); paintOffset(); }
       else if (act === 'back' || act === 'left') closePanel();
       else if (act === 'up') { rIdx = Math.max(0, rIdx - 1); paintPanel(); }
       else if (act === 'down') { rIdx = Math.min(rows.length - 1, rIdx + 1); paintPanel(); }

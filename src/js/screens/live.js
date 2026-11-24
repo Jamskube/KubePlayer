@@ -19,7 +19,7 @@ KP.screens.live = function () {
     '<div class="chips"><div class="chiprow"></div></div>' +
     '<div class="list"><div class="rows"></div></div><p class="c2 none" hidden></p>' +
     '<section class="onair"><h2></h2><span class="c3 when"></span><p class="c2 desc"></p></section>' +
-    '<div class="timeline"></div><div class="chnum" hidden></div><div class="lmenu" hidden></div>' + rail.html;
+    '<div class="timeline"></div><div class="chnum glass-menu" hidden></div><div class="lmenu" hidden></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
   var chipRow = $('.chiprow'), rows = $('.rows'), preview = $('.preview'), menuEl = $('.lmenu');
   var catTimer = null, catGen = 0, favIds = {}, NUM_MS = 1500, numBuf = '', numTimer = null;
@@ -113,8 +113,8 @@ KP.screens.live = function () {
     $('.onair h2').textContent = e.title;
     var left = Math.max(0, Math.round((e.end - now) / 60000));
     var hint = k === 'remind' ? (KP.reminders.has(ch.id, e.start) ? ' · Rappel prévu (OK : annuler)' : ' · OK : me prévenir') : '';
-    $('.when').textContent = E.hhmm(e.start) + ' – ' + E.hhmm(e.end) + (k === 'live' ? ' · reste ' + F.duration(left * 60) : '') + hint +
-      (k === 'live' && ch.arch && zone !== 'tl' ? ' · Replay : touche Info' : '');
+    $('.when').innerHTML = (k === 'live' ? '<span class="kp-live">EN DIRECT</span>' : '') + esc(E.hhmm(e.start) + ' – ' + E.hhmm(e.end) + (k === 'live' ? ' · reste ' + F.duration(left * 60) : '') + hint +
+      (k === 'live' && ch.arch && zone !== 'tl' ? ' · Replay : touche Info' : ''));
     $('.desc').textContent = e.desc;
   }
 
@@ -156,7 +156,7 @@ KP.screens.live = function () {
       html += '<div class="blk' + (i === 0 ? ' cur' : '') + bell + '" style="left:' + l + 'px;width:' + (r - l) + 'px">' + esc(e.title) + '</div>';
     });
     // An hour label under the "now" pill would be covered by it.
-    for (var h = 0; h < 4; h++) if (Math.abs(h * PX_PER_HOUR - now) > 90) html += '<span class="tick" style="left:' + h * PX_PER_HOUR + 'px">' + E.hhmm(origin + h * 3600000) + '</span>';
+    for (var h = 0; h < 4; h++) if (Math.abs(h * PX_PER_HOUR - now) > 90) html += '<span class="ltick" style="left:' + h * PX_PER_HOUR + 'px">' + E.hhmm(origin + h * 3600000) + '</span>';
     html += '<span class="nowmark" style="left:' + now + 'px">' + E.hhmm(Date.now()) + '</span>';
     $('.timeline').innerHTML = html;
     tIdx = Math.min(tIdx, Math.max(0, tl.length - 1));
@@ -288,7 +288,7 @@ KP.screens.live = function () {
   }
   function openMenu(title, items) {
     menu = { items: items, i: 0 };
-    menuEl.innerHTML = '<div class="lm-box"><h2></h2><div class="lm-clip"><div class="lm-list">' + items.map(function (it) {
+    menuEl.innerHTML = '<div class="lm-box glass-menu"><h2></h2><div class="lm-clip"><div class="lm-list">' + items.map(function (it) {
       return '<button class="lm-it' + (it.input != null ? ' in' : '') + '">' + (it.input != null ? '<span class="lm-lab">' + esc(it.text) + '</span><input autocomplete="off" spellcheck="false" placeholder="' + esc(it.hint) + '" value="' + esc(it.input) + '">' : esc(it.text)) + '</button>';
     }).join('') + '</div></div><p class="c3 lm-tip">OK : choisir · Retour : fermer</p></div>';
     menuEl.querySelector('h2').textContent = title;

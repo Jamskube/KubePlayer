@@ -221,23 +221,24 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .txt{flex:1;min-width:0;display:flex;flex-direction:column}
 .name{font-size:28px;line-height:34px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prog{font-size:24px;line-height:28px;min-height:28px;color:#9a9ca8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ch.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 20px 44px rgba(0,0,0,.55)}
+.ch.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.7),0 20px 44px rgba(0,0,0,.55)}
 .ch.focus .num,.ch.focus .prog{color:#55575f}
 /* Favourite: a heart after the name, and on the focused row the green key that toggles it. */
 .ch .name svg{width:22px;height:22px;margin-left:12px;vertical-align:-3px;fill:currentColor}
 .fkey{display:none;flex-shrink:0;align-items:center;gap:10px;font-size:24px;font-weight:500;color:#55575f}
 .ch.focus .fkey{display:flex}
 .gdot{width:16px;height:16px;border-radius:8px;background:#2fb457}
-.chnum{position:absolute;top:232px;left:888px;min-width:120px;box-sizing:border-box;padding:12px 32px;border-radius:28px;text-align:center;font-size:64px;line-height:80px;font-weight:300;font-variant-numeric:tabular-nums;color:#f6f6fa;background:rgba(13,14,18,.94);box-shadow:inset 0 1px 0 rgba(255,255,255,.16)}
+.chnum{position:absolute;top:232px;left:888px;min-width:120px;box-sizing:border-box;padding:12px 32px;border-radius:28px;text-align:center;font-size:64px;line-height:80px;font-weight:300;font-variant-numeric:tabular-nums;color:#f6f6fa}
 .live .none{top:260px;left:192px}
 .onair{position:absolute;top:780px;left:864px;width:960px;display:flex;flex-direction:column}
 .onair h2{font-size:28px;line-height:40px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.when{margin-top:4px;font-size:24px;line-height:32px;font-variant-numeric:tabular-nums;min-height:32px}
+.when{display:block;margin-top:4px;font-size:24px;line-height:32px;font-variant-numeric:tabular-nums;min-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.when .kp-live{margin-right:16px;vertical-align:top}
 .desc{margin-top:8px;font-size:24px;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .timeline{position:absolute;top:924px;left:864px;width:960px;height:112px;-webkit-mask-image:linear-gradient(90deg,#000 88%,rgba(0,0,0,0) 100%)}
 .blk{position:absolute;top:0;height:56px;box-sizing:border-box;padding:0 16px;border-radius:14px;font-size:24px;line-height:56px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c4c6d0;background:rgba(255,255,255,.07)}
 .blk.cur{color:#fff;background:rgba(255,255,255,.14)}
-.tick{position:absolute;top:66px;font-size:24px;line-height:32px;color:#9a9ca8;font-variant-numeric:tabular-nums}
+.ltick{position:absolute;top:66px;font-size:24px;line-height:32px;color:#9a9ca8;font-variant-numeric:tabular-nums}
 .nowmark{position:absolute;top:64px;height:36px;box-sizing:border-box;padding:0 12px;border-radius:18px;display:flex;align-items:center;background:#f1f1f6;color:#0d0e12;font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
 
 /* Recherche */
@@ -306,32 +307,32 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .whead{position:absolute;top:44px;left:96px;width:1500px;display:flex;flex-direction:column}
 .kick{font-size:24px;line-height:32px;font-weight:500;letter-spacing:.02em}
 .ttl{font-size:44px;line-height:52px;font-weight:400;letter-spacing:-.02em;color:#f6f6fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.watch .clock{background:rgba(13,14,18,.5)}
-.seek{position:absolute;top:862px;left:96px;width:1728px;height:20px}
-.seek .bg,.seek .fill{position:absolute;top:7px;left:0;width:1728px;height:6px;border-radius:3px}
-.seek .bg{background:rgba(255,255,255,.22)}
-.seek .fill{background:#f4f4f8;transform-origin:0 0;transform:scaleX(0)}
-.seek .knob{position:absolute;top:-2px;left:-12px;width:24px;height:24px;border-radius:12px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.45),0 0 18px rgba(255,255,255,.35);transition:transform .15s cubic-bezier(.2,0,0,1)}
-.seek.focus .knob{width:32px;height:32px;top:-6px;left:-16px;border-radius:16px;box-shadow:0 0 0 6px rgba(255,255,255,.25),0 4px 14px rgba(0,0,0,.45)}
+/* Seek bar: a 14 px pill, a glass knob (reference .seek-new). The fill is a full-length pill slid in from the left. */
+.seek{position:absolute;top:856px;left:96px;width:1728px;height:14px}
+.seek .bg{position:absolute;top:0;left:0;width:1728px;height:14px;border-radius:7px;overflow:hidden;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18)}
+.seek .fill{position:absolute;top:0;left:0;width:1728px;height:14px;border-radius:7px;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);transform:translateX(-100%)}
+.seek .knob{position:absolute;top:-7px;left:-22px;width:44px;height:28px;border-radius:14px;background:rgba(255,255,255,.35);box-shadow:0 0 44px rgba(0,0,0,.25),inset 1.8px 2.5px 1px -1.5px #fff,inset -1.8px -2.5px 2px -1.5px #fff,inset 0 0 0 1px rgba(255,255,255,.5);transition:transform var(--t-fast) var(--ease)}
+.seek.focus .knob{top:-11px;left:-28px;width:56px;height:36px;border-radius:18px;background:rgba(255,255,255,.55);box-shadow:0 0 0 4px rgba(255,255,255,.28),0 6px 18px rgba(0,0,0,.45),inset 1.8px 2.5px 1px -1.5px #fff,inset -1.8px -2.5px 2px -1.5px #fff,inset 0 0 0 1px rgba(255,255,255,.6)}
 .t-now,.t-left{position:absolute;top:896px;font-size:24px;line-height:32px;font-weight:500;font-variant-numeric:tabular-nums}
 .t-now{left:96px;color:#f1f1f6}
 .t-left{right:96px}
 .ctl{position:absolute;top:948px;left:96px;width:1728px;height:96px;display:flex;align-items:center;justify-content:space-between}
 .ctl .mid{display:flex;align-items:center;gap:40px}
-.btn.glassy{color:#e6e6ec;background:rgba(13,14,18,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.1)}
-.btn.glassy.icon{width:72px;padding:0}
-.btn.glassy.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%)}
-.pp{width:96px;height:96px;border-radius:48px;display:flex;align-items:center;justify-content:center;color:#e6e6ec;background:rgba(13,14,18,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.1);transition:transform .12s cubic-bezier(.2,0,0,1)}
-.pp.focus{transform:scale(1.06);color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 20px 44px rgba(0,0,0,.55),0 0 72px rgba(255,255,255,.22)}
-.epg{position:absolute;top:820px;left:96px;width:1728px;display:flex;flex-direction:column}
-.ep-now{display:flex;align-items:baseline;gap:20px}
-.ep-t{font-size:24px;font-variant-numeric:tabular-nums}
-.ep-n{font-size:28px;line-height:44px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ep-bar{margin-top:14px;width:1728px;height:6px;border-radius:3px;background:rgba(255,255,255,.22);overflow:hidden}
-.ep-bar span{display:block;width:1728px;height:6px;background:#f4f4f8;transform-origin:0 0;transform:scaleX(0)}
+/* OSD buttons, the clock and the skip button carry .glass-video (rims, no blur: they sit over the video). */
+.pp{width:96px;height:96px;border-radius:48px;display:flex;align-items:center;justify-content:center;color:#e6e6ec;transition:transform .12s cubic-bezier(.2,0,0,1)}
+.pp.focus{transform:scale(1.06);color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.7),0 20px 44px rgba(0,0,0,.55),0 0 72px rgba(255,255,255,.22)}
+/* Live banner (mini-guide): a .glass-video card over the bottom of the picture. */
+.epg{position:absolute;top:788px;left:96px;width:1728px;box-sizing:border-box;padding:24px 36px 26px;border-radius:36px;display:flex;flex-direction:column}
+.ep-now{display:flex;align-items:center;gap:20px;min-width:0}
+.ep-t{flex-shrink:0;font-size:24px;font-variant-numeric:tabular-nums}
+.ep-n{min-width:0;font-size:28px;line-height:44px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ep-now .kp-live{flex-shrink:0}
+/* No breathing while the banner is faded out: the dot is not seen. */
+.osd:not(.on) .kp-live::before{animation:none}
+.ep-bar{margin-top:14px}
 .ep-next{margin-top:14px;font-size:24px;line-height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.epg .hint{margin-top:14px;font-size:24px}
-.panel{position:absolute;top:40px;right:40px;width:640px;height:1000px;box-sizing:border-box;padding:36px 32px;border-radius:36px;overflow:hidden;background:rgba(20,21,27,.94);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.07),0 30px 80px rgba(0,0,0,.6)}
+.epg .hint{margin-top:10px;font-size:24px}
+.panel{position:absolute;top:40px;right:40px;width:640px;height:1000px;box-sizing:border-box;padding:36px 32px;border-radius:36px;overflow:hidden}
 .pin{display:flex;flex-direction:column;gap:6px;transition:transform .2s cubic-bezier(.2,0,0,1)}
 .pin h2{margin-left:8px;font-size:44px;line-height:44px;font-weight:400;letter-spacing:-.015em;color:#f6f6fa}
 .pin .sec{margin:24px 0 10px 8px;font-size:24px;line-height:32px;font-weight:500;color:#9a9ca8}
@@ -340,7 +341,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .row .sub{margin-left:auto;font-size:24px;font-weight:400;color:#9a9ca8;white-space:nowrap}
 .row .dot{width:28px;height:28px;flex-shrink:0;box-sizing:border-box;border-radius:14px;background:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
 .row.picked .dot{box-shadow:inset 0 0 0 8px #e6e6ec}
-.row.focus{transform:scale(1.02);color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 18px 40px rgba(0,0,0,.55)}
+.row.focus{transform:scale(1.02);color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.7),0 18px 40px rgba(0,0,0,.55)}
 .row.focus.picked .dot{box-shadow:inset 0 0 0 8px #0d0e12}
 .row.focus .sub{color:#55575f}
 
@@ -350,12 +351,12 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .tr-osd{position:absolute;top:0;left:0;width:1920px;height:280px;box-sizing:border-box;padding:44px 96px;background:linear-gradient(180deg,rgba(0,0,0,.7) 0%,rgba(0,0,0,0) 100%);opacity:0;transition:opacity .25s cubic-bezier(.2,0,0,1)}
 .tr-osd.on{opacity:1}
 .tr-hint{margin-top:12px;font-size:24px}
-.tr-fail{position:absolute;top:380px;left:360px;width:1200px;box-sizing:border-box;padding:48px 56px;border-radius:36px;background:rgba(20,21,27,.94);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.07)}
+.tr-fail{position:absolute;top:380px;left:360px;width:1200px;box-sizing:border-box;padding:48px 56px;border-radius:36px}
 .tr-fail h2{font-size:44px;line-height:48px;font-weight:400;color:#f6f6fa}
 .tr-fail p{margin-top:16px;font-size:28px;line-height:36px}
 
-/* Épisode suivant (FR-4): opaque, never glass over video (DESIGN.md). */
-.upnext{position:absolute;top:620px;right:96px;width:760px;box-sizing:border-box;padding:20px;border-radius:28px;display:flex;align-items:center;gap:24px;background:rgba(13,14,18,.94);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 24px 60px rgba(0,0,0,.5)}
+/* Épisode suivant (FR-4): .glass-menu, opaque and never blurred over video (DESIGN.md). */
+.upnext{position:absolute;top:620px;right:96px;width:760px;box-sizing:border-box;padding:20px;border-radius:28px;display:flex;align-items:center;gap:24px}
 .un-img{width:256px;height:144px;flex-shrink:0;border-radius:16px;overflow:hidden;background:#2c3c46}
 .un-img img{width:256px;height:144px;object-fit:cover}
 .unx{display:flex;flex-direction:column;min-width:0}

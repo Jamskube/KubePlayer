@@ -4,7 +4,7 @@ KP.reminders = (function () {
   'use strict';
 
   var TICK_MS = 15000, SHOW_MS = 15000, MAX = 50;
-  var timer = null, box = null, shown = null, hideTimer = null;
+  var timer = null, shown = null, shownMsg = '';
 
   function same(r, chId, start) { return String(r.chId) === String(chId) && r.start === start; }
   function list() { var l = KP.app.load('reminders'); return Array.isArray(l) ? l : []; }
@@ -61,28 +61,22 @@ KP.reminders = (function () {
   // watched keeps its resume position.
   function open(r) {
     hide();
+    KP.app.hideToast();
     item(r).then(function (ch) { KP.app.push('watch', { kind: 'live', list: [ch], index: 0 }); });
   }
 
+  // The app's notification card (app.js toast). OK opens the channel only while that card still shows this
+  // reminder: it closes on its own clock, and any later toast takes its place.
   function show(r) {
-    if (!box) {
-      box = document.createElement('div');
-      box.className = 'rmd-toast';
-      box.setAttribute('role', 'status');
-      document.body.appendChild(box);
-    }
     shown = r;
-    box.innerHTML = '<span class="rm-t"></span><span class="rm-k">OK : regarder</span>';
-    box.firstChild.textContent = r.title + ' commence sur ' + r.chName;
-    box.classList.add('on');
-    clearTimeout(hideTimer);
-    hideTimer = setTimeout(hide, SHOW_MS);
+    shownMsg = r.title + ' commence sur ' + r.chName + ' · OK : regarder';
+    KP.app.toast(shownMsg, { title: 'Rappel', icon: 'live', ms: SHOW_MS });
   }
-  function hide() {
-    clearTimeout(hideTimer);
-    shown = null;
-    if (box) box.classList.remove('on');
+  function onCard() {
+    var t = document.getElementById('toast');
+    return !!t && t.classList.contains('on') && t.textContent.indexOf(shownMsg) >= 0;
   }
+  function hide() { shown = null; }
 
   function tick() {
     var l = list(), d = due(l, Date.now());
@@ -95,6 +89,7 @@ KP.reminders = (function () {
   // A dialog (quit, ask, channel options) or a text field keeps its OK.
   function onKey(e) {
     if (!shown || e.keyCode !== 13) return;
+    if (!onCard()) { hide(); return; }
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
     if (document.querySelector('.quit, .lmenu:not([hidden])')) return;
     e.preventDefault();
