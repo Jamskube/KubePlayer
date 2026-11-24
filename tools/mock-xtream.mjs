@@ -131,7 +131,8 @@ function epgFor(ch, fromSec, toSec) {
 
 function seriesInfo(s) {
   const id = Number(s.series_id);
-  const seasons = id % 13 === 0 ? 0 : 1 + (id % 4);
+  // Series 1, 11, 21… run 28 seasons, like a long-running show (the season chips slide).
+  const seasons = id % 13 === 0 ? 0 : id % 10 === 1 ? 28 : 1 + (id % 4);
   const episodes = {};
   const seasonList = [];
   for (let sn = 1; sn <= seasons; sn++) {
