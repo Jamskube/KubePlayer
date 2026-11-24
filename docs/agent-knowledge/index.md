@@ -3,8 +3,11 @@
 
 # Project lessons index (KubePlayer)
 
-Records: **1** · active 1
+Records: **4** · active 4
 
 | ID | Rule | scope | severity | status | verified | retrieved | distill |
 |---|---|---|---|---|---|---|---|
 | [LES-20261124-001](records/LES-20261124-001.md) | Before naming a class, grep `src/css/*.css`: a name already used by another screen applies silently | css | warning | active | 2026-11-24 | — | — |
+| [LES-20261125-001](records/LES-20261125-001.md) | Normalize every AVPlay text cue (trailing `\r\u0000`, `<br>`, empty lines) before testing or drawing it | player | warning | active | — | — | — |
+| [LES-20261125-002](records/LES-20261125-002.md) | Subtitles over the whole app that the app cannot hide are the TV’s own captions: check its caption setting first | player | warning | active | — | — | — |
+| [LES-20261125-003](records/LES-20261125-003.md) | Every feature reachable with arrows, OK and Back; hints name only those keys (no Info, no ◀◀ ▶▶ on the remote) | ui | warning | active | — | — | — |
