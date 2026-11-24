@@ -124,3 +124,22 @@ Features needing a key stay invisible until the owner enters it. Nobody creates 
 Shared keys added in wave 2: settings `qualityCap` ('auto'/'720'/'1080'), `osKey` (string), `osLang` ('fr'/'en'), `simklClient` (string), `simklToken` (string, treated as a secret in backups — the profiles builder adds it to the secret list); data `profiles` (owned by profiles).
 Each builder runs its own headless Chromium (playwright-core from the npx cache, like the wave 1 live builder), NOT the shared Playwright MCP browser.
 Merge order: profiles → services.
+
+## Wave 2 post-mortem (2026-11-24)
+| Builder | First review | Fix rounds | Merged |
+|---|---|---|---|
+| profiles | 7/10, 1 major (child could leave its profile without the PIN) | 1 | ff88db8 |
+| services | 6/10, 1 major (OpenSubtitles reopen reset the chosen audio track) | 1 | 02b0d49 |
+
+Final main: 142 tests pass. A Chrome smoke over every screen (profiles and services included) showed no script error.
+- Worked:
+  - each builder ran its own headless Chromium, so no tab collisions this time;
+  - the reviewer of one branch was asked to read the other branch's call site, which proved the `allowed()` contract on both sides before merging.
+- Drift: a contract detail (the shape of the `allowed()` item) reached the profiles builder after its first report. Settle cross-builder call shapes in the contract before dispatch.
+- Coordinator fixes after merge: service keys masked in the error log (Bearer, Api-Key, client_id, and the saved values).
+- Not done:
+  - the quality cap has no effect on today's streams (live opens as `.ts`);
+  - Simkl has no revoke endpoint, so unpairing only deletes the local token;
+  - DVB subtitles can only be proven on the TV;
+  - the services code stays inside watch.js (893 lines).
+- Owner actions: an OpenSubtitles API key and a Simkl client_id are needed for those features; nobody created accounts.
