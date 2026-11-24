@@ -239,7 +239,8 @@ KP.profiles = (function () {
   }
 
   // The guard before showing or opening content. kind: 'live' | 'replay' | 'vod' | 'series' | 'episode';
-  // item: the channel or title, or a watch-screen argument ({ list, index } for live, { seriesId } for an episode).
+  // item: the channel or title, or a watch-screen argument ({ list, index } for live, { id: seriesId, seriesId } for an
+  // episode). No category is needed: the id is looked up in the locked ids read once by prepare().
   // Until the locked ids are read, a restricted profile gets false: it fails closed.
   function allowed(kind, item) {
     if (!restricted() || !item) return true;

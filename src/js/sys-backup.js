@@ -10,7 +10,7 @@ KP.backup = (function () {
   function copy(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
 
   // Settings that only travel when the owner asks for the secrets.
-  var SECRET_SETTINGS = ['tmdbKey', 'simklToken', 'osKey'];
+  var SECRET_SETTINGS = ['tmdbKey', 'osKey', 'simklClient', 'simklToken'];
   // A data key of profile n > 1 is `p<n>.<key>` (profiles.js), its own settings `p<n>.settings`.
   var PROFILE_KEY = /^p(\d+)\.(.+)$/;
   function dataBase(k) {
@@ -21,7 +21,7 @@ KP.backup = (function () {
   }
 
   // state: { settings, account, profiles, data: { key: value }, favs: { key: value }, resume: { key: value } }.
-  // Without `secrets` the Xtream password, the TMDB and OpenSubtitles keys, the Simkl token and the parental code's hash stay out.
+  // Without `secrets` the Xtream password, the TMDB and OpenSubtitles keys, the Simkl client id and token and the parental code's hash stay out.
   function pack(state, secrets, now) {
     var settings = copy(state.settings) || {}, account = copy(state.account) || null, profiles = copy(state.profiles) || null, data = {};
     if (!secrets) {

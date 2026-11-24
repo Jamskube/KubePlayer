@@ -194,6 +194,9 @@ test('allowed(): a child profile loses the locked categories and their titles; a
   assert.equal(P.allowed('series', { id: 40 }), false);
   assert.equal(P.allowed('episode', { id: 900, seriesId: 40 }), false, 'an episode follows its series');
   assert.equal(P.allowed('episode', { id: 901, seriesId: 41 }), true);
+  assert.equal(P.allowed('series', { id: 40, seriesId: 40, episodeId: 900, name: 'x' }), false, 'watch.js episode arg: no category, resolved by id');
+  assert.equal(P.allowed('series', { id: 41, seriesId: 41, episodeId: 901 }), true);
+  assert.equal(P.allowed('vod', { id: 5, name: 'x', ext: 'mp4' }), false, 'watch.js vod arg');
   assert.equal(P.allowed('live', { list: [{ id: 1 }, { id: 300 }], index: 1 }), false, 'a watch argument');
   assert.equal(P.allowed('live', { list: [{ id: 1 }, { id: 300 }], index: 0 }), true);
   assert.equal(P.allowed('replay', { id: 300 }), false);
@@ -235,7 +238,8 @@ test('backup: profiles travel, the code hash and the service tokens only with th
   const off = plain(B.pack(state, false, 1));
   const text = JSON.stringify(off);
   assert.ok(!text.includes('sk-secret') && !text.includes('os-secret') && !text.includes('"hh"'));
-  assert.equal(off.settings.simklClient, 'cid');
+  assert.equal(off.settings.simklClient, undefined, 'the Simkl client id is a secret too');
+  assert.equal(off.settings.fit, 'bars');
   assert.deepEqual(off.profiles.locks, { vod: ['c1'] });
   assert.deepEqual(Object.keys(off.data).sort(), ['p2.settings', 'p2.watched', 'watched']);
   const on = plain(B.pack(state, true, 1));
