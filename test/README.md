@@ -30,7 +30,9 @@ Never run a bare `node --test` at the root: its default glob also matches the th
 | `player-logic.test.mjs` | End time, sleep timer, `recentLive`, subtitle offset storage, replay URL and seek, previous/next episode, versions, intro segments, audio track choice |
 | `profiles.test.mjs` | SHA-256 against node:crypto, migration, per-profile favourites and resume, PIN hash and lockout, leaving a child profile needs the PIN, `allowed()` on the exact watch arguments, backups with and without secrets |
 | `svc-os.test.mjs` | OpenSubtitles query building, search, download, French errors, SRT to VTT, saving on Tizen |
-| `ui.test.mjs` | `KP.ui`: segments on a detached element, slider positions and fill from zero, marquee overflow decision, hold done once after the full time, busy until the OK release, cancel; `app.js` on fakes: OK repeats of a hold never reach the screen, a hold dies with its screen, toast escaping, display time and clock hand-over |
+| `ui.test.mjs` | `KP.ui`: segments on a detached element, slider positions and fill from zero, marquee overflow decision, hold armed by the full fill and run on the OK release, never on a lost release, busy until the OK release, cancel; `app.js` on fakes: OK repeats of a hold never reach the screen, a hold dies with its screen, toast escaping, display time and clock hand-over |
+| `catalog-glass.test.mjs` | Poster tint maths (`tintOf`), memoised `posterTint` (CORS, no CORS, tainted canvas), `.kp-prog` markup, sort list behind the segmented control, rating chips from the real OMDb and TMDB labels |
+| `sys-glass.test.mjs` | Réglages row controls: segments only when flagged, thumb on the saved value or hidden, state after OK for a segment and a switch |
 | `svc-simkl.test.mjs` | Simkl PIN polling and cancel, scrobble throttling, history fallback, French errors, nothing sent on a child profile |
 
 ## Dependencies

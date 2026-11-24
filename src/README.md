@@ -14,7 +14,8 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `css/player.css`, `css/live.css`, `css/catalog.css`, `css/system.css` | Styles of each area added in the parity sprint (`docs/sprints/orchestration-parity.md`); they may override `app.css` |
 | `css/profiles.css`, `css/services.css` | Styles of the wave 2 areas: profiles and PIN pad, Lecture avancée et services |
 | `js/app.js` | `KP.app`: screen stack (only the top screen is in the DOM), remote keys and on-screen keyboard, toast, stored account and settings, API calls |
-| `js/ui.js` | `KP.ui`: helpers of the `glass.css` controls that need JS (`seg`, `prog`, `slider`, `marquee`, `hold`/`release`) and their pure maths |
+| `js/ui.js` | `KP.ui`: helpers of the `glass.css` controls that need JS (`seg`, `prog`, `slider`, `marquee`, `hold`/`release`) and their pure maths; `busy`/`cancel`: a hold arms when full and runs on the OK release, blur disarms |
+| `js/sys-controls.js` | `KP.sysControls`: row controls shared by Réglages and services (explicit `seg` rows, switches, hold buttons, the slide played after OK) |
 | `js/icons.js` | `KP.icons`: the designs' stroke icons as SVG strings |
 | `js/screens/login.js` | Connexion: server, user, password; checks the account and reads the languages on offer |
 | `js/screens/langs.js` | Langues (FR-15) and the sync screen with its progress |
@@ -46,12 +47,12 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/sys-errors.js` | `KP.errlog`: window errors and unhandled rejections kept in `errors` (30 at most), Xtream credentials and query strings masked; shown in Réglages > À propos |
 | `js/sys-backup.js` | `KP.backup`: backup and restore as JSON (Tizen Téléchargements, Chrome download/upload), secrets left out unless confirmed, restored values checked against their expected types |
 | `js/sys-boot.js` | `KP.sys`: at start, expiry warning (7 days, once a day) and "Reprendre {chaîne} ?" offer; screensaver after `screensaverMin` idle minutes |
-| `js/catalog-lib.js` | `KP.catlib`, pure: category sort and letter jump, watched marks, hidden titles and categories, home rows (best rated, decades), TMDB id to catalogue versions |
-| `js/catalog-rows.js` | `KP.posterRow`, `KP.sheetRows`, `KP.sheetExtras`: poster rows under a sheet (similar titles, saga), TMDB extras of a sheet (age rating, vote) and its OMDb ratings (panel IMDb id first, else TMDB's), the Info menu `KP.catmenu` |
+| `js/catalog-lib.js` | `KP.catlib`, pure: category sort and letter jump, watched marks, hidden titles and categories, home rows (best rated, decades), TMDB id to catalogue versions; poster colour sampling (`tintOf`, memoised `posterTint`), `.kp-prog` markup, `sorts` |
+| `js/catalog-rows.js` | `KP.posterRow`, `KP.sheetRows`, `KP.sheetExtras`: poster rows under a sheet (similar titles, saga), TMDB extras of a sheet (age rating, vote) and its OMDb ratings (panel IMDb id first, else TMDB's), the Info menu `KP.catmenu`; `KP.glassCat`: poster skeletons, focused-name marquee, empty states, ambient tint, rating chips |
 | `js/omdb.js` | `KP.omdb`: IMDb, Rotten Tomatoes and Metacritic ratings from OMDb with the owner's key; cached in memory and in `kp.omdb` (300 ids, 7 days), stops for the UTC day after a quota error |
 | `js/live-epg.js` | `KP.liveEpg`: guide data shared by Direct, the guide and Recherche: memoised requests, `epgOffsetMin`, programme search, grid slicing, replay arguments |
 | `js/live-custom.js` | `KP.liveCustom`: personal groups, pinned, hidden and renamed channels (`liveCustom`) |
-| `js/live-reminders.js` | `KP.reminders`: programme reminders, toast when the programme starts, OK opens the channel |
+| `js/live-reminders.js` | `KP.reminders`: programme reminders, a « Rappel » notification card shown 15 s when the programme starts, OK opens the channel while the card shows it |
 | `js/screens/guide.js` | Guide TV grid: channels × hours over several days, replay of past programmes on archive channels, reminders on future ones |
 | `js/player-logic.js` | `KP.playerLogic`, pure: end time, sleep timer, `recentLive`, subtitle offset, timeshift replay, TMDB versions, intro segments (TheIntroDB), audio track by language |
 | `js/profiles.js` | `KP.profiles`: up to 5 profiles, per-profile storage (profile 1 keeps the old names, so nothing migrates), parental PIN (salted SHA-256, 3 tries then 30 s), locked categories, child profiles, `allowed(kind, item)` guard, `needsPin`, `isChild` |

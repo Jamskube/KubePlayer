@@ -75,3 +75,35 @@ Branch and commits; `git diff main..<branch> --stat`; test output; screenshots (
 
 ## Merge order
 Phase A (foundation), then system → catalog → playback, tests between each merge.
+
+## Post-mortem (2026-11-24)
+Merged in this order: foundation (`7ee7787`), playback (`83c1877`), system (`24f1353`), catalog. Playback went first because its zone was disjoint and it was ready. 177 tests pass on main. One review round per branch, each fixed by the same builder in one pass.
+
+What the reviews caught:
+- Foundation: OK repeats leaking to the next screen after a hold; a hold that never completed on screens rebuilding their markup; a segmented thumb with zero width when set up while detached.
+- System: arrows saved the setting, so leaving a row lost data (home category, profile code). Back to "arrows move, OK saves".
+- Profile delete by hold: a lost keyup would have deleted on a single press. The coordinator changed `KP.ui.hold` so a full fill only arms the action and `done()` runs on the OK release; blur and visibilitychange disarm (`54408fa`).
+- Playback: the reminder card shortened from 15 s to about 6 s (`toast(msg, { ms })` added), and it stayed over the channel after OK (`KP.app.hideToast()` added).
+- Catalog: skeleton sweeps running below the fold, re-sort on every arrow, lifted rows over the top edge.
+
+Decisions:
+- The owner asked for a blurred notification: it keeps `.glass` and the clock hides while it shows, so a screen keeps at most 2 blurred elements. Over video it is opaque, without blur.
+- Profile delete is a hold without dialog; restore keeps hold then `ask()` (it shows the backup date).
+- « Oublier le compte » does not exist; not created (out of scope).
+
+What to templatize:
+- Phase B builders could not fix foundation APIs. Two foundation changes (`ms`, `hideToast`, hold fail-safe) were made by the coordinator on main between merges, and every builder merged main before its fix round. It worked; say it in the contract upfront next time.
+- Evidence bundles should use `git diff main...branch` (three dots) once main moves.
+
+Flaky under load (3 builders running mocks): `full sync against the mock panel` and the live-epg cache test « a stale failure does not evict the newer entry ». Both pass when rerun.
+
+## TV checks (owner's QN86D, next session)
+1. Smoothness of the rail puck spring, the `.kp-in` screen fade with blur on screen (fallback: opacity only), poster lift and sheen in the 7-column grid.
+2. Blurred notification entering over the home hero while the clock hides (fallback: the opaque base used over video).
+3. Hold OK on « Supprimer ce profil »: a short press deletes nothing; the deletion happens on release; the OK keyup reaches the app (Réglages also relies on it to accept the next OK).
+4. Segment thumb and switch slide after OK in Réglages; subtitle offset slider in the player.
+5. Skeleton sweeps on a slow panel (home, grid), and the live dot only while the OSD shows.
+6. Poster tint: does the provider's poster host allow reading the image from the `.wgt`? If not, no tint and the sheet looks as before.
+7. Seek bar knob gliding during playback; `.glass-video` rims readable over bright images.
+8. Reminder card over avplay: opaque, 15 s, OK opens the channel and the card leaves.
+9. Marquee speed (90 px/s) and the guide's « maintenant » line while scrolling.
