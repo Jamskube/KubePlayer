@@ -1,38 +1,29 @@
 # Next session pointer
-_Updated: 2026-11-23 22:10_
+_Updated: 2026-11-24 21:40_
 
 ## Where I left off
-The real app is built: every screen plus the trailer relay. It was then reworked after `/impeccable critique` (23/40, snapshot in `.impeccable/critique/`), and every critique item is done:
-- featured title that stops on a key;
-- next episode (FR-4);
-- rail labels;
-- "Reprendre" under the featured title;
-- poster backdrop fade;
-- exit confirmation;
-- chips that open while browsing;
-- channel number typing;
-- visible favourite key;
-- EPG timeline;
-- 5-step type scale;
-- fewer counts and badges;
-- viewer-friendly errors.
+The user found the app slow on the TV, so I did a reactivity pass (`5ca86df`):
+- no `backdrop-filter` on `.glass`;
+- no focus sheen;
+- no masks on the big scrolling containers;
+- hidden backdrop layers leave the render;
+- `img.decode()` before a backdrop is shown;
+- the home hero updates 200 ms after the last key;
+- TMDB posters at `w342`/`w185`.
 
-All of it was checked in the browser against the mock panel only. The TV still runs the `kp-debug` diagnostic build. Nothing has been committed since `0e36ae5`. 51 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22).
+Next, the home rows under the hero drive the backdrop (`708adf0`). Checked in Chrome against the user's data; 183 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22). **None of this is measured on the TV yet.** The figures in the 2026-11-24 journal come from Playwright Chromium on the PC.
 
 ## Open work
-- Branch: main (about 30 uncommitted paths: the whole app, PRODUCT.md, DESIGN.md, `.impeccable/`, `tools/trailer-relay/`, plus the `src/index.html` → `src/m0.html` rename)
-- Open PRs: none (no remote)
+- Branch: main (clean after the wrap commit)
+- Open PRs: none (no remote; commit locally only)
 - Open questions to the owner:
-  - TMDB fallback for trailers refused with error 150;
-  - add the trailer requirement to the PRD.
-- To check on the TV:
-  - the CSS `blur(8px)` on the poster backdrop: if the home screen stutters, keep the mask only;
-  - whether the provider's channel `num` is global, since typed numbers search every category;
-  - the next-episode card;
-  - the « Quitter » dialog.
+  - remove the hero kicker « arrivé aujourd'hui »?
+  - put the fake 10/10 titles after the real ratings in the Note sort?
+- Not applied until the TV is measured: the screens' entry animation (`.kp-in`) and the drop shadow under the focused poster.
+- Still to check on the TV: the audio and subtitle language names, and the errlog.
 
 ## Active Autopilot
 - Goal: none
 
 ## Next concrete step
-Rebuild `kp-build` from `src/` (minus READMEs), package it with the `kubeplayer` profile, install it on QE55QN86DBTXXN over the `kp-debug` build (deploy steps in AGENTS.md) and check the points above. Then commit, after asking.
+Package `src/` with the `kubeplayer` profile and install it on QE55QN86DBTXXN (steps in AGENTS.md). Then ask the user where it is still slow, by screen: home, grid, a held arrow, opening a fiche.
