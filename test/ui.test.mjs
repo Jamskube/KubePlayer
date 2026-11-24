@@ -47,7 +47,7 @@ test('marquee: runs only when the text overflows, longer text takes longer', () 
   assert.ok(ui.marqueeTime(1400, 320) > ui.marqueeTime(700, 320));
 });
 
-test('hold: done once after the full time; busy from the press to the OK release, even after done', (t) => {
+test('hold: a full fill only arms; done runs once on the OK release; a lost release does nothing', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { ui } = load(['ui.js']);
   const el = fakeHold();
@@ -56,18 +56,22 @@ test('hold: done once after the full time; busy from the press to the OK release
   ui.hold(el, 1200, () => done++);
   assert.ok(el.classList.has('holding') && ui.busy());
   assert.equal(el.firstElementChild.style.transitionDuration, '1200ms');
-  t.mock.timers.tick(1199);
-  assert.equal(done, 0);
-  t.mock.timers.tick(1);
-  assert.equal(done, 1);
-  assert.ok(!el.classList.has('holding'), 'the fill rolls back after done');
-  assert.equal(ui.busy(), true, 'still held after done');
+  t.mock.timers.tick(5000);
+  assert.equal(done, 0, 'no keyup, no action, however long');
+  assert.ok(el.classList.has('holding'), 'the fill stays full while armed');
   ui.release('down');
   assert.equal(ui.busy(), true, 'only OK released ends it');
+  assert.equal(done, 0);
   ui.release('enter');
+  assert.equal(done, 1);
   assert.equal(ui.busy(), false);
   ui.release('enter');                             // a release with no press (screensaver wake) is harmless
-  assert.equal(ui.busy(), false);
+  assert.equal(done, 1);
+  ui.hold(el, 1200, () => done++);
+  t.mock.timers.tick(1200);
+  ui.cancel();                                     // armed, then the screen goes away: nothing runs
+  ui.release('enter');
+  assert.equal(done, 1);
 });
 
 test('hold: release before the end cancels; cancel() stops the fill but keeps the latch', (t) => {
@@ -92,6 +96,7 @@ test('hold: release before the end cancels; cancel() stops the fill but keeps th
   ui.hold(other, 1200, () => done += 10);          // a new hold replaces the old one
   assert.ok(!el.classList.has('holding') && other.classList.has('holding'));
   t.mock.timers.tick(1200);
+  ui.release('enter');
   assert.equal(done, 10);
 });
 
@@ -129,11 +134,12 @@ test('app: OK repeats of a hold never reach the screen, the keyup lets the next 
   down(13); down(13);                              // Tizen repeats while OK is held
   assert.equal(enters, 1);
   t.mock.timers.tick(1200);
-  assert.equal(done, 1);
-  down(13);                                        // still held after done
+  assert.equal(done, 0, 'armed, waiting for the release');
+  down(13);                                        // still held after the fill
   assert.equal(enters, 1, 'no restart on the screen');
   down(40);
   up(13);
+  assert.equal(done, 1);
   assert.deepEqual(released, ['enter']);
   assert.equal(KP.ui.busy(), false);
   down(13);

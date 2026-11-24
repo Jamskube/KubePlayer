@@ -60,6 +60,8 @@ KP.ui = (function () {
   // .kp-hold > i + span: the fill is a CSS transition of `ms`, so it costs no JS per frame. OK held on Tizen
   // repeats keydown; busy() stays true from the press to the OK keyup, even after done(), and app.js swallows
   // those repeats, so a screen never sees them (nor restarts the hold on markup it rebuilt).
+  // Fail-safe: a full fill only arms the action; done() runs on the OK keyup. A keyup lost to a system popup or the
+  // Home key therefore deletes nothing: blur and visibilitychange disarm.
   var held = null, busy = false;
   function stop() {
     if (!held) return;
@@ -71,17 +73,22 @@ KP.ui = (function () {
   function hold(el, ms, done) {
     stop();
     busy = true;
-    var h = held = { el: el, timer: 0 };
+    var h = held = { el: el, timer: 0, armed: false, done: done };
     el.firstElementChild.style.transitionDuration = ms + 'ms';
     el.classList.add('holding');
-    h.timer = setTimeout(function () { stop(); done(); }, ms);
+    h.timer = setTimeout(function () { h.armed = true; }, ms);
   }
   // app.js keyup. A release may come with no matching press (a key that woke the screensaver).
   function release(act) {
     if (act !== 'enter') return;
+    var h = held;
     stop();
     busy = false;
+    if (h && h.armed) h.done();
   }
+  function drop() { stop(); busy = false; }
+  if (self.addEventListener) self.addEventListener('blur', drop);
+  if (self.document && self.document.addEventListener) self.document.addEventListener('visibilitychange', drop);
 
   return {
     seg: seg, prog: prog, slider: slider, sliderGeom: sliderGeom, marquee: marquee, marqueeTime: marqueeTime,
