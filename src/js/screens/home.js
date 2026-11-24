@@ -48,8 +48,7 @@ KP.screens.home = function () {
       $('.plot').classList.toggle('two', hero.querySelector('h1').offsetHeight > 104);
       $('.plot').textContent = '';
       metaLine(it, n, {});
-      art.style.backgroundImage = it.icon ? 'url("' + encodeURI(it.icon) + '")' : '';
-      art.className = 'art poster-art';
+      C.setArt(art, it.icon, false);
       hero.classList.remove('fading');
       KP.db.favs.has(type, it.id).then(function (f) { if (my === heroGen) acts[2].classList.toggle('fav', f); });
       A.info(type, it.id).then(function (r) {
@@ -58,7 +57,7 @@ KP.screens.home = function () {
         $('.plot').textContent = inf.plot || inf.description || '';
         metaLine(it, n, inf);
         var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-        if (bd) { art.style.backgroundImage = 'url("' + encodeURI(bd) + '")'; art.className = 'art'; }
+        if (bd) C.setArt(art, bd, true);
       });
     }, fade ? 400 : 0);
   }

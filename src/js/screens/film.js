@@ -16,7 +16,7 @@ KP.screens.film = function (it) {
   KP.glassCat.tint(el, it.icon);
   var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = false, stopClock = null, zone = 'acts';
   var extras = KP.sheetExtras('vod', el), tm = null, versions = [], seen = C.isWatched('vod', it.id), hidden = C.isHidden('vod', it.id);
-  if (it.icon) $('.art').style.backgroundImage = 'url("' + encodeURI(it.icon) + '")';
+  KP.catlib.setArt($('.art'), it.icon, false);
 
   function paintInfo() {
     var genres = String(inf.genre || '').split(/\s*[,/]\s*/).filter(Boolean).slice(0, 3);
@@ -40,7 +40,7 @@ KP.screens.film = function (it) {
     if (cast) rows.push('<span class="c3">Avec</span><span class="c2">' + esc(cast) + '</span>');
     $('.who').innerHTML = rows.join('');
     var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-    if (bd) { $('.art').style.backgroundImage = 'url("' + encodeURI(bd) + '")'; $('.art').className = 'art'; }
+    if (bd) KP.catlib.setArt($('.art'), bd, true);
     trailer = inf.youtube_trailer || inf.trailer || '';
     tmdbId = inf.tmdb_id || inf.tmdb || it.tmdb || '';
     KP.fiche.peek(el);

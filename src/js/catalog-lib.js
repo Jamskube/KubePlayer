@@ -80,6 +80,36 @@ KP.catlib = (function () {
     }));
   }
 
+  // The big picture behind a hero or a fiche: a landscape backdrop as is (wide), else the poster whole on the right,
+  // its left edge projected towards the text like an ambilight. The projection is the poster's left strip drawn
+  // into an 8x48 canvas and stretched by CSS: the upscaling is the blur, no filter on a large surface. Drawing an
+  // image needs no CORS (only reading pixels does), so any poster host works.
+  function setArt(art, url, wide) {
+    art.style.backgroundImage = url ? 'url("' + encodeURI(url) + '")' : '';
+    art.className = wide ? 'art' : 'art poster-art';
+    var amb = art.parentNode.querySelector('.amb');
+    if (!amb) {
+      amb = document.createElement('canvas');
+      amb.className = 'amb';
+      amb.width = 8;
+      amb.height = 48;
+      art.parentNode.insertBefore(amb, art);
+    }
+    amb.classList.remove('on');
+    // The latest call wins: a poster that loads after the backdrop replaced it stays undrawn.
+    var my = amb.kpSrc = wide ? '' : url;
+    if (!my) return;
+    var img = new Image();
+    img.onload = function () {
+      if (amb.kpSrc !== my) return;
+      var x = amb.getContext('2d');
+      x.clearRect(0, 0, 8, 48);
+      x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
+      amb.classList.add('on');
+    };
+    img.src = url;
+  }
+
   // In an A-Z list: dir > 0 goes to the first title of the next letter; dir < 0 to the start of the current
   // letter, or of the previous one when already there. Stays put at either end.
   function letterJump(list, from, dir) {
@@ -313,6 +343,6 @@ KP.catlib = (function () {
     hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
-    langTag: langTag, langChip: langChip, rateChip: rateChip, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    langTag: langTag, langChip: langChip, rateChip: rateChip, setArt: setArt, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

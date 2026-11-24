@@ -18,7 +18,7 @@ KP.screens.serie = function (it) {
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
   KP.glassCat.tint(el, it.icon);
-  if (it.icon) $('.art').style.backgroundImage = 'url("' + encodeURI(it.icon) + '")';
+  KP.catlib.setArt($('.art'), it.icon, false);
   var inf = {}, seasons = [], byS = {}, sIdx = 0, sFocus = 0, epIdx = 0, eps = [], resumes = {}, last = null, trailer = '', tmdbId = '', fav = false;
   var zone = 'acts', actIdx = 0, acts = [], stopClock = null, menu = null;
   var extras = KP.sheetExtras('series', el), tm = null, versions = [], hidden = C.isHidden('series', it.id), seen = {};
@@ -143,7 +143,7 @@ KP.screens.serie = function (it) {
       .filter(Boolean).join(' · ') + '</span>' + votes.map(KP.glassCat.rating).join('') + (cert ? '<span class="cert">' + esc(cert) + '</span>' : '');
     $('.plot').textContent = inf.plot || '';
     var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-    if (bd) { $('.art').style.backgroundImage = 'url("' + encodeURI(bd) + '")'; $('.art').className = 'art'; }
+    if (bd) KP.catlib.setArt($('.art'), bd, true);
     trailer = inf.youtube_trailer || '';
     tmdbId = inf.tmdb || inf.tmdb_id || it.tmdb || '';
   }

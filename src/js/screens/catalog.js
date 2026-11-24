@@ -84,8 +84,7 @@ KP.screens.catalog = function (arg) {
     $('.peek h2').textContent = n.title;
     $('.peek .meta').innerHTML = [n.year, it.rating ? I.star + F.rating(it.rating) : ''].filter(Boolean).join(' · ');
     $('.peek .plot').textContent = '';
-    art.style.backgroundImage = it.icon ? 'url("' + encodeURI(it.icon) + '")' : '';
-    art.className = 'art poster-art';
+    C.setArt(art, it.icon, false);
     // Fetched only once the focus rests: holding an arrow key must not fire one request per poster.
     infoTimer = setTimeout(function () {
       A.info(type, it.id).then(function (r) {
@@ -98,7 +97,7 @@ KP.screens.catalog = function (arg) {
         $('.peek .meta').innerHTML = [esc(genre), year, dur ? F.duration(dur) : '', r2 ? I.star + F.rating(r2) : ''].filter(Boolean).join(' · ');
         $('.peek .plot').textContent = inf.plot || inf.description || '';
         var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-        if (bd) { art.style.backgroundImage = 'url("' + encodeURI(bd) + '")'; art.className = 'art'; }
+        if (bd) C.setArt(art, bd, true);
       });
     }, INFO_MS);
   }
