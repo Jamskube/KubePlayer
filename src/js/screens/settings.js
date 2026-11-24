@@ -150,7 +150,7 @@ KP.screens.settings = function () {
       var v = '';
       try { v = tizen.application.getCurrentApplication().appInfo.version; } catch (e) { /* Chrome */ }
       list.push({ label: 'KubePlayer', value: v ? 'version ' + v : 'version de développement' });
-      list.push({ label: 'Touches de couleur', sub: 'Rouge : ajouter ou retirer un favori, là où l’écran le propose.', value: 'Vert Recherche · Jaune Direct · Bleu Réglages' });
+      list.push({ label: 'Touches de couleur', sub: 'Vert : Recherche · Jaune : Direct · Bleu : Réglages · Rouge : favori, là où l’écran le propose.', value: '' });
       list.push({ label: 'Touche PRE-CH', value: 'Revient à la chaîne précédente' });
       // Attribution required by TMDB's API terms.
       list.push({ label: 'Distribution et bandes-annonces', sub: 'Ce produit utilise l’API TMDB sans être approuvé ni certifié par TMDB.', value: 'TMDB' });
@@ -265,7 +265,7 @@ KP.screens.settings = function () {
     }
     var box = grid || b.closest('.set'), top = box.offsetTop, bottom = top + box.offsetHeight;
     if (top - 80 < pane.scrollTop) pane.scrollTop = Math.max(0, top - 80);
-    else if (bottom + 24 > pane.scrollTop + pane.clientHeight) pane.scrollTop = bottom + 24 - pane.clientHeight;
+    else if (bottom + 40 > pane.scrollTop + pane.clientHeight) pane.scrollTop = bottom + 40 - pane.clientHeight;
   }
   // ▲ ▼ inside a chip grid: the chip of the line above or below nearest to the current one; null past the edge.
   function gridMove(r, dir) {
