@@ -86,3 +86,22 @@ profiles ("Qui regarde ?") and parental PIN; OpenSubtitles; DVB subtitles; pause
 - Four builders share one Playwright server: isolated contexts are mandatory.
 - `watch.js` carries many features in one builder: largest diff, review it hardest.
 - Features read keys other builders write: each must work when the key is missing.
+
+## Wave 1 post-mortem (2026-11-24)
+| Builder | First review | Fix rounds | Merged |
+|---|---|---|---|
+| system | 6/10, 7 fixes | 1 | f7adc3a |
+| player | 6/10, 11 fixes | 1 | 6e8f952 |
+| catalog | 8/10, 8 minor fixes | 1 | cccc660 |
+| live | 6/10, 9 fixes | 1 | bc18c74 |
+
+Final main: 112 tests pass; Chrome smoke over every screen showed no script error. No merge conflict: each zone had its own CSS file and its own block of script tags in index.html.
+- Worked: disjoint zones, merge simulation before each merge, corrections sent back to the same builder (each was fixed in a single round).
+- Drift: the shared Playwright browser switched tabs between calls. One builder wrote an account into another builder's tab, and the live builder moved to its own headless Chromium. Next time each builder gets its own browser from the start, not just a named context.
+- Too vague: the colour-key rule ("rouge = favoris") was not settled before dispatch; it was added mid-wave (`colors: [...]`).
+- Infeasible or left aside:
+  - audio boost (avplay has no gain control; tvaudiocontrol stops at 100);
+  - IMDb rating (needs an OMDb key);
+  - saga for series (TMDB has no TV collections);
+  - ticks on series posters (they would need every episode list).
+- TV checks to run: see each builder's list in the session report: PreviousChannel 10190, colour keys, Info key, timeshift seek, setSubtitlePosition on embedded tracks, getCurrentStreamInfo, the backup file privilege, first home-row scan on 24,000 films.
