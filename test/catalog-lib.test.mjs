@@ -111,6 +111,17 @@ test('home rows: a 10/10 nobody voted for stays out, a real 9.7 stays in', () =>
   assert.deepEqual(plain(acc.result().top.map((x) => x.id)), [2]);
 });
 
+test('home rows: one card per work, by TMDB id or by title and year', () => {
+  const { C } = lib();
+  const acc = C.rowsAcc();
+  acc.add({ id: 1, name: 'FR - Holes (2003)', rating: 7, tmdb: 77 }, 'a');
+  acc.add({ id: 2, name: 'EN - Holes (2003)', rating: 7, tmdb: 77 }, 'b');
+  acc.add({ id: 3, name: 'EN - Damo (2018)', rating: 8 }, 'b');
+  acc.add({ id: 4, name: 'Damo (2018)', rating: 8 }, 'c');
+  acc.add({ id: 5, name: 'Damo (2019)', rating: 6 }, 'c');
+  assert.deepEqual(plain(acc.result().top.map((x) => x.id)), [3, 1, 5]);
+});
+
 test('TMDB id map: versions grouped, untagged rows left out; the first synced language wins', () => {
   const { C } = lib();
   const map = C.buildMap([['fr - holes', 1, 'a', 77], ['en - holes', 2, 'b', 77], ['no id', 3, 'a']]);

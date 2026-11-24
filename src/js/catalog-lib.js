@@ -154,8 +154,10 @@ KP.catlib = (function () {
       add: function (it, cat) {
         var r = Number(it.rating) || 0;
         // 9.8 and above is no audience's average: panels give 10 to new titles nobody has rated yet.
-        if (seen[it.id] || r <= 0 || r >= TOP_MAX) return;
-        seen[it.id] = true;
+        // One card per work: its versions (FR and EN copies, same TMDB id or same title and year) count once.
+        var n = KP.fmt.title(it.name), work = it.tmdb ? 't' + it.tmdb : 'n' + n.title.toLowerCase() + '|' + n.year;
+        if (seen[it.id] || seen[work] || r <= 0 || r >= TOP_MAX) return;
+        seen[it.id] = seen[work] = true;
         var x = { id: it.id, name: it.name, icon: it.icon, rating: r, ext: it.ext, added: it.added, tmdb: it.tmdb, cat: cat };
         keep(top, x);
         var y = year(it);
@@ -182,7 +184,7 @@ KP.catlib = (function () {
   function homeRows(type) {
     return KP.db.getMeta().then(function (m) {
       // The leading 2 is the rule's version: rows stored under an older rule are computed again.
-      var sig = JSON.stringify([2, m && m.at, Object.keys(hiddenCats(type)).sort()]), memo = rowsMemo[type];
+      var sig = JSON.stringify([3, m && m.at, Object.keys(hiddenCats(type)).sort()]), memo = rowsMemo[type];
       if (memo && memo.sig === sig) return memo.p;
       var stored = (app().load('homeRows') || {})[type];
       var p = stored && stored.sig === sig ? Promise.resolve(stored.r) : scanRows(type).then(function (r) {
