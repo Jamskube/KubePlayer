@@ -18,7 +18,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/screens/langs.js` | Langues (FR-15) and the sync screen with its progress |
 | `js/screens/home.js` | Accueil (FR-18): newest title of the home category in large, rotating every 8 s, "Derniers arrivés", "Reprendre", side rail |
 | `js/screens/watch.js` | Full-screen playback after the Lecteur designs: VOD/episode (bar ◀ ▶ 30 s, buttons Depuis le début / −10 s / pause / +10 s, options panel: picture format kept per title, audio, subtitles; Back saves the position) and live (CH+/CH− or ▲ ▼ zap, the Direct preview goes full screen without reopening) |
-| `js/screens/settings.js` | Réglages: account card; Compte, Accueil (home category, rotation), Lecture (picture format, TMDB key checked before it is kept), Langues (change, resync), À propos (with the TMDB notice) |
+| `js/screens/settings.js` | Réglages: account card; Compte, Accueil (home category, rotation), Lecture (picture format, TMDB and OMDb keys checked before they are kept), Langues (change, resync), À propos (with the TMDB and OMDb notices) |
 | `js/screens/catalog.js` | Films / Séries: category chips, virtual 7-column poster grid, peek of the focused title |
 | `js/screens/film.js` | Film sheet: plot, cast, Regarder / Reprendre, Bande-annonce, favourite; ▼ reaches the Distribution row |
 | `js/screens/serie.js` | Series sheet: season chips, episode row, Reprendre the last episode; ▼ from the episodes reaches the Distribution row |
@@ -28,7 +28,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/screens/search.js` | Recherche: on-screen keyboard (remote digits too), results by type with the match in bold |
 | `js/fmt.js` | `KP.fmt`, pure: title without language prefix and year, durations, clock, rating, "arrivé il y a" |
 | `js/trailer.js` | `KP.trailer`: trailer candidates, TMDB's first in APL-TV's order (MIT) then the panel's; hand-over to TizenTube or the YouTube app, the fallback of `screens/trailer.js` |
-| `js/tmdb.js` | `KP.tmdb`: TMDB with the owner's key (Réglages > Lecture): videos, cast, an actor's titles; answers kept in memory |
+| `js/tmdb.js` | `KP.tmdb`: TMDB with the owner's key (Réglages > Lecture): videos, cast, an actor's titles, a sheet's details with its IMDb id; answers kept in memory |
 | `js/cast.js` | `KP.cast`: the Distribution row shared by the film and series sheets; hidden without a key or a TMDB id |
 | `m0.html` | M0 test bench page, kept for measurements on the TV |
 | `js/m0.js` | `KP.m0`, throwaway M0 bench (architecture §8): device facts, fr+en sync timing, live `.ts`/`.m3u8` and film playback, picture format, redacted report POSTed to the PC's mock server; "Test réseau" tries page/worker × fetch/XHR |
@@ -45,7 +45,8 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/sys-backup.js` | `KP.backup`: backup and restore as JSON (Tizen Téléchargements, Chrome download/upload), secrets left out unless confirmed, restored values checked against their expected types |
 | `js/sys-boot.js` | `KP.sys`: at start, expiry warning (7 days, once a day) and "Reprendre {chaîne} ?" offer; screensaver after `screensaverMin` idle minutes |
 | `js/catalog-lib.js` | `KP.catlib`, pure: category sort and letter jump, watched marks, hidden titles and categories, home rows (best rated, decades), TMDB id to catalogue versions |
-| `js/catalog-rows.js` | `KP.posterRow`, `KP.sheetRows`, `KP.sheetExtras`: poster rows under a sheet (similar titles, saga), TMDB extras of a sheet (age rating, vote), the Info menu `KP.catmenu` |
+| `js/catalog-rows.js` | `KP.posterRow`, `KP.sheetRows`, `KP.sheetExtras`: poster rows under a sheet (similar titles, saga), TMDB extras of a sheet (age rating, vote) and its OMDb ratings (panel IMDb id first, else TMDB's), the Info menu `KP.catmenu` |
+| `js/omdb.js` | `KP.omdb`: IMDb, Rotten Tomatoes and Metacritic ratings from OMDb with the owner's key; cached in memory and in `kp.omdb` (300 ids, 7 days), stops for the UTC day after a quota error |
 | `js/live-epg.js` | `KP.liveEpg`: guide data shared by Direct, the guide and Recherche: memoised requests, `epgOffsetMin`, programme search, grid slicing, replay arguments |
 | `js/live-custom.js` | `KP.liveCustom`: personal groups, pinned, hidden and renamed channels (`liveCustom`) |
 | `js/live-reminders.js` | `KP.reminders`: programme reminders, toast when the programme starts, OK opens the channel |

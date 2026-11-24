@@ -1,6 +1,6 @@
 // TMDB (themoviedb.org) with the owner's personal key, typed in Réglages > Lecture and kept on the TV only.
 // Used for trailers (trailer.js), the cast row and the actor page (FR-16), the age rating, vote, similar titles
-// and saga of a fiche. Nothing here works without a key. IMDb ratings would need another service's key (OMDb).
+// and saga of a fiche, and the IMDb id that omdb.js needs. Nothing here works without a key.
 var KP = self.KP || (self.KP = {});
 KP.tmdb = (function () {
   'use strict';
@@ -86,13 +86,14 @@ KP.tmdb = (function () {
     });
   }
 
-  // One request for the fiche: { vote (0-10), cert, collection: { id, name } | null, similar: works }.
+  // One request for the fiche: { vote (0-10), cert, imdb ('tt…' or ''), collection: { id, name } | null, similar: works }.
   // Recommendations first; TMDB's /similar only when it has none.
   function details(kind, id) {
     var tv = kindPath(kind) === 'tv', base = '/' + kindPath(kind) + '/' + encodeURIComponent(id);
-    return get(base, 'language=fr-FR&append_to_response=' + (tv ? 'content_ratings' : 'release_dates') + ',recommendations').then(function (j) {
+    return get(base, 'language=fr-FR&append_to_response=' + (tv ? 'content_ratings' : 'release_dates') + ',recommendations,external_ids').then(function (j) {
       j = j || {};
       var out = { vote: Number(j.vote_average) || 0, votes: Number(j.vote_count) || 0, cert: certification(j, tv),
+        imdb: String(j.imdb_id || (j.external_ids || {}).imdb_id || ''),
         collection: !tv && j.belongs_to_collection ? { id: j.belongs_to_collection.id, name: j.belongs_to_collection.name || '' } : null,
         similar: works((j.recommendations || {}).results) };
       if (out.similar.length) return out;

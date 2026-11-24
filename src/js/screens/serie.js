@@ -132,8 +132,11 @@ KP.screens.serie = function (it) {
     $('.kicker').textContent = ['Série'].concat(genres).join(' · ');
     var year = n.year || String(inf.releaseDate || inf.releasedate || '').slice(0, 4);
     var r = Number(inf.rating) || it.rating, cert = tm && KP.tmdb.certLabel(tm.cert);
-    $('.meta').innerHTML = [year, seasons.length ? seasons.length + (seasons.length > 1 ? ' saisons' : ' saison') : '', r ? I.star + F.rating(r) : '',
-      tm && tm.votes ? 'TMDB ' + F.rating(tm.vote) : ''].filter(Boolean).join(' · ') + (cert ? '<span class="cert">' + esc(cert) + '</span>' : '');
+    // As on the film fiche: the TMDB vote only when IMDb's is missing.
+    var votes = (tm && tm.omdb ? KP.omdb.labels(tm.omdb) : []);
+    if (tm && tm.votes && !(tm.omdb && tm.omdb.imdb)) votes.unshift('TMDB ' + F.rating(tm.vote));
+    $('.meta').innerHTML = [year, seasons.length ? seasons.length + (seasons.length > 1 ? ' saisons' : ' saison') : '', r ? I.star + F.rating(r) : '']
+      .concat(votes.map(esc)).filter(Boolean).join(' · ') + (cert ? '<span class="cert">' + esc(cert) + '</span>' : '');
     $('.plot').textContent = inf.plot || '';
     var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
     if (bd) { $('.art').style.backgroundImage = 'url("' + encodeURI(bd) + '")'; $('.art').className = 'art'; }
@@ -153,7 +156,7 @@ KP.screens.serie = function (it) {
       $('.none').hidden = seasons.length > 0;
       $('.none').textContent = 'Aucun épisode disponible pour cette série.';
       paintInfo();
-      extras.load(tmdbId, function (d) { tm = d; paintInfo(); });
+      extras.load(tmdbId, function (d) { tm = d; paintInfo(); }, inf);
       return loadResumes();
     }).then(function () {
       if (last) sIdx = sFocus = Math.max(0, seasons.indexOf(String(last.ep.season)));

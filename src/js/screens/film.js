@@ -24,9 +24,12 @@ KP.screens.film = function (it) {
     var dur = Number(inf.duration_secs) || F.seconds(inf.duration);
     var r = Number(inf.rating) || it.rating;
     var cert = tm && KP.tmdb.certLabel(tm.cert);
+    // The TMDB vote steps aside for IMDb's: the line holds one 0-10 vote beside the panel's star.
+    var votes = (tm && tm.omdb ? KP.omdb.labels(tm.omdb) : []);
+    if (tm && tm.votes && !(tm.omdb && tm.omdb.imdb)) votes.unshift('TMDB ' + F.rating(tm.vote));
     $('.meta').innerHTML = '<span>' + [year, dur ? F.duration(dur) : ''].filter(Boolean).join(' · ') + '</span>' +
       (r ? (year || dur ? '<span class="sep">·</span>' : '') + I.star + '<span>' + F.rating(r) + '</span>' : '') +
-      (tm && tm.votes ? '<span class="sep">·</span><span>TMDB ' + F.rating(tm.vote) + '</span>' : '') +
+      votes.map(function (v) { return '<span class="sep">·</span><span>' + esc(v) + '</span>'; }).join('') +
       (cert ? '<span class="cert">' + esc(cert) + '</span>' : '') +
       (seen ? '<span class="cert">' + I.check + 'Vu</span>' : '');
     $('.plot').textContent = inf.plot || inf.description || '';
@@ -112,7 +115,7 @@ KP.screens.film = function (it) {
         versions = r[3];
         paintInfo();
         buildActs();
-        if (!extras.rows()) extras.load(tmdbId, function (d) { tm = d; paintInfo(); });
+        if (!extras.rows()) extras.load(tmdbId, function (d) { tm = d; paintInfo(); }, inf);
       });
       buildActs();
     },

@@ -82,6 +82,19 @@ test('details: vote, rating, saga and recommendations in one request; /similar o
   assert.deepEqual(plain(await KP.tmdb.collection(3)).parts.map((p) => p.tmdb), [1, 2, 4], 'release order, undated last');
 });
 
+test('details: the IMDb id from the film itself or from external_ids, in the same request', async () => {
+  const { KP, asked } = withAnswers({
+    '/movie/5?': { imdb_id: 'tt0111161', external_ids: { imdb_id: 'tt9999999' } },
+    '/tv/9?': { external_ids: { imdb_id: 'tt0903747' }, recommendations: { results: [{ id: 1, name: 'R' }] } },
+    '/tv/8?': { recommendations: { results: [{ id: 1, name: 'R' }] } }
+  });
+  assert.equal((await KP.tmdb.details('vod', 5)).imdb, 'tt0111161');
+  assert.equal((await KP.tmdb.details('series', 9)).imdb, 'tt0903747');
+  assert.equal((await KP.tmdb.details('series', 8)).imdb, '');
+  assert.ok(asked.some((u) => u.includes('/tv/9?') && u.includes('external_ids')));
+  assert.equal(asked.filter((u) => u.includes('external_ids?')).length, 0, 'no separate external_ids request');
+});
+
 test('sync keeps the TMDB id on items and in the search index, only when the panel gives one', () => {
   const KP = load(['xtream.js', 'search.js']);
   assert.equal(KP.xtream.slimVod({ stream_id: 1, name: 'F', tmdb: '1220564' }).tmdb, 1220564);
