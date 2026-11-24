@@ -3,6 +3,10 @@ KP.screens.serie = function (it) {
   'use strict';
   var A = KP.app, F = KP.fmt, I = KP.icons, C = KP.catlib, esc = A.esc;
   var EP_W = 432;
+  // A held arrow runs through the seasons: the chip follows at once, the episode row (one picture per episode) is
+  // rebuilt once the focus rests. Down or OK before that rebuilds it at once.
+  var EPS_REST_MS = 250, epsTimer = null;
+  function epsNow() { if (epsTimer) { clearTimeout(epsTimer); epsTimer = null; buildEps(); } }
   var n = F.title(it.name);
   var el = document.createElement('div');
   el.className = 'scr serie';
@@ -190,7 +194,7 @@ KP.screens.serie = function (it) {
       if (!loaded) { loaded = true; load(); return; }
       loadResumes().then(function () { buildActs(); buildEps(); paint(); });
     },
-    leave: function () { if (stopClock) stopClock(); if (menu) { menu.close(); menu = null; } },
+    leave: function () { clearTimeout(epsTimer); epsTimer = null; if (stopClock) stopClock(); if (menu) { menu.close(); menu = null; } },
     key: function (act) {
       if (menu) { if (!menu.key(act)) menu = null; return true; }
       if (zone === 'below') {
@@ -208,9 +212,14 @@ KP.screens.serie = function (it) {
         if (act === 'left') sFocus = Math.max(0, sFocus - 1);
         else if (act === 'right') sFocus = Math.min(seasons.length - 1, sFocus + 1);
         else if (act === 'up') zone = 'acts';
-        else if (act === 'down' && eps.length) zone = 'eps';
-        if (sFocus !== sIdx && (act === 'left' || act === 'right' || act === 'enter')) { sIdx = sFocus; epIdx = 0; buildEps(); }
-        if (act === 'enter' && eps.length) zone = 'eps';
+        if (sFocus !== sIdx && (act === 'left' || act === 'right' || act === 'enter')) {
+          sIdx = sFocus;
+          epIdx = 0;
+          clearTimeout(epsTimer);
+          epsTimer = setTimeout(function () { epsTimer = null; buildEps(); paint(); }, EPS_REST_MS);
+        }
+        if (act === 'down' || act === 'enter') epsNow();
+        if ((act === 'down' || act === 'enter') && eps.length) zone = 'eps';
       } else {
         if (act === 'left') epIdx = Math.max(0, epIdx - 1);
         else if (act === 'right') epIdx = Math.min(eps.length - 1, epIdx + 1);
