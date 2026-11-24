@@ -89,7 +89,9 @@ KP.sync = (function () {
 
   // Categories that read the same once cleaned ("Action [FR]", "Action [EN]") become one, in server order, under
   // the id of the first; an item listed twice in it counts once. With languages chosen, an item is kept when its
-  // category is wanted and its title is in one of them; otherwise unknown categories land in "Autres".
+  // category is wanted and its title is in one of them; otherwise unknown categories land in "Autres". A film or series
+  // whose category and title state no language ("TOP 500 IMDB", "NETFLIX KIDS": a platform pick) is kept; a channel is
+  // not, since thousands of foreign ones state none.
   function group(type, cats, parts, slim, langs) {
     var byId = {}, merged = {}, order = [], items = {}, inCat = {}, seen = {}, flat = [];
     function target(key, id, name, country) {
@@ -105,7 +107,8 @@ KP.sync = (function () {
         if (!raw || typeof raw !== 'object' || X.isSeparator(raw.name)) return;
         // Listed under the requested category when it belongs there, possibly through category_ids only.
         var src = byId[part.cid && belongs(raw, part.cid) ? part.cid : String(raw.category_id == null ? '' : raw.category_id).trim()];
-        if (langs && (!src || (src.lang && langs.indexOf(src.lang) < 0) || langs.indexOf(KP.lang.ofTitle(raw.name, src.lang)) < 0)) return;
+        var tl = src ? KP.lang.ofTitle(raw.name, src.lang) : '';
+        if (langs && (!src || (src.lang && langs.indexOf(src.lang) < 0) || (langs.indexOf(tl) < 0 && (tl || type === 'live')))) return;
         var cat = src ? src.cat : target('\n' + OTHER_NAME, OTHER_ID, OTHER_NAME, '');
         var s = slim(raw);
         if (inCat[cat.id + '\n' + s.id]) return;
@@ -239,7 +242,8 @@ KP.sync = (function () {
     }).catch(reportError(env));
   }
 
-  // First launch: the languages found in the three category lists, with their number of categories per type.
+  // First launch: the languages found in the three category lists, with their number of categories per type and up to
+  // three film or series category names as examples (ex), so a tag like MULTISUB says what it holds.
   // No item is downloaded; French, English, VO and "not stated" come first, then the others by size.
   function languages(account, env) {
     env = defaults(env);
@@ -255,8 +259,10 @@ KP.sync = (function () {
       var by = {};
       lists.forEach(function (raw, i) {
         categoriesOf(raw).forEach(function (c) {
-          var row = by[c.lang] || (by[c.lang] = { code: c.lang, label: KP.lang.label(c.lang), cats: { live: 0, vod: 0, series: 0 } });
+          var row = by[c.lang] || (by[c.lang] = { code: c.lang, label: KP.lang.label(c.lang), cats: { live: 0, vod: 0, series: 0 }, ex: [] });
           row.cats[TYPES[i].type]++;
+          var n = KP.names.category(c.name).name;
+          if (TYPES[i].type !== 'live' && row.ex.length < 3 && row.ex.indexOf(n) < 0) row.ex.push(n);
         });
       });
       var rows = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) {

@@ -8,7 +8,7 @@ KP.lang = (function () {
   var TABLE = [
     ['fr', 'Français', 'FR FRA FRE FRENCH FRANCAIS FRANÇAIS VF VFF VFQ VOSTFR QC CAFR', 'FRANCE QUEBEC QUÉBEC'],
     ['en', 'Anglais', 'EN ENG ENGLISH', 'UK GB US USA IE IRELAND AU AUSTRALIA NZ CA CANADA'],
-    ['multi', 'VO sous-titrée', 'MULTISUB MULTI', ''],
+    ['multi', 'Multilingue (MULTISUB)', 'MULTISUB MULTI', ''],
     ['ar', 'Arabe', 'AR ARA ARABIC', 'LY'],
     ['de', 'Allemand', 'DE GER GERMAN DEUTSCH', 'GERMANY DEUTSCHLAND AT AUSTRIA'],
     ['es', 'Espagnol', 'ES ESP SPA SPANISH ESPANOL ESPAÑOL LAT LATINO', 'SPAIN ESPAÑA ESPANA MX MEXICO'],

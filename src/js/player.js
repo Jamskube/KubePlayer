@@ -244,6 +244,7 @@ KP.player = (function () {
 
   // opts: { start (ms), seekable (bool, VOD/replay), rect: {x,y,w,h} in 1920x1080 space, paused, adaptive, subtitlePath }
   function open(u, o) {
+    unnamed = {};
     clearTimeout(zapTimer);
     zapTimer = null;
     clearTimeout(retryTimer);
@@ -326,14 +327,24 @@ KP.player = (function () {
   }
 
   function extra(s) { try { return JSON.parse(s) || {}; } catch (e) { return {}; } }
+  // The language of a track: any key naming it (track_lang, language, lang…), else read in the raw text when the
+  // firmware sends something JSON.parse refuses.
+  function trackLang(raw, x) {
+    for (var k in x) if (/lang/i.test(k) && x[k] && String(x[k]).trim()) return String(x[k]).trim();
+    var m = /lang[^:=,]*["']?\s*[:=]\s*["']?([A-Za-z]{2,3}(?:[-_][A-Za-z]{2})?)\b/i.exec(String(raw || ''));
+    return m ? m[1] : '';
+  }
+  // Tracks already reported without a language, by type and index; emptied at each open().
+  var unnamed = {};
   function getTracks() {
     var out = [], cur = {};
     try { (backend().getCurrentStreamInfo() || []).forEach(function (t) { cur[t.type] = Number(t.index); }); } catch (e) { /* no stream */ }
     try {
       (backend().getTotalTrackInfo() || []).forEach(function (t) {
         if (t.type !== 'AUDIO' && t.type !== 'TEXT') return;
-        var x = extra(t.extra_info);
-        out.push({ type: t.type, index: Number(t.index), lang: String(x.language || x.track_lang || ''), channels: Number(x.channels) || 0, on: cur[t.type] === Number(t.index) });
+        var x = extra(t.extra_info), lang = trackLang(t.extra_info, x);
+        if (!lang && !unnamed[t.type + t.index] && KP.errlog) { unnamed[t.type + t.index] = true; KP.errlog.record('Piste ' + t.type + ' ' + t.index + ' sans langue : ' + t.extra_info); }
+        out.push({ type: t.type, index: Number(t.index), lang: lang, channels: Number(x.channels) || 0, on: cur[t.type] === Number(t.index) });
       });
     } catch (e) { /* no stream */ }
     return out;

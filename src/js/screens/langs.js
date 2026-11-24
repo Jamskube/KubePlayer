@@ -14,7 +14,8 @@ KP.screens.langs = function (arg) {
   rows.forEach(function (r, i) {
     if (i > 0 && MAIN.indexOf(r.code) < 0 && MAIN.indexOf(rows[i - 1].code) >= 0) html += '<span class="c3 grp">Autres langues</span>';
     html += '<button class="opt" role="checkbox"><span class="box"></span><span class="lab"><span class="ln">' + esc(r.label) +
-      '</span><span class="ls">Catégories : ' + r.cats.live + ' de chaînes · ' + r.cats.vod + ' de films · ' + r.cats.series + ' de séries</span></span></button>';
+      '</span><span class="ls">' + ((r.code === 'multi' || !r.code) && r.ex && r.ex.length ? 'Par exemple : ' + esc(r.ex.join(', ')) :
+      'Catégories : ' + r.cats.live + ' de chaînes · ' + r.cats.vod + ' de films · ' + r.cats.series + ' de séries') + '</span></span></button>';
   });
   el.innerHTML =
     '<div class="halo1" aria-hidden="true"></div><div class="halo2" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
@@ -24,7 +25,7 @@ KP.screens.langs = function (arg) {
     '<div class="optview" role="group" aria-label="Langues"><div class="optlist">' + html + '</div></div>' +
     '<aside class="glass sel" aria-label="Votre sélection"><span class="c3">Votre sélection</span>' +
     '<span class="big n-live"></span><span class="big n-vod"></span><span class="big n-series"></span>' +
-    '<div class="rule"></div><p class="c2 small">Les catégories sans langue indiquée sont lues aussi : leurs titres marqués « FR » ou « EN » sont gardés.</p>' +
+    '<div class="rule"></div><p class="c2 small">Les catégories sans langue indiquée sont lues aussi : on y garde les titres dans vos langues, et les films et séries qui n’en indiquent aucune.</p>' +
     '<button class="btn go">Continuer' + KP.icons.arrow + '</button></aside>';
 
   var opts = el.querySelectorAll('.opt'), list = el.querySelector('.optlist'), go = el.querySelector('.go');

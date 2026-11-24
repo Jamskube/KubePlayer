@@ -33,7 +33,9 @@ function expectedIds(KP, ref, kind, langs) {
   const catLang = new Map(ref[catsKey].map((k) => [k.category_id, KP.lang.ofCategory(k.category_name)]));
   return ref[list].filter((it) => {
     const cl = catLang.get(it.category_id);
-    return cl !== undefined && (cl === '' || langs.includes(cl)) && langs.includes(KP.lang.ofTitle(it.name, cl));
+    const tl = KP.lang.ofTitle(it.name, cl);
+    // A film or series stating no language at all is kept (a platform pick); a channel is not.
+    return cl !== undefined && (cl === '' || langs.includes(cl)) && (langs.includes(tl) || (tl === '' && list !== 'live'));
   }).map((it) => KP.xtream.id(it[idKey])).sort((a, b) => a - b);
 }
 
