@@ -441,15 +441,25 @@ KP.screens.settings = function () {
         if (ok && k && editId != null) saved(P.update(editId, { name: k })); else paint(true);
         return;
       }
-      var svc = input.classList.contains('okey')
-        ? { set: 'omdbKey', name: 'OMDb', test: KP.omdb.testKey, refused: 'OMDb refuse cette clé. Vérifiez-la sur omdbapi.com.' }
-        : { set: 'tmdbKey', name: 'TMDB', test: KP.tmdb.testKey, refused: 'TMDB refuse cette clé. Vérifiez-la sur themoviedb.org.' };
+      // check(k) resolves { keep, msg }.
+      var svc = input.classList.contains('okey') ? { set: 'omdbKey', name: 'OMDb', check: function (key) {
+        return KP.omdb.testKey(key).then(function (res) {
+          return { ok: { keep: true, msg: 'Clé OMDb enregistrée' },
+            quota: { keep: true, msg: 'Quota OMDb du jour atteint : la clé sera vérifiée demain.' },
+            key: { keep: false, msg: 'OMDb refuse cette clé. Vérifiez-la sur omdbapi.com.' } }[res] ||
+            { keep: false, msg: 'Connexion impossible à OMDb.' };
+        });
+      } } : { set: 'tmdbKey', name: 'TMDB', check: function (key) {
+        return KP.tmdb.testKey(key).then(function (good) {
+          return { keep: good, msg: good ? 'Clé TMDB enregistrée' : 'TMDB refuse cette clé. Vérifiez-la sur themoviedb.org.' };
+        });
+      } };
       if (!ok || k === (A.settings()[svc.set] || '')) { paint(true); return; }
       if (!k) { A.setSetting(svc.set, ''); A.toast('Clé ' + svc.name + ' retirée'); paint(true); return; }
       A.toast('Vérification de la clé…');
-      svc.test(k).then(function (good) {
-        if (good && !A.setSetting(svc.set, k)) { A.toast('Réglage non enregistré : la mémoire du téléviseur est pleine.'); paint(true); return; }
-        A.toast(good ? 'Clé ' + svc.name + ' enregistrée' : svc.refused);
+      svc.check(k).then(function (res) {
+        if (res.keep && !A.setSetting(svc.set, k)) { A.toast('Réglage non enregistré : la mémoire du téléviseur est pleine.'); paint(true); return; }
+        A.toast(res.msg);
         paint(true);
       });
     },

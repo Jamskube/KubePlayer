@@ -105,30 +105,32 @@ KP.sheetExtras = function (type, root) {
     });
   }
 
-  // info: the panel's info, whose own IMDb id goes before TMDB's. onDetails gets one object that grows as answers
-  // come: TMDB's details, then `omdb` (omdb.js ratings).
+  // info: the panel's info, whose own IMDb id goes before TMDB's; TMDB's serves when the panel's gives no rating.
+  // onDetails gets one object that grows as answers come: TMDB's details, then `omdb` (omdb.js ratings).
   function load(tmdbId, onDetails, info) {
     var out = {}, own = KP.omdb ? KP.omdb.idFrom(info) : '';
     function show(part) { Object.keys(part).forEach(function (k) { out[k] = part[k]; }); onDetails(out); }
+    // Resolves the ratings shown, or null; never rejects.
     function ratings(id) {
-      if (id && KP.omdb && KP.omdb.enabled()) KP.omdb.ratings(id).then(function (r) { if (r) show({ omdb: r }); });
+      if (!id || !KP.omdb || !KP.omdb.enabled()) return Promise.resolve(null);
+      return KP.omdb.ratings(id).then(function (r) { if (r) show({ omdb: r }); return r; }).catch(function () { return null; });
     }
     cast = KP.cast(type, tmdbId);
     rows = KP.sheetRows(root, [cast, similar, saga]);
     cast.load();
-    ratings(own);
+    var ownRatings = ratings(own);
     if (!tmdbId || !KP.tmdb.enabled()) return;
     Promise.all([KP.tmdb.details(type, tmdbId), C.tmdbMap(type)]).then(function (r) {
       var d = r[0], map = r[1];
       show(d);
-      if (!own) ratings(d.imdb);
+      ownRatings.then(function (got) { if (!got && d.imdb && d.imdb !== own) ratings(d.imdb); });
       similar.set(cards(C.inCatalog(d.similar, map, tmdbId, C.hiddenTitles(type))));
       if (d.collection) {
         KP.tmdb.collection(d.collection.id).then(function (c) {
           saga.set(cards(C.inCatalog(c.parts, map, tmdbId, C.hiddenTitles(type))), 'Saga <span class="c3">· ' + esc(c.name || d.collection.name) + '</span>');
         }, function () { /* no saga row */ });
       }
-    }, function () { /* TMDB unreachable: the fiche keeps the server's data */ });
+    }).catch(function () { /* TMDB unreachable: the fiche keeps the server's data */ });
   }
 
   return { load: load, rows: function () { return rows; }, has: function () { return !!rows && rows.has(); } };

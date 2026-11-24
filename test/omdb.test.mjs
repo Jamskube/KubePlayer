@@ -35,10 +35,10 @@ test('parse: IMDb, votes, Rotten Tomatoes and Metacritic; "N/A" left out', () =>
   assert.equal(KP.omdb.parse({ Response: 'False', Error: 'Movie not found!' }), null);
 });
 
-test('labels: French decimals and a no-break space before %', () => {
+test('labels: French decimals, IMDb out of 10 like TMDB, and a no-break space before %', () => {
   const { KP } = setup();
-  assert.deepEqual(plain(KP.omdb.labels({ imdb: 7.8, rt: 94, mc: 80 })), ['IMDb 7,8', 'Rotten Tomatoes 94 %', 'Metacritic 80']);
-  assert.deepEqual(plain(KP.omdb.labels({ imdb: 8 })), ['IMDb 8,0']);
+  assert.deepEqual(plain(KP.omdb.labels({ imdb: 7.8, rt: 94, mc: 80 })), ['IMDb 7,8/10', 'Rotten Tomatoes 94 %', 'Metacritic 80']);
+  assert.deepEqual(plain(KP.omdb.labels({ imdb: 8 })), ['IMDb 8,0/10']);
   assert.deepEqual(plain(KP.omdb.labels(null)), []);
 });
 
@@ -89,6 +89,27 @@ test('ratings: "not found" is cached; a bad key and a network error are not, and
   a = FULL;
   assert.equal((await KP.omdb.ratings('tt2')).imdb, 9.3);
   assert.equal(asked.length, 4);
+  a = { Response: 'False', Error: 'Incorrect IMDb ID.' };
+  assert.equal(await KP.omdb.ratings('tt3'), null);
+  assert.equal(await KP.omdb.ratings('tt3'), null);
+  a = { Response: 'False', Error: 'Error getting data.' };
+  assert.equal(await KP.omdb.ratings('tt4'), null);
+  assert.equal(await KP.omdb.ratings('tt4'), null);
+  assert.equal(asked.length, 7, 'an incorrect id is cached, an unknown error is asked again');
+});
+
+test('ratings: corrupt stored entries are ignored and asked again, never thrown', async () => {
+  const now = Date.now();
+  for (const bad of [null, 'x', { at: 'soon', r: null }, { at: now }, { at: now, r: { imdb: 'nine' } }, { at: now, r: [1] }]) {
+    const { KP, asked } = setup({ store: { omdb: JSON.stringify({ stop: 7, e: { tt1: bad, tt2: { at: now, r: { imdb: 6 } } } }) } });
+    const r = await KP.omdb.ratings('tt1');
+    assert.equal(r.imdb, 9.3, JSON.stringify(bad));
+    assert.equal(asked.length, 1);
+    assert.equal((await KP.omdb.ratings('tt2')).imdb, 6, 'a good entry beside it still serves');
+    assert.deepEqual(plain(KP.omdb.labels(r)).length, 3);
+  }
+  const broken = setup({ store: { omdb: '[1,2]' } });
+  assert.equal((await broken.KP.omdb.ratings('tt1')).imdb, 9.3);
 });
 
 test('ratings: after a quota error no call until the next UTC day, even when the storage is full', async () => {
@@ -107,25 +128,36 @@ test('ratings: after a quota error no call until the next UTC day, even when the
   }
 });
 
-test('ratings: nothing without a key; testKey asks the cheap id and reads Response', async () => {
+test('ratings: nothing without a key; testKey tells a refused key from the quota and the network', async () => {
   const off = setup({ key: '' });
   assert.equal(off.KP.omdb.enabled(), false);
   assert.equal(await off.KP.omdb.ratings('tt1'), null);
   assert.equal(off.asked.length, 0);
-  const { KP, asked } = setup({ answer: (u) => (u.includes('apikey=good') ? FULL : { Response: 'False', Error: 'Invalid API key!' }) });
-  assert.equal(await KP.omdb.testKey('good'), true);
-  assert.equal(await KP.omdb.testKey('bad'), false);
+  const { KP, asked } = setup({ answer: (u) =>
+    u.includes('apikey=good') ? FULL
+      : u.includes('apikey=spent') ? { Response: 'False', Error: 'Request limit reached!' }
+        : u.includes('apikey=down') ? new Error('offline')
+          : u.includes('apikey=odd') ? { Response: 'False', Error: 'Something else' }
+            : { Response: 'False', Error: 'Invalid API key!' } });
+  assert.equal(await KP.omdb.testKey('good'), 'ok');
+  assert.equal(await KP.omdb.testKey('bad'), 'key');
+  assert.equal(await KP.omdb.testKey('down'), 'network');
+  assert.equal(await KP.omdb.testKey('odd'), 'network');
   assert.ok(asked[0].includes('i=tt0111161'));
+  assert.equal(await KP.omdb.testKey('spent'), 'quota');
+  const n = asked.length;
+  assert.equal(await KP.omdb.ratings('tt5'), null, 'a quota met while testing stops the day too');
+  assert.equal(asked.length, n);
 });
 
 // sheetExtras with stubbed DOM, cast row and catalogue helpers.
-function sheet({ omdbKey = 'k', tmdbKey = 'tk', tmdbImdb = 'tt0000002' } = {}) {
+function sheet({ omdbKey = 'k', tmdbKey = 'tk', tmdbImdb = 'tt0000002', omdb = () => FULL } = {}) {
   const asked = [];
   const node = () => ({ className: '', hidden: false, innerHTML: '', style: {}, children: [], appendChild() {}, querySelector: () => node() });
   const fetch = async (url) => {
     asked.push(url);
     if (url.includes('themoviedb')) return { ok: true, json: async () => ({ vote_average: 7, vote_count: 10, imdb_id: tmdbImdb, recommendations: { results: [{ id: 1 }] } }) };
-    return { ok: true, json: async () => FULL };
+    return { ok: true, json: async () => omdb(url) };
   };
   const KP = load(['tmdb.js', 'omdb.js', 'catalog-rows.js'], { fetch, document: { createElement: node } });
   KP.app = { esc: (s) => s, focus() {}, settings: () => ({ omdbKey, tmdbKey }), load: () => null, save: () => true };
@@ -147,6 +179,19 @@ test('sheet: the panel\'s IMDb id goes first, TMDB\'s otherwise; one object carr
   s.KP.sheetExtras('vod', s.root).load(5, (d) => { got = d; }, { tmdb_id: '5' });
   await settle();
   assert.deepEqual(s.asked.filter((u) => u.includes('omdbapi')).map((u) => /i=(tt\d+)/.exec(u)[1]), ['tt0000002']);
+
+  // The panel's id has no rating: TMDB's id is asked next; the same id is not asked twice.
+  const NONE = { Response: 'False', Error: 'Incorrect IMDb ID.' };
+  s = sheet({ omdb: (u) => (u.includes('tt0000001') ? NONE : FULL) });
+  got = null;
+  s.KP.sheetExtras('vod', s.root).load(5, (d) => { got = d; }, { imdb_id: 'tt0000001' });
+  await settle();
+  assert.deepEqual(s.asked.filter((u) => u.includes('omdbapi')).map((u) => /i=(tt\d+)/.exec(u)[1]), ['tt0000001', 'tt0000002']);
+  assert.equal(got.omdb.imdb, 9.3);
+  s = sheet({ omdb: () => NONE, tmdbImdb: 'tt0000001' });
+  s.KP.sheetExtras('vod', s.root).load(5, () => {}, { imdb_id: 'tt0000001' });
+  await settle();
+  assert.equal(s.asked.filter((u) => u.includes('omdbapi')).length, 1);
 
   // No TMDB key: only the panel's id can serve.
   s = sheet({ tmdbKey: '' });

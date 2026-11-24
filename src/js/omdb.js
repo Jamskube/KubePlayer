@@ -12,8 +12,23 @@ KP.omdb = (function () {
   // OMDb answers errors (bad key, quota) with a 401 and a JSON body; both are read.
   function getJSON(u) { return fetch(u).then(function (r) { return r.json(); }); }
 
+  // What an answer means: 'ok', 'quota', 'key' (refused key), 'gone' (no such title, kept like an answer) or 'error'.
+  function kind(j) {
+    if (j && j.Response === 'True') return 'ok';
+    var err = String(j && j.Error || '');
+    if (/limit/i.test(err)) return 'quota';
+    if (/api key/i.test(err)) return 'key';
+    if (/not found|incorrect imdb id/i.test(err)) return 'gone';
+    return 'error';
+  }
+
+  // 'ok', 'quota' (the key answered, today's calls are spent), 'key' (refused) or 'network'.
   function testKey(k) {
-    return getJSON(url(TEST_ID, k)).then(function (j) { return !!(j && j.Response === 'True'); }, function () { return false; });
+    return getJSON(url(TEST_ID, k)).then(function (j) {
+      var res = kind(j);
+      if (res === 'quota') stopDay = day(Date.now());
+      return res === 'ok' || res === 'quota' || res === 'key' ? res : 'network';
+    }, function () { return 'network'; });
   }
 
   // A panel's own IMDb id: `imdb_id`, `imdb`, or a `tt…` id in the TMDB field.
@@ -40,11 +55,11 @@ KP.omdb = (function () {
     return Object.keys(out).length ? out : null;
   }
 
-  // "IMDb 7,8", "Rotten Tomatoes 94 %", "Metacritic 80" (French decimals, no-break space before %).
+  // "IMDb 7,8/10" (as the TMDB vote), "Rotten Tomatoes 94 %", "Metacritic 80" (no-break space before %).
   function labels(r) {
     if (!r) return [];
     var out = [];
-    if (r.imdb) out.push('IMDb ' + r.imdb.toFixed(1).replace('.', ','));
+    if (r.imdb) out.push('IMDb ' + r.imdb.toFixed(1).replace('.', ',') + '/10');
     if (r.rt != null) out.push('Rotten Tomatoes ' + r.rt + ' %');
     if (r.mc != null) out.push('Metacritic ' + r.mc);
     return out;
@@ -54,11 +69,18 @@ KP.omdb = (function () {
   function day(ms) { return new Date(ms).toISOString().slice(0, 10); }
   function stored() {
     var c = KP.app.load(STORE, true);
-    return c && typeof c === 'object' && c.e && typeof c.e === 'object' ? c : { stop: '', e: {} };
+    if (!c || typeof c !== 'object' || !c.e || typeof c.e !== 'object') return { stop: '', e: {} };
+    return { stop: typeof c.stop === 'string' ? c.stop : '', e: c.e };
+  }
+  // A stored entry someone else wrote (or a corrupt one) is ignored rather than trusted.
+  function valid(x, now) {
+    var r = x && x.r;
+    return !!x && typeof x.at === 'number' && now - x.at < TTL && (r === null || (typeof r === 'object' && !Array.isArray(r) &&
+      ['imdb', 'votes', 'rt', 'mc'].every(function (f) { return r[f] == null || typeof r[f] === 'number'; })));
   }
   // Oldest entries go first past MAX. A full storage only costs the cache: the boolean is returned, never relied on.
   function keep(c, now) {
-    var ids = Object.keys(c.e).filter(function (id) { return now - c.e[id].at < TTL; })
+    var ids = Object.keys(c.e).filter(function (id) { return valid(c.e[id], now); })
       .sort(function (a, b) { return c.e[b].at - c.e[a].at; }).slice(0, MAX), e = {};
     ids.forEach(function (id) { e[id] = c.e[id]; });
     c.e = e;
@@ -71,12 +93,12 @@ KP.omdb = (function () {
     if (!id || !enabled()) return Promise.resolve(null);
     if (mem[id]) return mem[id];
     var now = Date.now(), c = stored(), hit = c.e[id];
-    if (hit && now - hit.at < TTL) return (mem[id] = Promise.resolve(hit.r || null));
+    if (valid(hit, now)) return (mem[id] = Promise.resolve(hit.r));
     if (c.stop === day(now) || stopDay === day(now)) return Promise.resolve(null);
     mem[id] = getJSON(url(id, key())).then(function (j) {
-      var err = String(j && j.Error || '');
-      if (/limit/i.test(err)) { delete mem[id]; stopDay = day(Date.now()); c = stored(); c.stop = stopDay; keep(c, Date.now()); return null; }
-      if (j && j.Response === 'False' && !/not found/i.test(err)) { delete mem[id]; return null; }
+      var res = kind(j);
+      if (res === 'quota') { delete mem[id]; stopDay = day(Date.now()); c = stored(); c.stop = stopDay; keep(c, Date.now()); return null; }
+      if (res !== 'ok' && res !== 'gone') { delete mem[id]; return null; }
       var r = parse(j);
       c = stored();
       c.e[id] = { at: Date.now(), r: r };
