@@ -1,1 +1,30 @@
 /* player zone (docs/sprints/orchestration-parity.md): styles of this builder; may override app.css. */
+
+/* Subtitle style (setting subStyle): size, box behind the text, raised position. */
+.subs.sz-S{font-size:36px;line-height:48px}
+.subs.sz-M{font-size:44px;line-height:56px}
+.subs.sz-L{font-size:56px;line-height:70px}
+.subs.boxed span{padding:2px 16px;border-radius:8px;background:rgba(0,0,0,.72);-webkit-box-decoration-break:clone;box-decoration-break:clone;text-shadow:none}
+.subs.raised{bottom:260px}
+
+/* Clock while watching (setting clockOSD): the banner's own clock takes over while it shows. */
+.aclock{transition:opacity .25s cubic-bezier(.2,0,0,1)}
+.osd.on~.aclock{opacity:0}
+
+/* Skip intro / recap: opaque, never glass over video; OK presses it while the banner is hidden. */
+.skip{position:absolute;top:900px;right:96px;transition:opacity .25s cubic-bezier(.2,0,0,1)}
+.osd.on~.skip{opacity:0}
+
+/* Stream info card. */
+.sinfo{position:absolute;top:180px;left:96px;width:560px;box-sizing:border-box;padding:28px 32px;border-radius:28px;background:rgba(13,14,18,.94);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 24px 60px rgba(0,0,0,.5)}
+.sinfo h3{font-size:28px;line-height:40px;font-weight:500;color:#f6f6fa;margin-bottom:8px}
+.sinfo p{display:flex;justify-content:space-between;gap:24px;font-size:24px;line-height:40px;font-variant-numeric:tabular-nums}
+
+/* "Toujours là ?" at the end of the sleep timer. */
+.ask{position:absolute;top:360px;left:560px;width:800px;box-sizing:border-box;padding:48px 56px;border-radius:36px;display:flex;flex-direction:column;align-items:flex-start;background:rgba(20,21,27,.96);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.07),0 30px 80px rgba(0,0,0,.6)}
+.ask h2{font-size:44px;line-height:52px;font-weight:400;color:#f6f6fa}
+.ask p{margin-top:12px;font-size:28px;line-height:40px;font-variant-numeric:tabular-nums}
+.ask .btn{margin-top:32px}
+
+/* Action rows of the options panel carry no radio dot. */
+.row.act{padding-left:28px}

@@ -181,3 +181,77 @@ test('picture format: a firmware refusing auto falls back to letterbox, not to t
   assert.equal(player.setFit('auto'), 'bars');
   player.stop();
 });
+
+test('reconnect: network errors reopen up to opts.retries times, VOD at the last position, then give up', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av, events } = setup();
+  const tries = [];
+  player.on('reconnect', (r) => tries.push(r.n + '/' + r.max));
+  const seeks = [];
+  av.seekTo = (ms) => seeks.push(ms);
+  player.open('V', { seekable: true, retries: 3 });
+  av.prepares[0].ok();
+  av.listener.oncurrentplaytime(42000);
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.equal(av.live, 0, 'the broken stream is closed before the retry');
+  t.mock.timers.tick(0);
+  assert.equal(av.opened.length, 2, 'first retry at once');
+  av.prepares[1].ok();
+  assert.deepEqual(seeks, [42000], 'resumed where it broke');
+  av.prepares[1].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  t.mock.timers.tick(999);
+  assert.equal(av.opened.length, 2, 'second retry waits 1 s');
+  t.mock.timers.tick(1);
+  assert.equal(av.opened.length, 3);
+  av.prepares[2].ko({ name: 'PLAYER_ERROR_NETWORK' });
+  t.mock.timers.tick(2000);
+  av.prepares[3].ko({ name: 'PLAYER_ERROR_NETWORK' });
+  assert.deepEqual(tries, ['1/3', '2/3', '3/3']);
+  assert.equal(events.filter((e) => e[0] === 'error').length, 1, 'error after the third retry');
+  assert.equal(av.maxOpen, 1);
+  assert.equal(av.live, 0);
+});
+
+test('reconnect: off (retries 0) fails at once; a format error is never retried', () => {
+  const { player, av, events } = setup();
+  player.open('L', { retries: 0 });
+  av.prepares[0].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  assert.equal(av.opened.length, 1);
+  player.open('V', { retries: 3 });
+  av.prepares[1].ko({ name: 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT' });
+  assert.equal(av.opened.length, 2);
+  assert.equal(events.filter((e) => e[0] === 'error').length, 2);
+});
+
+test('reconnect: the count starts again once the stream has played 10 s in a row', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av } = setup();
+  const tries = [];
+  player.on('reconnect', (r) => tries.push(r.n));
+  player.open('L', { retries: 1 });
+  av.prepares[0].ok();
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  t.mock.timers.tick(0);
+  av.prepares[1].ok();
+  for (let i = 0; i < 12; i++) { av.pos += 1000; t.mock.timers.tick(1000); }
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.deepEqual(tries, [1, 1]);
+  player.stop();
+});
+
+test('stream info: avplay extra_info strings parsed, bandwidth read, missing fields left empty', () => {
+  const { player, av } = setup();
+  av.getCurrentStreamInfo = () => [{ index: 0, type: 'VIDEO', extra_info: '{"fourCC":"H264","Width":"1920","Height":"1080","Bit_rate":" 477000"}' }, { index: 1, type: 'AUDIO', extra_info: '{"fourCC":"AAC"}' }];
+  av.getStreamingProperty = (p) => (p === 'CURRENT_BANDWIDTH' ? '5000000' : '');
+  player.open('V');
+  av.listener.onbufferingprogress(60);
+  assert.deepEqual(JSON.parse(JSON.stringify(player.streamInfo())), { w: 1920, h: 1080, codec: 'H264', bitrate: 477000, audio: 'AAC', bandwidth: '5000000', buffer: { pct: 60 } });
+  delete av.getStreamingProperty;
+  av.getCurrentStreamInfo = () => { throw new Error('closed'); };
+  assert.deepEqual(JSON.parse(JSON.stringify(player.streamInfo())), { w: 0, h: 0, codec: '', bitrate: 0, audio: '', bandwidth: '', buffer: { pct: 60 } });
+  assert.equal(player.subtitleOffset(500), false, 'no setSubtitlePosition: reported, not thrown');
+  av.setSubtitlePosition = (ms) => { av.subPos = ms; };
+  assert.equal(player.subtitleOffset(-500), true);
+  assert.equal(av.subPos, -500);
+  player.stop();
+});
