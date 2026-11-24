@@ -6,11 +6,14 @@ KP.screens.login = function () {
   var el = document.createElement('div');
   el.className = 'scr login';
   el.innerHTML =
-    '<div class="beam" aria-hidden="true"></div><div class="halo" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
-    '<form class="card glass" aria-label="Connexion à l’abonnement">' +
-    '<div class="brand">' + KP.icons.logo + '<span>KubePlayer</span></div>' +
-    '<h1>Connectez votre abonnement</h1>' +
-    '<p class="c3 sub">Saisissez les informations données par votre fournisseur.</p>' +
+    '<div class="amb" aria-hidden="true"></div>' +
+    '<section class="side"><div class="brand">' + KP.icons.logo + '<span>KubePlayer</span></div>' +
+    '<p class="step">Première configuration · étape 1 sur 3</p>' +
+    '<h1>Connectez<br>votre abonnement</h1>' +
+    '<p class="lead">Saisissez l’adresse et les identifiants donnés par votre fournisseur.</p>' +
+    '<p class="note">' + KP.icons.lock + 'Vos identifiants restent sur ce téléviseur.</p></section>' +
+    '<div class="rule" aria-hidden="true"></div>' +
+    '<form aria-label="Connexion à l’abonnement">' +
     '<div class="fields">' +
     '<label class="fld"><span class="lab"><span class="k">Adresse du serveur</span><input name="server" autocomplete="off" spellcheck="false" placeholder="http://exemple-iptv.tv:8080" value="' + esc(prev.server) + '"></span></label>' +
     '<label class="fld"><span class="lab"><span class="k">Nom d’utilisateur</span><input name="user" autocomplete="off" spellcheck="false" value="' + esc(prev.user) + '"></span></label>' +
@@ -18,8 +21,7 @@ KP.screens.login = function () {
     '<button type="button" class="eye" aria-label="Afficher le mot de passe">' + KP.icons.eye + '</button></label>' +
     '</div>' +
     '<button type="submit" class="btn primary wide">Se connecter</button>' +
-    '<p class="c3 err" role="alert"></p>' +
-    '<p class="c3 note">' + KP.icons.lock + 'Vos identifiants restent sur ce téléviseur.</p>' +
+    '<p class="err" role="alert"></p>' +
     '</form>';
 
   var fields = el.querySelectorAll('.fld');
