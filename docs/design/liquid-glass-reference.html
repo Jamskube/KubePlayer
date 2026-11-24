@@ -1,0 +1,401 @@
+<title>KubePlayer Liquid Glass</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300..700&display=swap">
+<style>
+/* Layout: one column of sections; each section pairs two 16:9 TV screens (Avant / Après) drawn in TV pixels through --px. */
+:root{
+  --bg:#08090c; --panel:#111319; --line:rgba(255,255,255,.08);
+  --fg:#e6e6ec; --fg2:#a4a6b2; --fg3:#7c7e8a; --accent:#8fb4ff; --warn:#ffcf70;
+  --sans:'Roboto Flex','SamsungOne',system-ui,sans-serif;
+  color-scheme:dark;
+}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:56px}
+header h1{font-size:clamp(30px,5vw,46px);line-height:1.1;font-weight:300;letter-spacing:-.02em;margin:0;text-wrap:balance}
+header p{margin:14px 0 0;max-width:68ch;color:var(--fg2)}
+.bgpick{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--fg3);font-size:14px}
+.bgpick button,.chip{font:inherit;font-size:14px;color:var(--fg);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:999px;padding:6px 14px;cursor:pointer}
+.bgpick button[aria-pressed="true"]{background:var(--fg);color:#0d0e12}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+section h2{font-size:22px;font-weight:500;margin:0;letter-spacing:-.01em}
+section .why{margin:6px 0 0;color:var(--fg2);max-width:72ch}
+section .src{margin:4px 0 0;color:var(--fg3);font-size:13px}
+.pair{margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:760px){.pair{grid-template-columns:1fr}}
+.pair figure{margin:0;min-width:0}
+.pair figcaption{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--fg3);margin-bottom:8px}
+.pair figure.after figcaption{color:var(--accent)}
+
+/* One TV screen. --px is one TV pixel of a 1920-wide screen. */
+.tv{position:relative;container-type:inline-size;aspect-ratio:16/9;max-width:100%;border-radius:12px;overflow:hidden;background:#0b0c10;box-shadow:0 0 0 1px var(--line)}
+.tv>*{--px:calc(100cqw / 1920)}
+.layer{position:absolute;top:0;left:0;width:100%;height:100%}
+.scene{position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden}
+.posters{position:absolute;top:calc(250*var(--px));left:calc(170*var(--px));display:grid;grid-template-columns:repeat(6,calc(262*var(--px)));gap:calc(28*var(--px))}
+.poster{height:calc(393*var(--px));border-radius:calc(18*var(--px));position:relative;overflow:hidden}
+.poster b{position:absolute;left:8%;bottom:7%;right:8%;font-size:calc(30*var(--px));line-height:1.05;font-weight:700;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+.hero-art{position:absolute;top:0;left:0;width:100%;height:100%}
+body[data-bg="video"] .hero-art{animation:drift 14s ease-in-out infinite alternate}
+@keyframes drift{from{transform:scale(1.08) translate(-2%,0)}to{transform:scale(1.08) translate(2%,-2%)}}
+body[data-bg="dark"] .scene .posters,body[data-bg="dark"] .hero-art{opacity:.12}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+.ico{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- AVANT: recipes copied from src/css/app.css ---------- */
+.old-glass{background:linear-gradient(160deg,rgba(255,255,255,.13) 0%,rgba(255,255,255,.04) 30%,rgba(255,255,255,.02) 100%),rgba(24,26,33,.5);-webkit-backdrop-filter:blur(calc(28*var(--px))) saturate(180%);backdrop-filter:blur(calc(28*var(--px))) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),inset 0 0 0 1px rgba(255,255,255,.07),0 calc(30*var(--px)) calc(70*var(--px)) rgba(0,0,0,.55)}
+.old-glassy{background:rgba(13,14,18,.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.1)}
+.old-box{background:#14151b;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 calc(30*var(--px)) calc(80*var(--px)) rgba(0,0,0,.6)}
+
+/* ---------- APRÈS: macOS 27 Liquid Glass, dark, kept to what a TV can afford ---------- */
+/* Rims from .macos27-mat-liquid-glass-dark-regular-*: two soft inner glows, two sharp lips, a hairline ring. */
+.lg{background:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.03) 100%),rgba(28,29,36,.40);-webkit-backdrop-filter:blur(calc(28*var(--px))) saturate(1.6);backdrop-filter:blur(calc(28*var(--px))) saturate(1.6);
+  box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 -1px 1.5px -.5px rgba(255,255,255,.28),inset 0 calc(8*var(--px)) calc(12*var(--px)) calc(-8*var(--px)) rgba(255,255,255,.22),inset 0 calc(-8*var(--px)) calc(12*var(--px)) calc(-8*var(--px)) rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.07),0 0 0 .5px rgba(0,0,0,.55),0 calc(18*var(--px)) calc(48*var(--px)) rgba(0,0,0,.45)}
+/* Over video: same rims, no blur (never a backdrop-filter above avplay). */
+.lg-video{background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.04) 100%),rgba(16,17,22,.55);
+  box-shadow:inset 0 1px .5px rgba(255,255,255,.5),inset 0 -1px 1.5px -.5px rgba(255,255,255,.22),inset 0 calc(8*var(--px)) calc(12*var(--px)) calc(-8*var(--px)) rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.08),0 calc(10*var(--px)) calc(30*var(--px)) rgba(0,0,0,.35)}
+/* Menus and dialogs: thicker, almost opaque, from .macos27-mat-liquid-glass-dark-menus. */
+.lg-menu{background:linear-gradient(180deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,.02) 100%),rgba(38,39,46,.94);
+  box-shadow:inset 0 1px .5px rgba(255,255,255,.45),inset 0 calc(8*var(--px)) calc(16*var(--px)) calc(-8*var(--px)) rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.10),0 0 0 .5px rgba(0,0,0,.8),0 calc(24*var(--px)) calc(80*var(--px)) rgba(0,0,0,.55)}
+/* Focus stays white (our identity) but gets a glass lip and a soft bottom shade. */
+.focus-new{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.7),0 calc(18*var(--px)) calc(40*var(--px)) rgba(0,0,0,.5),0 0 calc(56*var(--px)) rgba(255,255,255,.18)}
+.focus-old{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 calc(18*var(--px)) calc(40*var(--px)) rgba(0,0,0,.5),0 0 calc(56*var(--px)) rgba(255,255,255,.16)}
+
+/* Shared TV pieces */
+.rail{position:absolute;top:calc(308*var(--px));left:calc(40*var(--px));width:calc(88*var(--px));padding:calc(12*var(--px)) 0;border-radius:calc(44*var(--px));display:flex;flex-direction:column;align-items:center;gap:calc(8*var(--px))}
+.ri{width:calc(64*var(--px));height:calc(64*var(--px));border-radius:calc(32*var(--px));display:flex;align-items:center;justify-content:center;color:#c4c6d0}
+.ri svg{width:calc(30*var(--px));height:calc(30*var(--px))}
+.clock{position:absolute;top:calc(40*var(--px));right:calc(40*var(--px));height:calc(56*var(--px));padding:0 calc(26*var(--px));border-radius:calc(28*var(--px));display:flex;align-items:center;font-size:calc(28*var(--px));font-weight:500;font-variant-numeric:tabular-nums;color:#f1f1f6}
+.page{position:absolute;top:calc(48*var(--px));left:calc(192*var(--px));font-size:calc(56*var(--px));font-weight:300;letter-spacing:-.02em;color:#f6f6fa}
+.shade-bot{position:absolute;left:0;top:calc(580*var(--px));width:100%;height:calc(500*var(--px));background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.55) 45%,rgba(0,0,0,.82) 100%)}
+.ctl{position:absolute;top:calc(948*var(--px));left:calc(96*var(--px));right:calc(96*var(--px));height:calc(96*var(--px));display:flex;align-items:center;justify-content:center;gap:calc(40*var(--px))}
+.cbtn{width:calc(72*var(--px));height:calc(72*var(--px));border-radius:50%;display:flex;align-items:center;justify-content:center;color:#e6e6ec}
+.cbtn svg{width:calc(32*var(--px));height:calc(32*var(--px))}
+.cbtn.big{width:calc(96*var(--px));height:calc(96*var(--px))}
+.vt{position:absolute;top:calc(44*var(--px));left:calc(96*var(--px));font-size:calc(44*var(--px));color:#f6f6fa;letter-spacing:-.02em}
+.vt small{display:block;font-size:calc(24*var(--px));color:#c4c6d0;letter-spacing:.02em}
+.seek-old{position:absolute;top:calc(862*var(--px));left:calc(96*var(--px));right:calc(96*var(--px));height:calc(20*var(--px))}
+.seek-old i{position:absolute;top:calc(7*var(--px));left:0;height:calc(6*var(--px));border-radius:calc(3*var(--px))}
+.seek-old .k{top:calc(-2*var(--px));width:calc(24*var(--px));height:calc(24*var(--px));border-radius:50%;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.45),0 0 18px rgba(255,255,255,.35)}
+.seek-new{position:absolute;top:calc(856*var(--px));left:calc(96*var(--px));right:calc(96*var(--px));height:calc(14*var(--px));border-radius:999px;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18)}
+.seek-new i{position:absolute;top:0;left:0;height:100%;border-radius:999px;background:linear-gradient(180deg,#fff,#e4e5ee)}
+.seek-new .k{position:absolute;top:50%;width:calc(44*var(--px));height:calc(28*var(--px));margin:calc(-14*var(--px)) 0 0 calc(-22*var(--px));border-radius:999px;background:rgba(255,255,255,.35);-webkit-backdrop-filter:none;box-shadow:0 0 calc(44*var(--px)) rgba(0,0,0,.25),inset 1.8px 2.5px 1px -1.5px #fff,inset -1.8px -2.5px 2px -1.5px #fff,inset 0 0 0 1px rgba(255,255,255,.5)}
+.times{position:absolute;top:calc(892*var(--px));left:calc(96*var(--px));right:calc(96*var(--px));display:flex;justify-content:space-between;font-size:calc(24*var(--px));font-variant-numeric:tabular-nums;color:#c4c6d0}
+
+/* Dialog */
+.scrim{position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(8,9,12,.62);display:flex;align-items:center;justify-content:center}
+.dlg{padding:calc(56*var(--px)) calc(64*var(--px));border-radius:calc(44*var(--px));text-align:center}
+.dlg h3{margin:0;font-size:calc(44*var(--px));font-weight:400;letter-spacing:-.02em;color:#f6f6fa}
+.dlg p{margin:calc(10*var(--px)) 0 0;font-size:calc(26*var(--px));color:#a4a6b2}
+.acts{margin-top:calc(40*var(--px));display:flex;justify-content:center;gap:calc(24*var(--px))}
+.b{height:calc(72*var(--px));padding:0 calc(36*var(--px));border-radius:calc(36*var(--px));display:flex;align-items:center;font-size:calc(28*var(--px));font-weight:500;color:#e6e6ec;background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.06)}
+.b.f{transform:scale(1.03)}
+
+/* Toasts */
+.toast-old{position:absolute;left:50%;bottom:calc(72*var(--px));transform:translateX(-50%);padding:calc(20*var(--px)) calc(36*var(--px));border-radius:calc(32*var(--px));font-size:calc(28*var(--px));color:#0d0e12;background:#f1f1f6;box-shadow:0 calc(20*var(--px)) calc(50*var(--px)) rgba(0,0,0,.6);white-space:nowrap}
+.note{position:absolute;top:calc(40*var(--px));right:calc(40*var(--px));width:calc(620*var(--px));padding:calc(22*var(--px)) calc(26*var(--px));border-radius:calc(36*var(--px));display:flex;gap:calc(22*var(--px));align-items:center}
+.note .ic{flex:none;width:calc(72*var(--px));height:calc(72*var(--px));border-radius:calc(18*var(--px));background:linear-gradient(135deg,#ff8a3d,#d2365f);display:flex;align-items:center;justify-content:center;color:#fff}
+.note .ic svg{width:calc(36*var(--px));height:calc(36*var(--px))}
+.note .tx{flex:1;min-width:0}
+.note .tl{display:flex;justify-content:space-between;gap:calc(12*var(--px));font-size:calc(26*var(--px));font-weight:700;color:#f6f6fa}
+.note .tl span{font-weight:400;color:#a4a6b2;font-size:calc(22*var(--px))}
+.note .ms{font-size:calc(26*var(--px));color:#c4c6d0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Scroll edge */
+.grid-scroll{position:absolute;top:calc(-120*var(--px));left:calc(192*var(--px))}
+.edge-old{position:absolute;top:0;left:0;width:100%;height:calc(200*var(--px));background:#0b0c10}
+.edge-new{position:absolute;top:0;left:0;width:100%;height:calc(300*var(--px));background:linear-gradient(180deg,rgba(11,12,16,.96) 0%,rgba(11,12,16,.85) 45%,rgba(11,12,16,0) 100%)}
+
+/* ---------- Controls (après only) ---------- */
+.demo-grid{margin-top:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.demo{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.demo h3{margin:0;font-size:15px;font-weight:600}
+.demo p{margin:0;color:var(--fg2);font-size:14px}
+.demo .stage{position:relative;border-radius:12px;padding:22px 18px;background:radial-gradient(circle at 15% 20%,rgba(224,96,58,.45),transparent 55%),radial-gradient(circle at 85% 80%,rgba(43,123,216,.45),transparent 55%),#14161d;display:flex;flex-direction:column;gap:14px;align-items:flex-start}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;font-size:15px}
+.sw{flex:none;position:relative;width:60px;height:27px;border-radius:999px;border:none;cursor:pointer;background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18);transition:background .2s}
+.sw::after{content:"";position:absolute;top:2.25px;left:2.25px;width:35px;height:22.5px;border-radius:999px;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.25);transition:transform .22s cubic-bezier(.3,1.4,.5,1)}
+.sw[aria-checked="true"]{background:#30d158}
+.sw[aria-checked="true"]::after{transform:translateX(20.5px)}
+.seg{position:relative;display:flex;padding:3px;border-radius:999px;background:rgba(255,255,255,.10);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+.seg button{position:relative;z-index:1;border:none;background:none;color:var(--fg2);font:inherit;font-size:14px;padding:6px 16px;border-radius:999px;cursor:pointer;transition:color .2s}
+.seg button[aria-pressed="true"]{color:#0d0e12}
+.seg .thumb{position:absolute;top:3px;bottom:3px;left:0;border-radius:999px;background:linear-gradient(180deg,#fff,#e9eaf1);box-shadow:inset 0 -1px 2px rgba(0,0,0,.08),0 2px 8px rgba(0,0,0,.3);transition:transform .28s cubic-bezier(.3,1.25,.5,1),width .28s cubic-bezier(.3,1.25,.5,1)}
+.pcards{display:flex;gap:10px}
+.pc{width:64px;height:96px;border-radius:8px;position:relative;overflow:hidden}
+.pbar{position:absolute;left:6px;right:6px;bottom:6px;height:5px;border-radius:999px;background:rgba(0,0,0,.35);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.25)}
+.pbar i{display:block;height:100%;border-radius:999px;background:#fff}
+.slider{width:100%}
+.strack{position:relative;height:6px;border-radius:999px;background:rgba(255,255,255,.14);margin:14px 0 8px}
+.strack .tick{position:absolute;top:12px;width:1.5px;height:6px;margin-left:-.75px;background:rgba(255,255,255,.3)}
+.strack .tick.c{height:9px;background:rgba(255,255,255,.85)}
+.strack .fill{position:absolute;top:0;height:100%;background:#fff;border-radius:999px}
+.strack .knob{position:absolute;top:50%;width:38px;height:24px;margin:-12px 0 0 -19px;border-radius:999px;background:rgba(255,255,255,.4);box-shadow:0 0 18px rgba(0,0,0,.25),inset 1.8px 2.5px 1px -1.5px #fff,inset -1.8px -2.5px 2px -1.5px #fff,inset 0 0 0 1px rgba(255,255,255,.5);transition:left .18s cubic-bezier(.2,0,0,1)}
+.sval{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--fg2);font-variant-numeric:tabular-nums}
+.sval output{color:var(--fg);font-weight:600}
+
+/* Extras */
+.mq{width:100%;overflow:hidden;white-space:nowrap;font-size:15px;font-weight:600;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+.mq span{display:inline-block;padding-right:40px}
+.mq.on span{animation:mq 7s linear 0.8s infinite}
+@keyframes mq{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+.mqcard{width:180px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);cursor:pointer}
+.mqcard.on{background:#fff;color:#0d0e12}
+.skel{display:flex;gap:10px}
+.sk{width:64px;height:96px;border-radius:8px;background:rgba(255,255,255,.07);position:relative;overflow:hidden}
+.sk::after{content:"";position:absolute;top:0;left:0;width:60%;height:100%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.12),rgba(255,255,255,0));transform:translateX(-120%);animation:sweep 1.6s ease-in-out infinite}
+@keyframes sweep{to{transform:translateX(260%)}}
+.pinrow{display:flex;gap:12px}
+.slot{width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center}
+.slot.cur{box-shadow:inset 0 0 0 2px #fff}
+.slot.on::after{content:"";width:12px;height:12px;border-radius:50%;background:#fff;animation:pop .22s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+.keys{display:flex;flex-wrap:wrap;gap:6px}
+.keys button{width:34px;height:30px;border-radius:8px;border:none;background:rgba(255,255,255,.08);color:var(--fg);font:inherit;cursor:pointer}
+.empty{align-self:center;text-align:center;display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0}
+.empty .circ{width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.08);box-shadow:inset 0 1px .5px rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;color:var(--fg2)}
+.empty .circ svg{width:30px;height:30px}
+.empty b{font-size:16px;font-weight:600}
+.empty span{font-size:13px;color:var(--fg2)}
+.hold{position:relative;overflow:hidden;border:none;border-radius:999px;padding:12px 22px;font:inherit;font-weight:600;color:#fff;background:rgba(255,69,58,.22);box-shadow:inset 0 0 0 1px rgba(255,69,58,.5);cursor:pointer;user-select:none;-webkit-user-select:none}
+.hold i{position:absolute;top:0;left:0;width:100%;height:100%;background:#ff453a;transform-origin:0 50%;transform:scaleX(0)}
+.hold span{position:relative}
+.press{border:none;border-radius:999px;padding:12px 22px;font:inherit;font-weight:600;color:#0d0e12;background:linear-gradient(180deg,#fff,#e9eaf1);cursor:pointer;transition:transform .16s cubic-bezier(.3,1.5,.5,1)}
+.press:active,.press.down{transform:scale(.94)}
+.verdict{margin-top:6px;font-size:13px;color:var(--fg3)}
+.limits{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+.limits h2{font-size:18px}
+.limits ul{margin:10px 0 0;padding-left:20px;color:var(--fg2)}
+.limits li{margin:4px 0}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>KubePlayer : passage au Liquid Glass</h1>
+  <p>Chaque paire montre l'écran TV tel qu'il est aujourd'hui, puis avec la recette Liquid Glass de macOS 27 tirée du DesignKit, ramenée à ce qu'une TV Samsung peut afficher sans ramer. Les écrans sont dessinés aux proportions exactes du 1920×1080.</p>
+  <div class="bgpick" role="group" aria-label="Fond derrière le verre">Fond :
+    <button type="button" id="bg-posters" data-bg="posters" aria-pressed="true">Affiches</button>
+    <button type="button" id="bg-video" data-bg="video" aria-pressed="false">Vidéo qui bouge</button>
+    <button type="button" id="bg-dark" data-bg="dark" aria-pressed="false">Fond sombre</button>
+  </div>
+</header>
+
+<section>
+  <h2>1. Rail et horloge</h2>
+  <p class="why">Le verre actuel n'a qu'un liseré en haut. Apple empile deux lueurs internes, deux lèvres nettes et un anneau fin : le panneau paraît bombé. Le flou reste à la même valeur, sur ces deux seuls éléments fixes.</p>
+  <p class="src">Source : <code>.macos27-mat-liquid-glass-dark-regular-medium</code></p>
+  <div class="pair">
+    <figure><figcaption>Avant</figcaption><div class="tv" data-scene="home" data-variant="old-glass"></div></figure>
+    <figure class="after"><figcaption>Après</figcaption><div class="tv" data-scene="home" data-variant="lg"></div></figure>
+  </div>
+</section>
+
+<section>
+  <h2>2. Barre du lecteur, au-dessus de la vidéo</h2>
+  <p class="why">Aucun flou au-dessus de la vidéo, c'est la règle de l'architecture. Les reflets du verre sont de simples ombres : on les garde. La barre de position devient une pilule de 14 px avec un bouton en verre, comme les curseurs macOS.</p>
+  <p class="src">Source : <code>sliders-over-glass-standard</code>, <code>knobs-toggle</code></p>
+  <div class="pair">
+    <figure><figcaption>Avant</figcaption><div class="tv" data-scene="player" data-variant="old"></div></figure>
+    <figure class="after"><figcaption>Après</figcaption><div class="tv" data-scene="player" data-variant="new"></div></figure>
+  </div>
+</section>
+
+<section>
+  <h2>3. Dialogue « Quitter KubePlayer ? »</h2>
+  <p class="why">Même logique pour les dialogues, le menu du catalogue et le choix des pistes : un verre épais presque opaque, qui reste lisible sur n'importe quel fond, avec le liseré Apple.</p>
+  <p class="src">Source : <code>.macos27-mat-liquid-glass-dark-menus</code></p>
+  <div class="pair">
+    <figure><figcaption>Avant</figcaption><div class="tv" data-scene="dialog" data-variant="old"></div></figure>
+    <figure class="after"><figcaption>Après</figcaption><div class="tv" data-scene="dialog" data-variant="new"></div></figure>
+  </div>
+</section>
+
+<section>
+  <h2>4. Messages et rappels</h2>
+  <p class="why">Le toast blanc en bas devient une notification façon macOS en haut à droite : icône, titre, heure, message. Elle sert aussi aux rappels du direct.</p>
+  <p class="src">Source : <code>notifications-single</code></p>
+  <div class="pair">
+    <figure><figcaption>Avant</figcaption><div class="tv" data-scene="toast" data-variant="old"></div></figure>
+    <figure class="after"><figcaption>Après</figcaption><div class="tv" data-scene="toast" data-variant="new"></div></figure>
+  </div>
+</section>
+
+<section>
+  <h2>5. Haut des grilles qui défilent</h2>
+  <p class="why">Aujourd'hui les affiches sont coupées net sous le titre. Le « scroll edge effect » de macOS les fond doucement. Ici en dégradé seul, sans flou.</p>
+  <p class="src">Source : <code>scroll-edge-effect-top-soft</code></p>
+  <div class="pair">
+    <figure><figcaption>Avant</figcaption><div class="tv" data-scene="edge" data-variant="old"></div></figure>
+    <figure class="after"><figcaption>Après</figcaption><div class="tv" data-scene="edge" data-variant="new"></div></figure>
+  </div>
+</section>
+
+<section>
+  <h2>6. Contrôles macOS</h2>
+  <p class="why">Nouveaux contrôles pour les réglages et le lecteur. Ils sont cliquables ici ; sur la TV, ils se pilotent aux flèches et à OK.</p>
+  <div class="demo-grid">
+    <div class="demo"><h3>Interrupteurs</h3><p>Réglages oui/non, à la place du texte « Activé ».</p>
+      <div class="stage">
+        <div class="row"><span>Lecture auto de l'épisode suivant</span><button type="button" class="sw" id="sw1" role="switch" aria-checked="true" aria-label="Lecture auto de l'épisode suivant"></button></div>
+        <div class="row"><span>Afficher les notes IMDb</span><button type="button" class="sw" id="sw2" role="switch" aria-checked="false" aria-label="Afficher les notes IMDb"></button></div>
+      </div></div>
+    <div class="demo"><h3>Contrôle segmenté</h3><p>Tri du catalogue, plafond de qualité, filtres.</p>
+      <div class="stage"><div class="seg" id="seg" role="group" aria-label="Trier"><span class="thumb"></span>
+        <button type="button" id="seg-az" aria-pressed="true">A–Z</button><button type="button" id="seg-new" aria-pressed="false">Récents</button><button type="button" id="seg-rate" aria-pressed="false">Note</button></div></div></div>
+    <div class="demo"><h3>Barres de reprise</h3><p>Pilule arrondie avec anneau fin, sur les affiches entamées.</p>
+      <div class="stage"><div class="pcards" id="pcards"></div></div></div>
+    <div class="demo"><h3>Curseur centré à graduations</h3><p>Décalage des sous-titres : le zéro est marqué au centre.</p>
+      <div class="stage"><div class="slider">
+        <div class="sval"><button type="button" class="chip" id="sl-minus" aria-label="Moins 0,5 seconde">−</button><span>Décalage <output id="sl-out">0,0 s</output></span><button type="button" class="chip" id="sl-plus" aria-label="Plus 0,5 seconde">+</button></div>
+        <div class="strack" id="strack"><span class="fill"></span><span class="knob"></span></div>
+      </div></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>7. Extras Kube et Dqnamo</h2>
+  <div class="demo-grid">
+    <div class="demo"><h3>Titre qui défile au focus</h3><p>Survole ou clique la carte.</p>
+      <div class="stage"><div class="mqcard" id="mqcard" tabindex="0"><div class="mq"><span>Le Seigneur des anneaux : La Communauté de l'anneau (version longue)</span></div></div></div></div>
+    <div class="demo"><h3>Chargement des affiches</h3><p>Formes grises avec un reflet qui passe, au lieu de cases vides.</p>
+      <div class="stage"><div class="skel"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div></div></div>
+    <div class="demo"><h3>Code PIN en cases rondes</h3><p>Profils enfants. Tape des chiffres.</p>
+      <div class="stage"><div class="pinrow" id="pinrow"><span class="slot cur"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span></div>
+        <div class="keys" id="keys"></div></div></div>
+    <div class="demo"><h3>État vide</h3><p>Favoris vides, recherche sans résultat.</p>
+      <div class="stage"><div class="empty"><div class="circ"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></div><b>Aucun favori</b><span>Appuie sur OK puis « Ajouter aux favoris » sur une fiche.</span></div></div></div>
+    <div class="demo"><h3>Maintenir OK pour supprimer</h3><p>Garde le bouton appuyé 1,2 s. Relâcher annule.</p>
+      <div class="stage"><button type="button" class="hold" id="hold"><i></i><span>Supprimer le profil</span></button><span class="verdict" id="holdv" aria-live="polite"></span></div></div>
+    <div class="demo"><h3>Enfoncement à l'appui</h3><p>Le bouton s'enfonce un instant quand on presse OK.</p>
+      <div class="stage"><button type="button" class="press" id="press">Lecture</button></div></div>
+  </div>
+</section>
+
+<section class="limits">
+  <h2>Ce que la TV impose</h2>
+  <ul>
+    <li>Le flou d'Apple va jusqu'à 60–80 px. Sur la TV, on reste à 28 px, sur deux éléments fixes au plus (rail et horloge).</li>
+    <li>Rien de flou au-dessus de la vidéo : barre du lecteur et menus de pistes utilisent les reflets seuls.</li>
+    <li>Les ombres multiples ne s'animent jamais ; le focus bouge en <code>transform</code> uniquement.</li>
+    <li>Pas de police SF Pro : on garde Roboto Flex et SamsungOne.</li>
+    <li>La fluidité réelle se mesure devant la TV, au déploiement.</li>
+  </ul>
+</section>
+</div>
+
+<script>
+(function(){
+  var COLORS=[['#e0603a','#5a1b12','Dune'],['#2b7bd8','#0d2240','Océans'],['#f2c14e','#5b3a0b','Soleil vert'],['#9b5de5','#2a1145','Nébuleuse'],['#2ec4b6','#0b3b37','Lagune'],['#ef476f','#4a0f20','Rouge'],['#8ac926','#24380a','Forêt'],['#ff9f1c','#4d2a00','Désert'],['#4cc9f0','#0a3140','Glacier'],['#c77dff','#30124d','Orchidée'],['#06d6a0','#05392b','Menthe'],['#f15bb5','#4a0d36','Néon']];
+  function poster(c,i){return '<div class="poster" style="background:linear-gradient(160deg,'+c[0]+' 0%,'+c[1]+' 100%)"><b>'+c[2]+'</b></div>';}
+  function posters(n,off){var h='';for(var i=0;i<n;i++)h+=poster(COLORS[(i+(off||0))%COLORS.length],i);return h;}
+  var IC={
+    home:'<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+    search:'<circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/>',
+    film:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"/>',
+    tv:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M9 3l3 3 3-3"/>',
+    gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
+    play:'<path d="M8 5l11 7-11 7z"/>',
+    back:'<path d="M11 7l-5 5 5 5M6 12h12"/>',
+    fwd:'<path d="M13 7l5 5-5 5M18 12H6"/>',
+    sub:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 14h4M13 14h4M7 10h10"/>',
+    bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>'
+  };
+  function svg(n){return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">'+IC[n]+'</svg>';}
+  var art='<div class="hero-art" style="background:radial-gradient(circle at 70% 35%,rgba(240,140,60,.85),transparent 45%),radial-gradient(circle at 30% 70%,rgba(40,110,220,.75),transparent 50%),radial-gradient(circle at 90% 90%,rgba(200,60,120,.6),transparent 40%),#141018"></div>';
+  var scene='<div class="scene">'+art+'<div class="posters">'+posters(12)+'</div></div>';
+
+  var SCENES={
+    home:function(v){
+      var focus=v==='lg'?'focus-new':'focus-old';
+      return scene+'<div class="page">Accueil</div>'+
+        '<nav class="rail '+v+'">'+['home','search','film','tv','gear'].map(function(n,i){return '<span class="ri'+(i===2?' '+focus:'')+'">'+svg(n)+'</span>';}).join('')+'</nav>'+
+        '<div class="clock '+v+'">21:42</div>';
+    },
+    player:function(v){
+      var g=v==='new'?'lg-video':'old-glassy', f=v==='new'?'focus-new':'focus-old';
+      var seek=v==='new'
+        ? '<div class="seek-new"><i style="width:38%"></i><span class="k" style="left:38%"></span></div>'
+        : '<div class="seek-old"><i style="right:0;background:rgba(255,255,255,.22)"></i><i style="width:38%;background:#f4f4f8"></i><i class="k" style="left:calc(38% - 12*var(--px))"></i></div>';
+      return '<div class="scene">'+art+'</div><div class="shade-bot"></div>'+
+        '<div class="vt"><small>Saison 2 · Épisode 4</small>La Maison du lac</div>'+
+        '<div class="clock '+g+'">21:42</div>'+seek+
+        '<div class="times"><span>18:07</span><span>−29:41</span></div>'+
+        '<div class="ctl"><span class="cbtn '+g+'">'+svg('back')+'</span><span class="cbtn big '+f+'">'+svg('play')+'</span><span class="cbtn '+g+'">'+svg('fwd')+'</span><span class="cbtn '+g+'">'+svg('sub')+'</span></div>';
+    },
+    dialog:function(v){
+      var box=v==='new'?'lg-menu':'old-box', f=v==='new'?'focus-new':'focus-old';
+      return scene+'<div class="scrim"><div class="dlg '+box+'"><h3>Quitter KubePlayer ?</h3><p>La lecture en cours s’arrête.</p><div class="acts"><span class="b f '+f+'">Quitter</span><span class="b">Annuler</span></div></div></div>';
+    },
+    toast:function(v){
+      if(v==='old')return scene+'<div class="toast-old">Rappel : « Le Journal » commence dans 2 min sur France 2</div>';
+      return scene+'<div class="note lg"><span class="ic">'+svg('bell')+'</span><div class="tx"><div class="tl">Rappel <span>maintenant</span></div><div class="ms">« Le Journal » commence dans 2 min sur France 2</div></div></div>';
+    },
+    edge:function(v){
+      return '<div class="scene" style="background:#0b0c10"><div class="posters grid-scroll" style="grid-template-columns:repeat(6,calc(262*var(--px)))">'+posters(18,3)+'</div></div>'+
+        '<div class="'+(v==='new'?'edge-new':'edge-old')+'"></div><div class="page">Films</div><div class="clock lg">21:42</div>';
+    }
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('.tv'),function(el){
+    el.innerHTML='<div class="layer">'+SCENES[el.dataset.scene](el.dataset.variant)+'</div>';
+  });
+
+  // Background picker
+  var pick=document.querySelectorAll('.bgpick button');
+  document.body.dataset.bg='posters';
+  Array.prototype.forEach.call(pick,function(b){b.addEventListener('click',function(){
+    document.body.dataset.bg=b.dataset.bg;
+    Array.prototype.forEach.call(pick,function(o){o.setAttribute('aria-pressed',String(o===b));});
+  });});
+
+  // Switches
+  Array.prototype.forEach.call(document.querySelectorAll('.sw'),function(s){s.addEventListener('click',function(){s.setAttribute('aria-checked',String(s.getAttribute('aria-checked')!=='true'));});});
+
+  // Segmented
+  var seg=document.getElementById('seg'),thumb=seg.querySelector('.thumb'),segB=seg.querySelectorAll('button');
+  function segTo(b){Array.prototype.forEach.call(segB,function(o){o.setAttribute('aria-pressed',String(o===b));});thumb.style.width=b.offsetWidth+'px';thumb.style.transform='translateX('+b.offsetLeft+'px)';}
+  Array.prototype.forEach.call(segB,function(b){b.addEventListener('click',function(){segTo(b);});});
+  requestAnimationFrame(function(){segTo(segB[0]);});
+  window.addEventListener('resize',function(){segTo(seg.querySelector('[aria-pressed="true"]'));});
+
+  // Resume bars
+  var pc='';[[0,.72],[2,.35],[5,.9]].forEach(function(p){var c=COLORS[p[0]];pc+='<div class="pc" style="background:linear-gradient(160deg,'+c[0]+','+c[1]+')"><span class="pbar"><i style="width:'+(p[1]*100)+'%"></i></span></div>';});
+  document.getElementById('pcards').innerHTML=pc;
+
+  // Center-biased slider: −5 s … +5 s, 0.5 s steps
+  var st=document.getElementById('strack'),out=document.getElementById('sl-out'),val=0,ticks='';
+  for(var t=-5;t<=5;t++)ticks+='<span class="tick'+(t===0?' c':'')+'" style="left:'+((t+5)*10)+'%"></span>';
+  st.insertAdjacentHTML('beforeend',ticks);
+  function slide(d){val=Math.max(-5,Math.min(5,val+d));var p=(val+5)*10;st.querySelector('.knob').style.left=p+'%';var f=st.querySelector('.fill');f.style.left=Math.min(p,50)+'%';f.style.width=Math.abs(p-50)+'%';out.textContent=(val>0?'+':val<0?'−':'')+Math.abs(val).toFixed(1).replace('.',',')+' s';}
+  document.getElementById('sl-minus').addEventListener('click',function(){slide(-.5);});
+  document.getElementById('sl-plus').addEventListener('click',function(){slide(.5);});
+  slide(0);
+
+  // Marquee
+  var mc=document.getElementById('mqcard'),mq=mc.querySelector('.mq');
+  function mqOn(on){mc.classList.toggle('on',on);mq.classList.toggle('on',on);}
+  mc.addEventListener('mouseenter',function(){mqOn(true);});mc.addEventListener('mouseleave',function(){mqOn(false);});
+  mc.addEventListener('focus',function(){mqOn(true);});mc.addEventListener('blur',function(){mqOn(false);});
+  mc.addEventListener('click',function(){mqOn(!mc.classList.contains('on'));});
+
+  // PIN slots
+  var slots=document.querySelectorAll('#pinrow .slot'),n=0,kh='';
+  for(var k=1;k<=9;k++)kh+='<button type="button" id="k'+k+'" data-k="'+k+'">'+k+'</button>';
+  kh+='<button type="button" id="k0" data-k="0">0</button><button type="button" id="kdel" data-k="del" aria-label="Effacer">⌫</button>';
+  var keys=document.getElementById('keys');keys.innerHTML=kh;
+  function pinDraw(){Array.prototype.forEach.call(slots,function(s,i){s.classList.toggle('on',i<n);s.classList.toggle('cur',i===n);});}
+  keys.addEventListener('click',function(e){var k=e.target.dataset&&e.target.dataset.k;if(!k)return;if(k==='del')n=Math.max(0,n-1);else n=n>=4?1:n+1;pinDraw();});
+
+  // Hold to confirm
+  var hold=document.getElementById('hold'),fill=hold.querySelector('i'),hv=document.getElementById('holdv'),t0=0,raf=0,DUR=1200;
+  function step(){var p=Math.min(1,(performance.now()-t0)/DUR);fill.style.transform='scaleX('+p+')';if(p<1)raf=requestAnimationFrame(step);else{hv.textContent='Profil supprimé (démo).';hold.querySelector('span').textContent='Supprimé';t0=0;}}
+  function down(e){if(e.type==='keydown'&&(e.repeat||(e.key!=='Enter'&&e.key!==' ')))return;e.preventDefault();hv.textContent='';hold.querySelector('span').textContent='Supprimer le profil';t0=performance.now();fill.style.transition='none';cancelAnimationFrame(raf);raf=requestAnimationFrame(step);}
+  function up(){if(!t0)return;cancelAnimationFrame(raf);t0=0;fill.style.transition='transform .35s cubic-bezier(.2,0,0,1)';fill.style.transform='scaleX(0)';hv.textContent='Relâché trop tôt : rien n’est supprimé.';}
+  hold.addEventListener('pointerdown',down);hold.addEventListener('keydown',down);
+  ['pointerup','pointerleave','keyup','blur'].forEach(function(ev){hold.addEventListener(ev,up);});
+
+  // Press feedback on keyboard too
+  var pr=document.getElementById('press');
+  pr.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' ')pr.classList.add('down');});
+  pr.addEventListener('keyup',function(){pr.classList.remove('down');});
+})();
+</script>
