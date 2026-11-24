@@ -1,8 +1,10 @@
 // Recherche: an on-screen keyboard (the remote has no letters) and results by type. Accents and case are ignored.
+// Programmes are searched in the guide this session already loaded (Direct, guide grid): no request of their own.
+// With nothing typed, the last searches come back (data key recentSearches).
 KP.screens.search = function () {
   'use strict';
-  var A = KP.app, F = KP.fmt, I = KP.icons, S = KP.search, esc = A.esc;
-  var COLS = 6, PER_ROW = 6, CH_ROWS = 4, DEBOUNCE_MS = 300;
+  var A = KP.app, F = KP.fmt, I = KP.icons, S = KP.search, E = KP.liveEpg, C = KP.liveCustom, esc = A.esc;
+  var COLS = 6, PER_ROW = 6, CH_ROWS = 4, PROG_ROWS = 4, RECENT_MAX = 8, DEBOUNCE_MS = 300;
   var KEYS = 'abcdefghijklmnopqrstuvwxyz1234567890'.split('').concat(['Espace', 'Effacer']);
   var TYPES = [{ type: 'vod', title: 'Films' }, { type: 'series', title: 'Séries' }, { type: 'live', title: 'Chaînes' }];
   var rail = A.rail('search');
@@ -15,7 +17,7 @@ KP.screens.search = function () {
     '<div class="keys">' + KEYS.map(function (k) {
       return '<button class="key' + (k.length > 1 ? ' wide' : '') + '">' + (k === 'Effacer' ? I.erase + 'Effacer' : k) + '</button>';
     }).join('') + '</div>' +
-    '<p class="c3 tip">Films, séries et chaînes. Les accents et les majuscules sont ignorés. Les chiffres de la télécommande s’écrivent aussi.</p>' +
+    '<p class="c3 tip">Films, séries, chaînes, et programmes des chaînes déjà vues dans le Direct ou le guide. Les accents et les majuscules sont ignorés. Les chiffres de la télécommande s’écrivent aussi.</p>' +
     '<section class="results"></section>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
   var keys = el.querySelectorAll('.key');
@@ -27,6 +29,18 @@ KP.screens.search = function () {
     var k = type + ':' + catId;
     return itemsByCat[k] || (itemsByCat[k] = KP.db.getItems(type, catId));
   }
+  function isCol(r) { return r && r.type !== 'vod' && r.type !== 'series'; }
+
+  function recent() { var l = A.load('recentSearches'); return Array.isArray(l) ? l : []; }
+  function remember(q) {
+    var t = q.trim();
+    if (S.normalize(t).length < 2) return;
+    A.save('recentSearches', [t].concat(recent().filter(function (x) { return S.normalize(x) !== S.normalize(t); })).slice(0, RECENT_MAX));
+  }
+  function recentGroup() {
+    var l = recent();
+    return l.length ? [{ type: 'recent', title: 'Recherches récentes', total: l.length, list: l }] : [];
+  }
 
   // The visible name with the matched part in bold; the match is found on the accent-free form, same length.
   function highlight(name) {
@@ -37,9 +51,17 @@ KP.screens.search = function () {
 
   function run() {
     var my = ++gen;
-    if (S.normalize(query).length < 2) { found = []; render(); return; }
+    if (S.normalize(query).length < 2) { found = recentGroup(); render(); return; }
+    // FR-14: hidden categories and hidden channels stay out of the results.
+    var hid = A.settings().hiddenCats || {}, cust = C.norm(A.load('liveCustom'));
     Promise.all(TYPES.map(function (t) {
-      return index(t.type).then(function (rows) {
+      return index(t.type).then(function (all) {
+        var off = (hid[t.type] || []).map(String);
+        var rows = all.filter(function (r) { return off.indexOf(String(r[2])) < 0 && !(t.type === 'live' && C.has(cust.hidden, r[1])); });
+        // A renamed channel is found by its own name too: its row goes first, find() keeps one hit per id.
+        if (t.type === 'live') {
+          rows = rows.filter(function (r) { return cust.names[r[1]]; }).map(function (r) { return [S.normalize(cust.names[r[1]]), r[1], r[2]]; }).concat(rows);
+        }
         var ids = S.find(rows, query, 50), byId = {};
         rows.forEach(function (r) { byId[r[1]] = r[2]; });
         var shown = ids.slice(0, t.type === 'live' ? CH_ROWS : PER_ROW);
@@ -47,21 +69,44 @@ KP.screens.search = function () {
           return items(t.type, byId[id]).then(function (list) {
             return (list || []).filter(function (x) { return x.id === id; })[0];
           });
-        })).then(function (list) { return { type: t.type, title: t.title, total: ids.length, list: list.filter(Boolean) }; });
+        })).then(function (list) {
+          list = list.filter(Boolean);
+          return { type: t.type, title: t.title, total: ids.length, list: t.type === 'live' ? C.view(list, cust, {}) : list };
+        });
       });
     })).then(function (res) {
       if (my !== gen) return;
+      var progs = E.find(E.pool().filter(function (p) { return !C.has(cust.hidden, p.ch.id); }), query, Date.now(), 50);
+      res.push({ type: 'prog', title: 'Programmes', total: progs.length, list: progs.slice(0, PROG_ROWS) });
       found = res.filter(function (r) { return r.list.length; });
       render();
     });
   }
 
+  function progLine(h) {
+    var now = Date.now();
+    var when = h.kind === 'live' ? 'En cours' : E.dayLabel(h.e.start, now) + ' ' + E.hhmm(h.e.start) + (h.kind === 'replay' ? ' · Replay' : '');
+    return esc(F.title(h.ch.name).title + ' · ' + when);
+  }
+
   function render() {
     $('.q').textContent = query || ' ';
-    var total = found.reduce(function (n, r) { return n + r.total; }, 0);
-    $('.cnt').textContent = S.normalize(query).length >= 2 && !total ? 'Aucun résultat' : '';
+    var typed = S.normalize(query).length >= 2;
+    var total = typed ? found.reduce(function (n, r) { return n + r.total; }, 0) : 1;
+    $('.cnt').textContent = !total ? 'Aucun résultat' : '';
     $('.results').innerHTML = '<div class="resin">' + found.map(function (r) {
-      var html = '<h2 class="sec">' + r.title + ' <span>' + r.total + '</span></h2>';
+      var html = '<h2 class="sec">' + r.title + (r.type === 'recent' ? '' : ' <span>' + r.total + '</span>') + '</h2>';
+      if (r.type === 'recent') {
+        return html + '<div class="hits col">' + r.list.map(function (q) {
+          return '<button class="ch hit rec"><span class="txt"><span class="name">' + esc(q) + '</span></span></button>';
+        }).join('') + '</div>';
+      }
+      if (r.type === 'prog') {
+        return html + '<div class="hits col">' + r.list.map(function (h) {
+          return '<button class="ch hit phit"><span class="logo">' + (h.ch.icon ? '<img src="' + esc(h.ch.icon) + '" alt="">' : '') + '</span>' +
+            '<span class="txt"><span class="name">' + highlight(h.e.title) + '</span><span class="prog">' + progLine(h) + '</span></span></button>';
+        }).join('') + '</div>';
+      }
       if (r.type === 'live') {
         return html + '<div class="hits col">' + r.list.map(function (ch) {
           return '<button class="ch hit"><span class="logo">' + (ch.icon ? '<img src="' + esc(ch.icon) + '" alt="">' : '') + '</span>' +
@@ -97,11 +142,22 @@ KP.screens.search = function () {
     timer = setTimeout(run, DEBOUNCE_MS);
   }
 
+  function openProg(h) {
+    if (h.kind === 'live') A.push('watch', { kind: 'live', list: [h.ch], index: 0 });
+    else if (h.kind === 'replay') A.push('watch', E.replayArg(h.ch, h.e));
+    else if (h.kind === 'remind') {
+      KP.reminders.toggle(h.ch, h.e);
+    }
+  }
+
   function open() {
     var r = found[sec], it = r && r.list[pos];
     if (!it) return;
+    if (r.type === 'recent') { query = it; zone = 'keys'; run(); return; }
+    remember(query);
     if (r.type === 'vod') A.push('film', it);
     else if (r.type === 'series') A.push('serie', it);
+    else if (r.type === 'prog') openProg(it);
     else A.push('watch', { kind: 'live', list: r.list, index: pos });
   }
 
@@ -128,15 +184,15 @@ KP.screens.search = function () {
       if (act === 'back') { if (query) { type('Effacer'); return true; } return false; }
       keyMove(act);
     } else {
-      var r = found[sec], n = r ? r.list.length : 0, live = r && r.type === 'live';
+      var r = found[sec], n = r ? r.list.length : 0, col = isCol(r);
       if (act === 'enter') { open(); return true; }
       if (act === 'back') zone = 'keys';
-      else if (live ? act === 'up' && pos > 0 : false) pos--;
-      else if (live ? act === 'down' && pos < n - 1 : false) pos++;
-      else if (act === 'left') { if (pos === 0 || live) zone = 'keys'; else pos--; }
-      else if (act === 'right' && !live) pos = Math.min(n - 1, pos + 1);
-      else if (act === 'up' && sec > 0) { sec--; pos = found[sec].type === 'live' ? found[sec].list.length - 1 : Math.min(pos, found[sec].list.length - 1); }
-      else if (act === 'down' && sec < found.length - 1) { sec++; pos = found[sec].type === 'live' ? 0 : Math.min(pos, found[sec].list.length - 1); }
+      else if (col ? act === 'up' && pos > 0 : false) pos--;
+      else if (col ? act === 'down' && pos < n - 1 : false) pos++;
+      else if (act === 'left') { if (pos === 0 || col) zone = 'keys'; else pos--; }
+      else if (act === 'right' && !col) pos = Math.min(n - 1, pos + 1);
+      else if (act === 'up' && sec > 0) { sec--; pos = isCol(found[sec]) ? found[sec].list.length - 1 : Math.min(pos, found[sec].list.length - 1); }
+      else if (act === 'down' && sec < found.length - 1) { sec++; pos = isCol(found[sec]) ? 0 : Math.min(pos, found[sec].list.length - 1); }
     }
     paint();
     return true;
@@ -144,7 +200,7 @@ KP.screens.search = function () {
 
   return {
     el: el,
-    enter: function () { stopClock = A.clock(el); render(); },
+    enter: function () { stopClock = A.clock(el); if (S.normalize(query).length < 2) found = recentGroup(); render(); },
     leave: function () { if (stopClock) stopClock(); clearTimeout(timer); },
     key: key
   };

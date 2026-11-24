@@ -1,1 +1,69 @@
 /* live zone (docs/sprints/orchestration-parity.md): styles of this builder; may override app.css. */
+
+/* Direct: row badges, the yellow Options key, masked channels, focusable programme blocks */
+.lbadge{flex-shrink:0;display:flex;align-items:center;color:#9a9ca8}
+.lbadge svg{width:22px;height:22px}
+.ch.focus .lbadge{color:#55575f}
+.ydot{width:16px;height:16px;margin-left:14px;border-radius:8px;background:#e8c22c}
+.ch.masked{opacity:.55}
+.ch.masked.focus{opacity:1}
+.blk.bell{box-shadow:inset 0 0 0 2px #e8c22c}
+.blk.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 12px 28px rgba(0,0,0,.5)}
+
+/* Channel options */
+.lmenu{position:absolute;top:0;left:0;width:1920px;height:1080px;z-index:8;display:flex;align-items:center;justify-content:center;background:rgba(8,9,12,.78)}
+.lm-box{width:760px;padding:48px 48px 36px;border-radius:44px;background:#14151b;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 30px 80px rgba(0,0,0,.6)}
+.lm-box h2{font-size:36px;line-height:48px;font-weight:400;color:#f6f6fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lm-clip{margin-top:24px;max-height:720px;overflow:hidden}
+.lm-list{display:flex;flex-direction:column;transition:transform .2s cubic-bezier(.2,0,0,1)}
+.lm-it{display:block;height:72px;margin-bottom:8px;padding:0 28px;border-radius:24px;font-size:28px;line-height:72px;font-weight:500;color:#c4c6d0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform .15s cubic-bezier(.2,0,0,1)}
+.lm-it.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);transform:scale(1.02);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 18px 40px rgba(0,0,0,.5)}
+.lm-it.in{display:flex;align-items:center;gap:20px}
+.lm-lab{flex-shrink:0}
+.lm-it input{flex:1;min-width:0;height:72px;font-size:28px;font-weight:400}
+.lhint{position:absolute;top:52px;right:200px;display:flex;align-items:center;font-size:24px;line-height:32px}
+.lhint .ydot{margin:0 12px 0 0}
+.lm-it input::placeholder{color:#8a8c97}
+.lm-it.focus input::placeholder{color:#55575f}
+.lm-tip{margin-top:20px;font-size:24px;line-height:32px}
+
+/* Reminder toast: above every screen, the video included */
+.rmd-toast{position:absolute;top:48px;left:50%;max-width:1200px;padding:20px 32px;border-radius:32px;display:flex;align-items:center;gap:24px;font-size:28px;line-height:36px;color:#0d0e12;background:#f1f1f6;box-shadow:0 20px 50px rgba(0,0,0,.6);opacity:0;transform:translate(-50%,-20px);transition:opacity .25s cubic-bezier(.2,0,0,1),transform .25s cubic-bezier(.2,0,0,1);z-index:11;pointer-events:none}
+.rmd-toast.on{opacity:1;transform:translate(-50%,0)}
+.rm-t{display:block;min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm-k{flex-shrink:0;padding:4px 14px;border-radius:16px;font-size:24px;color:#f1f1f6;background:#0d0e12}
+
+/* Recherche: programmes and recent searches */
+.ch.hit.phit{height:88px}
+.ch.hit.rec{height:64px;padding-left:28px}
+.ch.hit.rec .name{font-size:28px;color:#c4c6d0}
+.ch.hit.rec.focus .name{color:#0d0e12}
+.ch.focus .prog .hl{color:#0d0e12}
+
+/* Guide TV */
+.guide{background:#0b0c10}
+.g-info{position:absolute;top:120px;left:192px;width:1500px;height:200px;display:flex;flex-direction:column}
+.g-when{display:block;font-size:24px;line-height:32px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-title{margin-top:6px;font-size:44px;line-height:56px;font-weight:400;letter-spacing:-.02em;color:#f6f6fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-desc{margin-top:6px;font-size:24px;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g-act{display:block;margin-top:10px;font-size:24px;line-height:32px;font-weight:600;color:#f1f1f6}
+.g-head{position:absolute;top:332px;left:192px;width:1696px;height:40px}
+.g-day{position:absolute;top:0;left:0;width:360px;font-size:24px;line-height:32px;font-weight:600;color:#f1f1f6}
+.g-ticks{position:absolute;top:0;left:376px;width:1296px;height:40px;overflow:hidden}
+.g-ticks .tick{top:0}
+.g-grid{position:absolute;top:380px;left:192px;width:1696px;height:664px;overflow:hidden}
+.g-rows{position:relative}
+.g-row{position:absolute;top:0;left:0;width:1696px;height:76px;display:flex}
+.g-ch{width:360px;height:76px;flex-shrink:0;box-sizing:border-box;padding:0 16px 0 0;display:flex;align-items:center;gap:14px;border-radius:20px}
+.g-ch .num{width:48px}
+.g-ch .name{display:block;flex:1;min-width:0;font-size:26px}
+.g-row.g-on .g-ch{background:rgba(255,255,255,.08)}
+.g-progs{position:relative;margin-left:16px;width:1296px;height:76px;overflow:hidden}
+.g-p{position:absolute;top:0;height:76px;box-sizing:border-box;padding:0 16px;border-radius:16px;display:block;font-size:24px;line-height:76px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c4c6d0;background:rgba(255,255,255,.06)}
+.g-p svg{width:20px;height:20px;margin-right:8px;vertical-align:-3px}
+.g-p.k-live{color:#fff;background:rgba(255,255,255,.14)}
+.g-p.k-none,.g-p.k-empty{color:#6b6d78;background:rgba(255,255,255,.03)}
+.g-p.bell{box-shadow:inset 0 0 0 2px #e8c22c}
+.g-p.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 12px 28px rgba(0,0,0,.5);z-index:2}
+.g-now{position:absolute;top:0;left:376px;width:3px;height:664px;border-radius:2px;background:#ff6b6b;z-index:3;pointer-events:none}
+.g-tip{position:absolute;top:1046px;left:192px;font-size:22px;line-height:28px}

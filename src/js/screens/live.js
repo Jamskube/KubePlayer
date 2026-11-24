@@ -1,30 +1,38 @@
 // Direct: category chips, a channel list, a preview window and the guide of the focused channel (FR-6).
 // OK plays the channel in the preview; OK again goes full screen. Only one stream is ever open (NFR-6).
+// Right on a channel walks its programmes (OK on a coming one sets a reminder); yellow opens the channel options
+// (pin, hide, rename, personal groups); Info opens the guide grid, where past programmes replay (FR-10).
 KP.screens.live = function () {
   'use strict';
-  var A = KP.app, F = KP.fmt, I = KP.icons, P = KP.player, esc = A.esc;
-  var ROW_H = 92, VISIBLE = 9, EPG_MS = 400, EPG_TTL = 30 * 60000, PX_PER_HOUR = 240;
+  var A = KP.app, F = KP.fmt, I = KP.icons, P = KP.player, E = KP.liveEpg, C = KP.liveCustom, esc = A.esc;
+  var ROW_H = 92, VISIBLE = 9, EPG_MS = 400, PX_PER_HOUR = 240, MENU_ROWS = 9;
   var PREVIEW = { x: 864, y: 208, w: 960, h: 540 };
   var FAV = { id: '__fav', name: 'Favoris' };
   var rail = A.rail('live');
-  var epgCache = {};
 
   var el = document.createElement('div');
   el.className = 'scr live';
   el.innerHTML =
     '<div class="preview"><span class="c3 pv-hint">OK : aperçu · OK de nouveau : plein écran</span></div>' +
     '<h1 class="page">Direct <span class="c3 sub"></span></h1><div class="clock glass"></div>' +
+    '<p class="c3 lhint"><span class="ydot"></span>Options de la chaîne · Info : guide TV · ▶ : programmes</p>' +
     '<div class="chips"><div class="chiprow"></div></div>' +
     '<div class="list"><div class="rows"></div></div><p class="c2 none" hidden></p>' +
     '<section class="onair"><h2></h2><span class="c3 when"></span><p class="c2 desc"></p></section>' +
-    '<div class="timeline"></div><div class="chnum" hidden></div>' + rail.html;
+    '<div class="timeline"></div><div class="chnum" hidden></div><div class="lmenu" hidden></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
-  var chipRow = $('.chiprow'), rows = $('.rows'), preview = $('.preview');
+  var chipRow = $('.chiprow'), rows = $('.rows'), preview = $('.preview'), menuEl = $('.lmenu');
   var catTimer = null, catGen = 0, favIds = {}, NUM_MS = 1500, numBuf = '', numTimer = null;
-  var cats = [], catIdx = 0, chipIdx = 0, chans = [], idx = 0, zone = 'list', playing = null, gen = 0, epgTimer = null, stopClock = null, toWatch = false, offErr = null;
+  var cats = [], dbCats = [], catIdx = 0, chipIdx = 0, chans = [], idx = 0, zone = 'list', playing = null, gen = 0, epgTimer = null, stopClock = null, toWatch = false, offErr = null;
+  var cust = C.norm(A.load('liveCustom')), showHidden = false, indexP = null, tl = [], tIdx = 0, menu = null;
+
+  function same(a, b) { return String(a) === String(b); }
+  function isGroup(c) { return c && c.group != null; }
+  function isCat(c) { return c && c !== FAV && !isGroup(c); }
 
   function label(c) {
     if (c === FAV) return I.heart + 'Favoris';
+    if (isGroup(c)) return esc(c.name);
     var twin = cats.some(function (o) { return o !== c && o.name === c.name; });
     return esc(c.name + (twin && c.country ? ' · ' + c.country : ''));
   }
@@ -32,34 +40,51 @@ KP.screens.live = function () {
     return F.title(name).title.split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0); }).join('').toUpperCase();
   }
 
-  function epg(ch) {
-    var c = epgCache[ch.id];
-    if (c && Date.now() - c.at < EPG_TTL) return c.p;
-    var p = A.api('get_short_epg', { stream_id: ch.id, limit: 6 }).then(function (r) {
-      return ((r && r.epg_listings) || []).map(KP.xtream.epgEntry).filter(function (e) { return e.end > Date.now(); });
-    }, function () { delete epgCache[ch.id]; return []; });
-    epgCache[ch.id] = { at: Date.now(), p: p };
-    return p;
+  // FR-14: categories hidden in Réglages are left out; personal groups come right after Favoris.
+  function buildChips() {
+    var hid = ((A.settings().hiddenCats || {}).live || []).map(String);
+    var groups = cust.groups.map(function (g, i) { return { group: i, name: g.name }; });
+    cats = [FAV].concat(groups, dbCats.filter(function (c) { return hid.indexOf(String(c.id)) < 0; }));
+    chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + label(c) + '</button>'; }).join('');
   }
 
-  function hhmm(ms) { var d = new Date(ms); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function saveCust() { A.save('liveCustom', cust); }
+
+  function index() { return indexP || (indexP = KP.db.getIndex('live')); }
+
+  // A group holds channel ids only: the index tells each one's category, and only those categories are read.
+  function groupChans(g) {
+    return index().then(function (rowsIdx) {
+      var catOf = {}, need = [];
+      rowsIdx.forEach(function (r) { catOf[r[1]] = r[2]; });
+      g.ids.forEach(function (id) { var c = catOf[id]; if (c != null && need.indexOf(c) < 0) need.push(c); });
+      return Promise.all(need.map(function (c) { return KP.db.getItems('live', c); })).then(function (lists) {
+        var byId = {};
+        lists.forEach(function (l) { l.forEach(function (ch) { byId[ch.id] = ch; }); });
+        return g.ids.map(function (id) { return byId[id]; }).filter(Boolean);
+      });
+    });
+  }
+
+  function rowHtml(ch, i, first) {
+    var badges = (ch.pinned && isCat(cats[catIdx]) ? '<span class="lbadge">' + I.star + '</span>' : '') +
+      (ch.arch ? '<span class="lbadge rp" title="Replay">' + I.restart + '</span>' : '');
+    return '<button class="ch' + (zone === 'list' && i === idx ? ' focus' : '') + (playing === ch.id ? ' on' : '') + (ch.hidden ? ' masked' : '') + '" style="transform:translateY(' + (i - first) * ROW_H + 'px)">' +
+      '<span class="num">' + (ch.num || '') + '</span><span class="logo">' + esc(initials(ch.name)) + (ch.icon ? '<img src="' + esc(ch.icon) + '" alt="">' : '') + '</span>' +
+      '<span class="txt"><span class="name">' + esc(F.title(ch.name).title) + (favIds[ch.id] ? I.heart : '') + '</span><span class="prog" data-id="' + ch.id + '">' + (ch.hidden ? 'Masquée' : '') + '</span></span>' +
+      badges + '<span class="fkey"><span class="gdot"></span>' + (favIds[ch.id] ? 'Retirer' : 'Favori') + '</span></button>';
+  }
 
   function renderRows() {
     // Only the rows around the focus exist: a category can hold hundreds of channels (architecture D5).
     var first = Math.max(0, Math.min(idx - 3, chans.length - VISIBLE)), last = Math.min(chans.length, first + VISIBLE + 1);
     var html = '';
-    for (var i = first; i < last; i++) {
-      var ch = chans[i];
-      html += '<button class="ch' + (zone === 'list' && i === idx ? ' focus' : '') + (playing === ch.id ? ' on' : '') + '" style="transform:translateY(' + (i - first) * ROW_H + 'px)">' +
-        '<span class="num">' + (ch.num || '') + '</span><span class="logo">' + esc(initials(ch.name)) + (ch.icon ? '<img src="' + esc(ch.icon) + '" alt="">' : '') + '</span>' +
-        '<span class="txt"><span class="name">' + esc(F.title(ch.name).title) + (favIds[ch.id] ? I.heart : '') + '</span><span class="prog" data-id="' + ch.id + '"></span></span>' +
-        '<span class="fkey"><span class="gdot"></span>' + (favIds[ch.id] ? 'Retirer' : 'Favori') + '</span></button>';
-    }
+    for (var i = first; i < last; i++) html += rowHtml(chans[i], i, first);
     rows.innerHTML = html;
     // Programme lines of the rows on screen, from the cache only: no request per visible row.
     Array.prototype.forEach.call(rows.querySelectorAll('.prog'), function (p) {
-      var c = epgCache[p.getAttribute('data-id')];
-      if (c) c.p.then(function (list) { if (list[0]) p.textContent = list[0].title; });
+      var list = E.peek(p.getAttribute('data-id'));
+      if (list && list[0] && !p.textContent) p.textContent = list[0].title;
     });
   }
 
@@ -71,10 +96,26 @@ KP.screens.live = function () {
     chipRow.style.transform = 'translateX(' + -(shift ? shift.offsetLeft : 0) + 'px)';
   }
 
+  function paintTimeline() {
+    var blks = el.querySelectorAll('.timeline .blk');
+    A.focus(blks, zone === 'tl' ? tIdx : -1);
+  }
+
   function paint() {
     rail.paint(el, zone === 'rail');
     paintChips();
     renderRows();
+    paintTimeline();
+  }
+
+  function showProg(e) {
+    var now = Date.now(), ch = chans[idx], k = ch ? E.kind(ch, e, now) : '';
+    $('.onair h2').textContent = e.title;
+    var left = Math.max(0, Math.round((e.end - now) / 60000));
+    var hint = k === 'remind' ? (KP.reminders.has(ch.id, e.start) ? ' · Rappel prévu (OK : annuler)' : ' · OK : me prévenir') : '';
+    $('.when').textContent = E.hhmm(e.start) + ' – ' + E.hhmm(e.end) + (k === 'live' ? ' · reste ' + F.duration(left * 60) : '') + hint +
+      (k === 'live' && ch.arch && zone !== 'tl' ? ' · Replay : touche Info' : '');
+    $('.desc').textContent = e.desc;
   }
 
   function guide() {
@@ -84,19 +125,17 @@ KP.screens.live = function () {
     $('.when').textContent = '';
     $('.desc').textContent = '';
     $('.timeline').innerHTML = '';
+    tl = [];
     if (!ch) return;
     // Asked once the focus rests, 400 ms after the last move (architecture §5, guide).
     epgTimer = setTimeout(function () {
-      epg(ch).then(function (list) {
+      E.short(ch).then(function (list) {
         if (my !== gen) return;
         var cur = list[0];
         if (!cur) { $('.when').textContent = 'Pas de programme annoncé'; return; }
         var p = rows.querySelector('.prog[data-id="' + ch.id + '"]');
-        if (p) p.textContent = cur.title;
-        $('.onair h2').textContent = cur.title;
-        var left = Math.max(0, Math.round((cur.end - Date.now()) / 60000));
-        $('.when').textContent = hhmm(cur.start) + ' – ' + hhmm(cur.end) + (cur.start <= Date.now() ? ' · reste ' + F.duration(left * 60) : '');
-        $('.desc').textContent = cur.desc;
+        if (p && !ch.hidden) p.textContent = cur.title;
+        showProg(cur);
         timeline(list);
       });
     }, EPG_MS);
@@ -107,16 +146,21 @@ KP.screens.live = function () {
   function timeline(list) {
     var t0 = new Date(); t0.setMinutes(0, 0, 0);
     var origin = t0.getTime(), x = function (ms) { return Math.round((ms - origin) / 3600000 * PX_PER_HOUR); };
-    var html = '', now = Math.max(0, x(Date.now()) - 40);
+    var html = '', now = Math.max(0, x(Date.now()) - 40), ch = chans[idx];
+    tl = [];
     list.slice(0, 5).forEach(function (e, i) {
       var l = Math.max(0, x(e.start)), r = Math.min(960, x(e.end) - 4);
       if (r - l < 40) return;
-      html += '<div class="blk' + (i === 0 ? ' cur' : '') + '" style="left:' + l + 'px;width:' + (r - l) + 'px">' + esc(e.title) + '</div>';
+      tl.push(e);
+      var bell = ch && KP.reminders.has(ch.id, e.start) ? ' bell' : '';
+      html += '<div class="blk' + (i === 0 ? ' cur' : '') + bell + '" style="left:' + l + 'px;width:' + (r - l) + 'px">' + esc(e.title) + '</div>';
     });
     // An hour label under the "now" pill would be covered by it.
-    for (var h = 0; h < 4; h++) if (Math.abs(h * PX_PER_HOUR - now) > 90) html += '<span class="tick" style="left:' + h * PX_PER_HOUR + 'px">' + hhmm(origin + h * 3600000) + '</span>';
-    html += '<span class="nowmark" style="left:' + now + 'px">' + hhmm(Date.now()) + '</span>';
+    for (var h = 0; h < 4; h++) if (Math.abs(h * PX_PER_HOUR - now) > 90) html += '<span class="tick" style="left:' + h * PX_PER_HOUR + 'px">' + E.hhmm(origin + h * 3600000) + '</span>';
+    html += '<span class="nowmark" style="left:' + now + 'px">' + E.hhmm(Date.now()) + '</span>';
     $('.timeline').innerHTML = html;
+    tIdx = Math.min(tIdx, Math.max(0, tl.length - 1));
+    paintTimeline();
   }
 
   // Moving along the chips opens each category after a short pause: a fast run down the row reads only the
@@ -126,21 +170,27 @@ KP.screens.live = function () {
     catTimer = setTimeout(function () { if (chipIdx !== catIdx) openCat(chipIdx); }, 250);
   }
 
+  function chansOf(c) {
+    if (c === FAV) return KP.db.favs.list('live');
+    if (isGroup(c)) return groupChans(cust.groups[c.group]);
+    return KP.db.getItems('live', c.id);
+  }
+
   function openCat(i, focusId) {
     clearTimeout(catTimer);
     catIdx = i;
     var my = ++catGen;
     var c = cats[i];
-    var p = c === FAV ? KP.db.favs.list('live') : KP.db.getItems('live', c.id);
-    return p.then(function (list) {
+    return chansOf(c).then(function (list) {
       if (my !== catGen) return;
-      chans = list || [];
+      chans = C.view(list || [], cust, { showHidden: showHidden, pinTop: isCat(c) });
       idx = 0;
-      chans.forEach(function (ch, k) { if (ch.id === focusId) idx = k; });
-      $('.sub').textContent = c === FAV ? 'Favoris' : c.name;
+      chans.forEach(function (ch, k) { if (same(ch.id, focusId)) idx = k; });
+      $('.sub').textContent = c.name;
       $('.none').hidden = chans.length > 0;
-      $('.none').textContent = c === FAV ? 'Aucune chaîne favorite : le bouton vert en ajoute une.' : 'Rien dans cette catégorie pour l’instant. Choisissez-en une autre au-dessus.';
-      if (c !== FAV) A.setSetting('liveCat', c.id);
+      $('.none').textContent = c === FAV ? 'Aucune chaîne favorite : le bouton vert en ajoute une.' :
+        isGroup(c) ? 'Ce groupe est vide : le bouton jaune sur une chaîne l’y ajoute.' : 'Rien dans cette catégorie pour l’instant. Choisissez-en une autre au-dessus.';
+      if (isCat(c)) A.setSetting('liveCat', c.id);
       guide();
       paint();
     });
@@ -154,12 +204,15 @@ KP.screens.live = function () {
   function enterChannel() {
     var ch = chans[idx];
     if (!ch) return;
-    A.setSetting('lastLive', ch.id);
     if (playing === ch.id && P.state() !== 'idle') {
+      A.setSetting('lastLive', ch.id);
       toWatch = true;
       A.push('watch', { kind: 'live', list: chans, index: idx, keep: PREVIEW });
       return;
     }
+    var last = A.settings().lastLive;
+    if (last != null && !same(last, ch.id)) A.save('prevLive', last);
+    A.setSetting('lastLive', ch.id);
     playing = ch.id;
     previewOn(true);
     P.open(KP.xtream.streamUrl(A.account(), 'live', ch.id, 'ts'), { rect: PREVIEW });
@@ -186,30 +239,134 @@ KP.screens.live = function () {
     clearTimeout(numTimer);
     numTimer = setTimeout(goNum, NUM_MS);
   }
-  function posOfNum(list, n) {
-    for (var i = 0; i < list.length; i++) if (list[i].num === n) return i;
+  function posOf(list, match) {
+    for (var i = 0; i < list.length; i++) if (match(list[i])) return i;
     return -1;
+  }
+  // Opens the first channel that matches, from this list or else from the first category that holds it.
+  function seek(match, missing) {
+    var here = posOf(chans, match);
+    if (here >= 0) { zone = 'list'; idx = here; enterChannel(); guide(); paint(); return; }
+    Promise.all(cats.map(function (c) { return isCat(c) ? KP.db.getItems('live', c.id) : []; })).then(function (all) {
+      for (var i = 0; i < all.length; i++) {
+        var v = C.view(all[i], cust, {}), k = posOf(v, match);
+        if (k < 0) continue;
+        zone = 'list';
+        chipIdx = i;
+        return openCat(i, v[k].id).then(enterChannel);
+      }
+      A.toast(missing);
+    });
   }
   function goNum() {
     var n = Number(numBuf);
     numBuf = '';
     $('.chnum').hidden = true;
-    var here = posOfNum(chans, n);
-    if (here >= 0) { zone = 'list'; idx = here; enterChannel(); guide(); paint(); return; }
-    Promise.all(cats.map(function (c) { return c === FAV ? [] : KP.db.getItems('live', c.id); })).then(function (all) {
-      for (var i = 0; i < all.length; i++) {
-        var k = posOfNum(all[i], n);
-        if (k < 0) continue;
-        zone = 'list';
-        chipIdx = i;
-        return openCat(i, all[i][k].id).then(enterChannel);
-      }
-      A.toast('Aucune chaîne n° ' + n);
+    seek(function (ch) { return ch.num === n; }, 'Aucune chaîne n° ' + n);
+  }
+  function prevChannel() {
+    var p = A.load('prevLive');
+    if (p == null) { A.toast('Aucune chaîne précédente'); return; }
+    seek(function (ch) { return same(ch.id, p); }, 'La chaîne précédente n’est plus dans la liste');
+  }
+
+  function openGuide() {
+    if (!chans.length) return;
+    A.push('guide', { chans: chans, index: idx, title: cats[catIdx] ? cats[catIdx].name : '' });
+  }
+
+  // Channel options. Items: { text, run } or { text, input, done } for a name typed on the on-screen keyboard.
+  function paintMenu() {
+    var items = menuEl.querySelectorAll('.lm-it');
+    A.focus(items, menu.i);
+    var shift = Math.max(0, menu.i - MENU_ROWS + 1) * 80;
+    menuEl.querySelector('.lm-list').style.transform = 'translateY(' + -shift + 'px)';
+  }
+  function openMenu(title, items) {
+    menu = { items: items, i: 0 };
+    menuEl.innerHTML = '<div class="lm-box"><h2></h2><div class="lm-clip"><div class="lm-list">' + items.map(function (it) {
+      return '<button class="lm-it' + (it.input != null ? ' in' : '') + '">' + (it.input != null ? '<span class="lm-lab">' + esc(it.text) + '</span><input autocomplete="off" spellcheck="false" placeholder="' + esc(it.hint) + '" value="' + esc(it.input) + '">' : esc(it.text)) + '</button>';
+    }).join('') + '</div></div><p class="c3 lm-tip">OK : choisir · Retour : fermer</p></div>';
+    menuEl.querySelector('h2').textContent = title;
+    menuEl.hidden = false;
+    paintMenu();
+  }
+  function closeMenu() { menu = null; menuEl.hidden = true; menuEl.innerHTML = ''; }
+
+  function changed(focusId, toast) {
+    saveCust();
+    closeMenu();
+    var key = cats[catIdx];
+    buildChips();
+    var i = posOf(cats, function (c) { return c === key || (isGroup(c) && isGroup(key) && c.name === key.name) || (isCat(c) && isCat(key) && c.id === key.id); });
+    chipIdx = i < 0 ? 0 : i;
+    if (toast) A.toast(toast);
+    return openCat(chipIdx, focusId);
+  }
+
+  function options() {
+    var ch = chans[idx], c = cats[catIdx];
+    if (!ch) return;
+    var id = ch.id, items = [];
+    if (isCat(c)) items.push({ text: ch.pinned ? 'Ne plus épingler' : 'Épingler en haut de la catégorie', run: function () { cust.pinned = C.toggle(cust.pinned, id); changed(id, ch.pinned ? 'Chaîne désépinglée' : 'Chaîne épinglée en haut'); } });
+    items.push({ text: ch.hidden ? 'Ne plus masquer' : 'Masquer la chaîne', run: function () { cust.hidden = C.toggle(cust.hidden, id); changed(id, ch.hidden ? ch.name + ' est de nouveau visible' : ch.name + ' est masquée'); } });
+    items.push({ text: 'Renommer', hint: 'vide : nom d’origine', input: cust.names[id] || '', done: function (v) { C.rename(cust, id, v); changed(id, v ? 'Chaîne renommée' : 'Nom d’origine rétabli'); } });
+    cust.groups.forEach(function (g, gi) {
+      if (!C.has(g.ids, id)) items.push({ text: 'Ajouter au groupe « ' + g.name + ' »', run: function () { C.addTo(cust, gi, id); changed(id, 'Ajoutée à « ' + g.name + ' »'); } });
     });
+    items.push({ text: 'Nouveau groupe', hint: 'son nom, puis OK', input: '', done: function (v) {
+      var gi = C.group(cust, v);
+      if (gi < 0) { closeMenu(); return; }
+      C.addTo(cust, gi, id);
+      changed(id, 'Groupe « ' + cust.groups[gi].name + ' » : chaîne ajoutée');
+    } });
+    if (isGroup(c)) {
+      var g = cust.groups[c.group];
+      items.push({ text: 'Retirer du groupe « ' + g.name + ' »', run: function () { C.removeFrom(cust, c.group, id); changed(null, 'Retirée de « ' + g.name + ' »'); } });
+      items.push({ text: 'Supprimer le groupe « ' + g.name + ' »', run: function () { C.dropGroup(cust, c.group); catIdx = 0; changed(null, 'Groupe supprimé'); } });
+    }
+    items.push({ text: 'Guide TV', run: function () { closeMenu(); openGuide(); } });
+    if (cust.hidden.length) items.push({ text: showHidden ? 'Cacher les chaînes masquées' : 'Afficher les chaînes masquées (' + cust.hidden.length + ')', run: function () { showHidden = !showHidden; changed(id); } });
+    openMenu(F.title(ch.name).title, items);
+  }
+
+  function menuKey(act) {
+    var it = menu.items[menu.i];
+    if (act === 'up') menu.i = Math.max(0, menu.i - 1);
+    else if (act === 'down') menu.i = Math.min(menu.items.length - 1, menu.i + 1);
+    else if (act === 'back') { closeMenu(); return true; }
+    else if (act === 'enter') {
+      if (it.input != null) menuEl.querySelectorAll('.lm-it')[menu.i].querySelector('input').focus();
+      else it.run();
+      return true;
+    }
+    paintMenu();
+    return true;
+  }
+
+  function progKey(act) {
+    var ch = chans[idx], e = tl[tIdx];
+    if (act === 'left') { if (tIdx === 0) zone = 'list'; else tIdx--; }
+    else if (act === 'right') tIdx = Math.min(tl.length - 1, tIdx + 1);
+    else if (act === 'back' || act === 'up' || act === 'down') zone = 'list';
+    else if (act === 'enter' && e) {
+      var k = E.kind(ch, e, Date.now());
+      if (k === 'live') { enterChannel(); return true; }
+      if (k === 'remind') {
+        KP.reminders.toggle(ch, e);
+        timeline(E.peek(ch.id) || tl);
+      }
+    }
+    if (zone === 'tl' && tl[tIdx]) showProg(tl[tIdx]);
+    else if (tl[0]) showProg(tl[0]);
+    paint();
+    return true;
   }
 
   function key(act) {
+    if (menu) return menuKey(act);
     if (/^[0-9]$/.test(act)) { typeNum(act); return true; }
+    if (act === 'prevCh') { prevChannel(); return true; }
     if (zone === 'rail') {
       if (rail.key(act) === 'leave') zone = chans.length ? 'list' : 'chips';
       if (act === 'back') zone = 'list';
@@ -219,13 +376,18 @@ KP.screens.live = function () {
       else if (act === 'down' && chans.length && chipIdx === catIdx) zone = 'list';
       else if (act === 'down' || act === 'enter') { openCat(chipIdx).then(function () { if (chans.length) { zone = 'list'; paint(); } }); return true; }
       else if (act === 'back') return false;
+    } else if (zone === 'tl') {
+      return progKey(act);
     } else {
       if (act === 'up') { if (idx === 0) { zone = 'chips'; chipIdx = catIdx; } else idx--; }
       else if (act === 'down') idx = Math.min(chans.length - 1, idx + 1);
       else if (act === 'chUp' || act === 'chDown') idx = Math.max(0, Math.min(chans.length - 1, idx + (act === 'chDown' ? -8 : 8)));
       else if (act === 'left') zone = 'rail';
+      else if (act === 'right') { if (tl.length) { zone = 'tl'; tIdx = 0; showProg(tl[0]); paint(); } return true; }
       else if (act === 'enter') { enterChannel(); return true; }
       else if (act === 'green') { toggleFav(); return true; }
+      else if (act === 'yellow') { options(); return true; }
+      else if (act === 'info') { openGuide(); return true; }
       else if (act === 'back') {
         if (playing) { P.stop(); playing = null; previewOn(false); renderRows(); return true; }
         return false;
@@ -239,6 +401,7 @@ KP.screens.live = function () {
   return {
     el: el,
     enter: function () {
+      if (KP.reminders) KP.reminders.start();
       stopClock = A.clock(el);
       offErr = P.on('error', function (e) {
         if (toWatch) return;
@@ -251,7 +414,7 @@ KP.screens.live = function () {
         // Back from full screen: the stream kept playing and is in the preview again, maybe on another channel.
         toWatch = false;
         idx = Math.min(idx, chans.length - 1);
-        chans.forEach(function (ch, k) { if (ch.id === A.settings().lastLive) idx = k; });
+        chans.forEach(function (ch, k) { if (same(ch.id, A.settings().lastLive)) idx = k; });
         playing = P.state() === 'idle' ? null : (chans[idx] && chans[idx].id);
         previewOn(!!playing);
         guide();
@@ -260,12 +423,15 @@ KP.screens.live = function () {
       }
       KP.db.favs.list('live').then(function (l) { favIds = {}; l.forEach(function (f) { favIds[f.id] = true; }); renderRows(); });
       KP.db.getCats('live').then(function (list) {
-        cats = [FAV].concat(list || []);
-        chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + label(c) + '</button>'; }).join('');
-        var s = A.settings(), start = cats.length > 1 ? 1 : 0;
-        cats.forEach(function (c, i) { if (i > 0 && c.id === s.liveCat) start = i; });
+        dbCats = list || [];
+        var s = A.settings(), keep = cats[catIdx];
+        buildChips();
+        var start = cats.length > 1 + cust.groups.length ? 1 + cust.groups.length : 0;
+        cats.forEach(function (c, i) {
+          if (keep ? (isGroup(keep) ? isGroup(c) && c.name === keep.name : keep === FAV ? c === FAV : isCat(c) && c.id === keep.id) : isCat(c) && c.id === s.liveCat) start = i;
+        });
         chipIdx = start;
-        return openCat(start, s.lastLive);
+        return openCat(start, chans[idx] ? chans[idx].id : s.lastLive);
       });
     },
     leave: function () {
@@ -276,8 +442,17 @@ KP.screens.live = function () {
       clearTimeout(numTimer);
       numBuf = '';
       $('.chnum').hidden = true;
+      closeMenu();
       if (!toWatch) { P.stop(); playing = null; previewOn(false); }
     },
+    // The name field of the options closes: OK keeps the name typed, Back drops it.
+    typed: function (input, ok) {
+      var it = menu && menu.items[menu.i];
+      if (!it || it.done == null) return;
+      if (ok) it.done(input.value); else paintMenu();
+    },
+    // Green (favourite) and yellow (options) act on the focused channel here, not as global shortcuts.
+    colors: ['green', 'yellow'],
     key: key
   };
 };

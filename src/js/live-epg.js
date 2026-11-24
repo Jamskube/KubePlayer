@@ -1,0 +1,165 @@
+// Guide data shared by Direct, the guide grid and Recherche: one memoised request per channel, times shifted by
+// the epgOffsetMin setting, and the pure helpers (programme search, grid slicing, what OK does on a programme).
+var KP = self.KP || (self.KP = {});
+KP.liveEpg = (function () {
+  'use strict';
+
+  var TTL = 30 * 60000, DAY = 86400000, HALF = 1800000, FULL_MAX = 40;
+  var DAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+  var MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  var shortC = {}, fullC = {};
+
+  function offsetMs() { return (Number(KP.app.settings().epgOffsetMin) || 0) * 60000; }
+
+  // Entries sorted by start, duplicates and empty slots dropped, every time moved by offMs.
+  function entries(r, offMs) {
+    var seen = {}, out = [];
+    ((r && r.epg_listings) || []).forEach(function (raw) {
+      var e = KP.xtream.epgEntry(raw);
+      if (!(e.end > e.start) || seen[e.start]) return;
+      seen[e.start] = true;
+      e.start += offMs;
+      e.end += offMs;
+      out.push(e);
+    });
+    return out.sort(function (a, b) { return a.start - b.start; });
+  }
+
+  // A failed request rejects and leaves the cache, so the next look asks again instead of keeping [] for 30 min.
+  // `max` bounds the cache: past it, the least recently used channel goes.
+  function memo(cache, ch, load, max) {
+    var off = offsetMs(), c = cache[ch.id];
+    if (c && Date.now() - c.at < TTL && c.off === off) { c.used = Date.now(); return c.p; }
+    c = cache[ch.id] = { at: Date.now(), used: Date.now(), off: off, ch: ch, list: null };
+    c.p = load(off).then(function (list) { c.list = list; return list; }, function (err) {
+      if (cache[ch.id] === c) delete cache[ch.id];
+      throw err;
+    });
+    var ids = Object.keys(cache);
+    if (max && ids.length > max) {
+      ids.sort(function (a, b) { return cache[a].used - cache[b].used; });
+      ids.slice(0, ids.length - max).forEach(function (id) { delete cache[id]; });
+    }
+    return c.p;
+  }
+
+  function shortP(ch) {
+    return memo(shortC, ch, function (off) {
+      return KP.app.api('get_short_epg', { stream_id: ch.id, limit: 6 }).then(function (r) {
+        var now = Date.now();
+        return entries(r, off).filter(function (e) { return e.end > now; });
+      });
+    });
+  }
+
+  // On air and next (get_short_epg), from now on; [] when the request fails.
+  function short(ch) { return shortP(ch).catch(function () { return []; }); }
+
+  // Every programme the panel has for the channel: the archive days back and as far ahead as it goes; the short
+  // guide when the table is empty. Rejects on a failed request (the guide grid shows it and asks again later).
+  function full(ch) {
+    return memo(fullC, ch, function (off) {
+      return KP.app.api('get_simple_data_table', { stream_id: ch.id }).then(function (r) {
+        var list = entries(r, off);
+        return list.length ? list : shortP(ch);
+      });
+    }, FULL_MAX);
+  }
+
+  // The resolved short guide of a channel, or null while it is unknown: rows on screen read it without a request.
+  function peek(id) { var c = shortC[id]; return c && c.list; }
+
+  // Channels whose guide this session already loaded, for the programme search.
+  function pool() {
+    var out = [], seen = {};
+    [fullC, shortC].forEach(function (cache) {
+      Object.keys(cache).forEach(function (id) {
+        var c = cache[id];
+        if (c.list && !seen[id]) { seen[id] = true; out.push({ ch: c.ch, list: c.list }); }
+      });
+    });
+    return out;
+  }
+
+  // What OK does on a programme: watch it live, replay it from the archive, be reminded of it, or nothing.
+  function kind(ch, e, now) {
+    if (e.start <= now && now < e.end) return 'live';
+    if (e.start > now) return 'remind';
+    if (ch.arch && (e.arch || e.start >= now - (ch.archDays || 0) * DAY)) return 'replay';
+    return 'none';
+  }
+
+  function replayArg(ch, e) {
+    return { kind: 'replay', id: ch.id, name: ch.name, icon: ch.icon, startMs: e.start, durMin: Math.max(1, Math.round((e.end - e.start) / 60000)), title: e.title };
+  }
+
+  // Programmes whose title holds the query: title start, then word start, then anywhere; within a tier on air
+  // first, then the soonest to come, then the most recent replays. Past programmes without archive are left out.
+  function find(pl, query, now, limit) {
+    var S = KP.search, q = S.normalize(query), hits = [];
+    if (q.length < 2) return [];
+    pl.forEach(function (p) {
+      p.list.forEach(function (e) {
+        var k = kind(p.ch, e, now);
+        if (k === 'none') return;
+        var t = S.normalize(e.title), pos = t.indexOf(q);
+        if (pos < 0) return;
+        var tier = pos === 0 ? 0 : t.charAt(pos - 1) === ' ' ? 1 : 2;
+        var when = k === 'live' ? 0 : k === 'remind' ? 1 : 2;
+        hits.push({ ch: p.ch, e: e, k: k, rank: tier * 3 + when, t: when === 2 ? -e.start : e.start });
+      });
+    });
+    hits.sort(function (a, b) { return a.rank - b.rank || a.t - b.t; });
+    return hits.slice(0, limit || 20).map(function (h) { return { ch: h.ch, e: h.e, kind: h.k }; });
+  }
+
+  // The programmes of a sorted list that overlap [w0, w1), as x offsets and widths in px, clipped to the window.
+  function cells(list, w0, w1, pxPerHour) {
+    var out = [], px = function (ms) { return Math.round((ms - w0) / 3600000 * pxPerHour); };
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (e.end <= w0 || e.start >= w1) continue;
+      var l = px(Math.max(e.start, w0)), r = px(Math.min(e.end, w1));
+      out.push({ i: i, e: e, x: l, w: r - l });
+    }
+    return out;
+  }
+
+  // Index of the programme on at t, else of the first one after t, else of the last one; -1 for an empty list.
+  function at(list, t) {
+    for (var i = 0; i < list.length; i++) if (list[i].end > t) return i;
+    return list.length - 1;
+  }
+
+  // The guide grid's focus is a time: left lands on the end of the programme before, right on the start of the
+  // one after; a row without programmes moves by half an hour.
+  function step(list, ft, dir) {
+    var i = at(list, ft);
+    if (i < 0) return ft + dir * HALF;
+    if (dir > 0) return list[i + 1] ? list[i + 1].start : ft;
+    var p = list[i].end <= ft ? list[i] : list[i - 1];
+    return p ? Math.max(p.start, p.end - HALF) : ft;
+  }
+
+  // Window start that keeps ft on screen: unchanged while ft fits, else moved by half-hour steps.
+  function frame(ft, w0, span) {
+    if (ft >= w0 && ft < w0 + span - HALF) return w0;
+    var f = Math.floor(ft / HALF) * HALF;
+    return ft < w0 ? f : f - span + 2 * HALF;
+  }
+
+  function hhmm(ms) { var d = new Date(ms); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  function dayLabel(ms, now) {
+    var a = new Date(ms), b = new Date(now);
+    a.setHours(0, 0, 0, 0);
+    b.setHours(0, 0, 0, 0);
+    var d = Math.round((a - b) / DAY);
+    if (d === 0) return 'Aujourd’hui';
+    if (d === -1) return 'Hier';
+    if (d === 1) return 'Demain';
+    return DAYS[a.getDay()] + ' ' + a.getDate() + ' ' + MONTHS[a.getMonth()];
+  }
+
+  return { short: short, full: full, peek: peek, pool: pool, entries: entries, kind: kind, replayArg: replayArg, find: find, cells: cells, at: at, step: step, frame: frame, hhmm: hhmm, dayLabel: dayLabel, DAY: DAY };
+})();
