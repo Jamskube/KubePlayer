@@ -144,3 +144,13 @@ test('similar and saga titles kept to the catalogue, once each, without the titl
   const shown = C.inCatalog(works, map, 12, { 2: true, 1: true });
   assert.deepEqual(shown.map((x) => x.w.tmdb + ':' + x.versions.map((v) => v.id)), ['11:3'], 'hidden versions and fully hidden works left out');
 });
+
+test('orderCats: the saved order first, unknown categories after in panel order; saveOrder round-trips', () => {
+  const { C, store } = lib({ catOrder: { vod: [3, '1'] } });
+  const cats = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
+  assert.deepEqual(C.orderCats('vod', cats).map((c) => c.id), [3, 1, 2, 4]);
+  assert.deepEqual(C.orderCats('series', cats).map((c) => c.id), [1, 2, 3, 4], 'no order saved: panel order');
+  C.saveOrder('series', [{ id: 4 }, { id: 2 }]);
+  assert.deepEqual(store.catOrder.series, [4, 2]);
+  assert.deepEqual(store.catOrder.vod, [3, '1'], 'other types kept');
+});

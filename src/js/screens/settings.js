@@ -143,7 +143,7 @@ KP.screens.settings = function () {
         // The stored list, not the child profile's view that adds the locked categories; those are not listed.
         var hidden = ((A.load('settings') || {}).hiddenCats || {})[htype] || [];
         var lockedIds = P && P.restricted() ? P.locked(htype).map(String) : [];
-        hidRow.items = (cats || []).filter(function (c) { return lockedIds.indexOf(String(c.id)) < 0; }).map(function (c) {
+        hidRow.items = KP.catlib.orderCats(htype, cats || []).filter(function (c) { return lockedIds.indexOf(String(c.id)) < 0; }).map(function (c) {
           var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: hidden.indexOf(c.id) >= 0, run: function () { toggleHidden(htype, c.id, it); } };
           return it;
         });
@@ -223,7 +223,7 @@ KP.screens.settings = function () {
     KP.db.getCats(ltype).then(function (cats) {
       if (rows.indexOf(lockRow) < 0) return;
       var on = P.locked(ltype).map(String);
-      lockRow.items = (cats || []).map(function (c) {
+      lockRow.items = KP.catlib.orderCats(ltype, cats || []).map(function (c) {
         var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: on.indexOf(String(c.id)) >= 0, run: guard(function () {
           if (!P.toggleLock(ltype, c.id)) { saved(false); return; }
           it.on = !it.on;

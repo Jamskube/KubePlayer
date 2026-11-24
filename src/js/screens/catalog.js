@@ -35,6 +35,28 @@ KP.screens.catalog = function (arg) {
   KP.ui.seg(seg, segIdx);
   KP.glassCat.skel(el);
   var catTimer = null, catGen = 0;
+  // Long OK on a category chip lifts it: left and right move it, any other key puts it down. Favoris stays first.
+  var moving = false, okHold = C.holdOk(enterChip, function () {
+    moving = true;
+    A.toast('◀ ▶ pour déplacer la catégorie, OK pour la poser.');
+    paint();
+  });
+  function enterChip() { openCat(chipIdx).then(function () { if (items.length) { zone = 'grid'; paint(); } }); }
+  function moveKey(act) {
+    var j = chipIdx + (act === 'left' ? -1 : act === 'right' ? 1 : 0);
+    if (j === chipIdx) moving = false;
+    else if (j >= 1 && j < cats.length) {
+      var c = cats[chipIdx];
+      cats[chipIdx] = cats[j];
+      cats[j] = c;
+      if (catIdx === chipIdx) catIdx = j; else if (catIdx === j) catIdx = chipIdx;
+      chipIdx = j;
+      C.saveOrder(type, cats.slice(1));
+      renderChips();
+    }
+    paint();
+    return true;
+  }
   var cats = [], catIdx = 0, chipIdx = 0, items = [], idx = 0, zone = 'grid', windowKey = '', infoTimer = null, gen = 0, stopClock = null;
 
   // Two rows of grey posters until the first category is read.
@@ -44,8 +66,14 @@ KP.screens.catalog = function (arg) {
     return h;
   }
   function chips() { return chipRow.children; }
+  function renderChips() {
+    chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + (c === FAV ? I.heart : '') + esc(c.name) + '</button>'; }).join('');
+  }
   function paintChips() {
-    for (var i = 0; i < chips().length; i++) chips()[i].classList.toggle('on', i === catIdx);
+    for (var i = 0; i < chips().length; i++) {
+      chips()[i].classList.toggle('on', i === catIdx);
+      chips()[i].classList.toggle('moving', moving && i === chipIdx);
+    }
     A.focus(chips(), zone === 'chips' ? chipIdx : -1);
     var shift = Math.max(0, chipIdx - 4);
     // 30 = the left padding of .chips .chiprow (app.css): a shifted chip lands there, not on the clip edge.
@@ -216,6 +244,8 @@ KP.screens.catalog = function (arg) {
       else if (act === 'left') { if (si === 0) zone = 'lang'; else setSort(si - 1); }
       else if (act === 'back') return false;
     } else if (zone === 'chips') {
+      if (moving) return act === 'enter' && okHold.held() ? true : moveKey(act);
+      if (act === 'enter' && chipIdx > 0) { okHold.press(); return true; }
       if (act === 'left') { if (chipIdx === 0) zone = 'rail'; else { chipIdx--; browseCat(); } }
       else if (act === 'right') { chipIdx = Math.min(cats.length - 1, chipIdx + 1); browseCat(); }
       else if (act === 'down' && items.length && chipIdx === catIdx) zone = 'grid';
@@ -245,10 +275,8 @@ KP.screens.catalog = function (arg) {
       KP.db.getCats(type).then(function (list) {
         // Every entry re-reads the hidden categories (Réglages may have changed them) and keeps the open one if shown.
         var was = cats[catIdx] && cats[catIdx].id, keep = -1;
-        cats = [FAV].concat(C.without(list || [], C.hiddenCats(type)));
-        chipRow.innerHTML = cats.map(function (c) {
-          return '<button class="chip">' + (c === FAV ? I.heart : '') + esc(c.name) + '</button>';
-        }).join('');
+        cats = [FAV].concat(C.orderCats(type, C.without(list || [], C.hiddenCats(type))));
+        renderChips();
         cats.forEach(function (c, i) { if (was != null && c.id === was) keep = i; });
         if (keep >= 0) {
           catIdx = chipIdx = keep;
@@ -267,7 +295,8 @@ KP.screens.catalog = function (arg) {
         return openCat(cats.length < 2 ? 0 : start);
       });
     },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); },
-    key: key
+    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; },
+    key: key,
+    release: function (act) { if (act === 'enter') okHold.release(); }
   };
 };

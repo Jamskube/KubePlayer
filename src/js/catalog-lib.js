@@ -84,6 +84,39 @@ KP.catlib = (function () {
   // right; either way its left edge is projected towards the screen's left like an ambilight, so it never stops
   // short. The projection is the picture's left strip drawn into an 8x48 canvas and stretched by CSS: the upscaling
   // is the blur, no filter on a large surface. Drawing an image needs no CORS (only reading pixels does).
+  // The owner's category order per type (local key `catOrder`: ids, set by moving a chip). Categories it does not
+  // list (new on the panel, or hidden when the order was saved) follow, in the panel's order.
+  function orderCats(type, list) {
+    var o = (app().load('catOrder') || {})[type], pos = {};
+    if (!o) return list;
+    o.forEach(function (id, i) { pos[String(id)] = i; });
+    function rank(c) { var p = pos[String(c.id)]; return p == null ? o.length : p; }
+    return list.map(function (c, i) { return [c, i]; }).sort(function (a, b) { return rank(a[0]) - rank(b[0]) || a[1] - b[1]; })
+      .map(function (x) { return x[0]; });
+  }
+  function saveOrder(type, list) {
+    var all = app().load('catOrder') || {};
+    all[type] = list.map(function (c) { return c.id; });
+    app().save('catOrder', all);
+  }
+  // OK on a chip: short runs onShort at the keyup, held HOLD_MS runs onLong at once. OK held repeats keydown:
+  // press() ignores the repeats, and held() stays true until the keyup so the lifted chip is not put down by them.
+  var HOLD_MS = 600;
+  function holdOk(onShort, onLong) {
+    var t = null, fired = false;
+    return {
+      press: function () {
+        if (t || fired) return;
+        t = setTimeout(function () { t = null; fired = true; onLong(); }, HOLD_MS);
+      },
+      release: function () {
+        if (t) { clearTimeout(t); t = null; onShort(); }
+        fired = false;
+      },
+      held: function () { return !!t || fired; }
+    };
+  }
+
   // Two layers (picture + projection) cross-fade: the next picture loads unseen and fades in over the current one,
   // so nothing flashes black or draws itself while loading. A poster waits first (POSTER_WAIT, longer while a
   // picture is up: the panel answers in about a second): when the backdrop arrives in that time it goes straight
@@ -370,6 +403,6 @@ KP.catlib = (function () {
     hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
-    langTag: langTag, langChip: langChip, rateChip: rateChip, setArt: setArt, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    langTag: langTag, langChip: langChip, rateChip: rateChip, setArt: setArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

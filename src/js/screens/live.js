@@ -44,8 +44,33 @@ KP.screens.live = function () {
   function buildChips() {
     var hid = ((A.settings().hiddenCats || {}).live || []).map(String);
     var groups = cust.groups.map(function (g, i) { return { group: i, name: g.name }; });
-    cats = [FAV].concat(groups, dbCats.filter(function (c) { return hid.indexOf(String(c.id)) < 0; }));
-    chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + label(c) + '</button>'; }).join('');
+    cats = [FAV].concat(groups, KP.catlib.orderCats('live', dbCats.filter(function (c) { return hid.indexOf(String(c.id)) < 0; })));
+    renderChips();
+  }
+  function renderChips() { chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + label(c) + '</button>'; }).join(''); }
+  // Long OK on a category chip lifts it: left and right move it among the panel's categories (Favoris and the
+  // owner's groups stay first), any other key puts it down.
+  var moving = false, okHold = KP.catlib.holdOk(enterChip, function () {
+    moving = true;
+    A.toast('◀ ▶ pour déplacer la catégorie, OK pour la poser.');
+    paint();
+  });
+  function firstMovable() { return 1 + cust.groups.length; }
+  function enterChip() { openCat(chipIdx).then(function () { if (chans.length) { zone = 'list'; paint(); } }); }
+  function moveKey(act) {
+    var j = chipIdx + (act === 'left' ? -1 : act === 'right' ? 1 : 0);
+    if (j === chipIdx) moving = false;
+    else if (j >= firstMovable() && j < cats.length) {
+      var c = cats[chipIdx];
+      cats[chipIdx] = cats[j];
+      cats[j] = c;
+      if (catIdx === chipIdx) catIdx = j; else if (catIdx === j) catIdx = chipIdx;
+      chipIdx = j;
+      KP.catlib.saveOrder('live', cats.slice(firstMovable()));
+      renderChips();
+    }
+    paint();
+    return true;
   }
 
   function saveCust() { A.save('liveCustom', cust); }
@@ -90,7 +115,10 @@ KP.screens.live = function () {
 
   function paintChips() {
     var list = chipRow.children;
-    for (var i = 0; i < list.length; i++) list[i].classList.toggle('on', i === catIdx);
+    for (var i = 0; i < list.length; i++) {
+      list[i].classList.toggle('on', i === catIdx);
+      list[i].classList.toggle('moving', moving && i === chipIdx);
+    }
     A.focus(list, zone === 'chips' ? chipIdx : -1);
     var shift = list[Math.max(0, chipIdx - 4)];
     // 30 = the left padding of .chips .chiprow (app.css): a shifted chip lands there, not on the clip edge.
@@ -376,6 +404,8 @@ KP.screens.live = function () {
       if (rail.key(act) === 'leave') zone = chans.length ? 'list' : 'chips';
       if (act === 'back') zone = 'list';
     } else if (zone === 'chips') {
+      if (moving) return act === 'enter' && okHold.held() ? true : moveKey(act);
+      if (act === 'enter' && chipIdx >= firstMovable()) { okHold.press(); return true; }
       if (act === 'left') { if (chipIdx === 0) zone = 'rail'; else { chipIdx--; browseCat(); } }
       else if (act === 'right') { chipIdx = Math.min(cats.length - 1, chipIdx + 1); browseCat(); }
       else if (act === 'down' && chans.length && chipIdx === catIdx) zone = 'list';
@@ -458,6 +488,7 @@ KP.screens.live = function () {
     },
     // Green (favourite) and yellow (options) act on the focused channel here, not as global shortcuts.
     colors: ['green', 'yellow'],
-    key: key
+    key: key,
+    release: function (act) { if (act === 'enter') okHold.release(); }
   };
 };
