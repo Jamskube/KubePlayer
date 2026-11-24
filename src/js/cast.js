@@ -34,9 +34,10 @@ KP.cast = function (kind, tmdbId) {
     strip.style.transform = 'translateX(' + -shift + 'px)';
   }
 
-  // Returns false when the key leaves the row upwards.
+  // Returns false when the key leaves the row upwards, 'down' downwards (catalog-rows.js KP.sheetRows).
   function key(act) {
     if (act === 'up' || act === 'back') return false;
+    if (act === 'down') return 'down';
     if (act === 'left') idx = Math.max(0, idx - 1);
     else if (act === 'right') idx = Math.min(people.length - 1, idx + 1);
     else if (act === 'enter' && people[idx]) A.push('actor', people[idx]);

@@ -15,8 +15,8 @@ KP.screens.home = function () {
     '<div class="acts"><button class="btn">' + I.play + 'Regarder</button><button class="btn">Détails</button>' +
     '<button class="btn icon" aria-label="Ajouter aux favoris">' + I.heart + '</button></div></section>' +
     '<section class="latest" aria-label="Derniers arrivés"><h2 class="h2"></h2><div class="strip"></div></section>' +
-    '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre</h2><div class="cards"></div></section>' +
-    rail.html +
+    '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre <span class="c3">· Info : retirer</span></h2><div class="cards"></div></section>' +
+    '<div class="more"></div>' + rail.html +
     '<p class="empty c2" hidden></p>';
 
   var $ = function (s) { return el.querySelector(s); };
@@ -24,7 +24,13 @@ KP.screens.home = function () {
   var cardsBox = $('.cards');
   var cat = null, type = 'vod', items = [], slots = [], resumes = [], cards = [];
   var zone = 'acts', idx = { acts: 0, row: 0, resume: 0 }, featured = 0;
-  var rotate = true, timer = null, stopClock = null, heroGen = 0, F = KP.fmt;
+  var rotate = true, timer = null, stopClock = null, heroGen = 0, F = KP.fmt, C = KP.catlib, menu = null;
+  // Rows under the fold, built from local data: recent channels (`recentLive`, written by the player), then the
+  // top-rated titles and the decades (precomputed once per sync, catalog-lib.js homeRows).
+  var MORE_TOP = 1080, MORE_H = 360, MORE_AT = 560, MOVED = '.hero,.latest,.resume,.more';
+  var chRow = KP.posterRow('Chaînes récentes'), topVod = KP.posterRow('Films les mieux notés'), topSeries = KP.posterRow('Séries les mieux notées');
+  var more = [chRow, topVod, topSeries], decRows = [], mIdx = 0;
+  more.forEach(function (r) { $('.more').appendChild(r.el); });
 
   function paintHero(i, fade) {
     var it = items[i];
@@ -85,6 +91,54 @@ KP.screens.home = function () {
     // The strip slides by whole posters so the focused one stays in view.
     var shift = Math.max(0, Math.min(idx.row - 6, items.length - 10)) * POSTER_W;
     strip.style.transform = 'translateX(' + -shift + 'px)';
+    var shown = moreShown();
+    mIdx = Math.min(mIdx, Math.max(0, shown.length - 1));
+    shown.forEach(function (r, i) { r.paint(zone === 'more' && i === mIdx); });
+    var y = zone === 'more' ? 'translateY(' + -(MORE_TOP + mIdx * MORE_H - MORE_AT) + 'px)' : '';
+    Array.prototype.forEach.call(el.querySelectorAll(MOVED), function (e) { e.style.transform = y; });
+  }
+  function moreShown() { return more.filter(function (r) { return r.has(); }); }
+
+  function card(type, it, w) {
+    var y = C.year(it);
+    return { title: F.title(it.name).title, sub: [y || '', F.rating(it.rating)].filter(Boolean).join(' · '), img: it.icon,
+      tick: type === 'vod' && C.isWatched('vod', it.id, w), run: function () { A.push(type === 'vod' ? 'film' : 'serie', it); } };
+  }
+  function shownItems(type, list) {
+    return C.without(C.without(list, C.hiddenTitles(type)), C.hiddenCats(type), 'cat').slice(0, ROW_N);
+  }
+  function buildMore() {
+    var recent = (A.load('recentLive') || []).filter(function (c) { return c && c.id != null; }).slice(0, ROW_N);
+    chRow.set(recent.map(function (c, i) {
+      return { title: c.name || '', img: c.icon, logo: true, run: function () { A.push('watch', { kind: 'live', list: recent, index: i, id: c.id, name: c.name, icon: c.icon }); } };
+    }));
+    // The scan runs once per sync; it waits for the home screen to be drawn and idle.
+    setTimeout(function () {
+      Promise.all([C.homeRows('vod'), C.homeRows('series')]).then(function (r) {
+        var w = C.watched();
+        topVod.set(shownItems('vod', r[0].top).map(function (it) { return card('vod', it, w); }));
+        topSeries.set(shownItems('series', r[1].top).map(function (it) { return card('series', it, w); }));
+        r[0].decades.forEach(function (d, i) {
+          if (!decRows[i]) { decRows[i] = KP.posterRow(''); more.push(decRows[i]); $('.more').appendChild(decRows[i].el); }
+          decRows[i].set(shownItems('vod', d.items).map(function (it) { return card('vod', it, w); }), 'Films · ' + esc(d.label));
+        });
+        paint();
+      }, function () { /* no rows: the catalogue could not be read */ });
+    }, items.length ? 1500 : 0);
+  }
+
+  // Info on a Reprendre card: take the title off the row. For a series every entry of it goes, so an older
+  // episode does not take its place.
+  function removeResume(r) {
+    var p = r.seriesId == null ? KP.db.resume.remove(r.type, r.id) : KP.db.resume.recent(200).then(function (all) {
+      return Promise.all(all.filter(function (x) { return String(x.seriesId) === String(r.seriesId); }).map(function (x) { return KP.db.resume.remove(x.type, x.id); }));
+    });
+    return p.then(buildResume).then(function () {
+      if (!resumes.length) zone = 'acts';
+      idx.resume = Math.min(idx.resume, Math.max(0, resumes.length - 1));
+      paint();
+      A.toast('Retiré de Reprendre');
+    });
   }
 
   function buildRow() {
@@ -132,12 +186,14 @@ KP.screens.home = function () {
     type = pref.type === 'series' ? 'series' : 'vod';
     return KP.db.getCats(type).then(function (cats) {
       cats = cats || [];
+      // The fallback skips the categories hidden in Réglages (FR-14).
+      var shown = C.without(cats, C.hiddenCats(type));
       cat = cats.filter(function (c) { return c.id === pref.cat; })[0] ||
-        cats.filter(function (c) { return /nouveaut/i.test(c.name); })[0] || cats[0];
+        shown.filter(function (c) { return /nouveaut/i.test(c.name); })[0] || shown[0];
       if (!cat) return [];
       return KP.db.getItems(type, cat.id);
     }).then(function (list) {
-      items = (list || []).slice().sort(function (a, b) { return (b.added || 0) - (a.added || 0); }).slice(0, ROW_N);
+      items = C.without(list || [], C.hiddenTitles(type)).sort(function (a, b) { return (b.added || 0) - (a.added || 0); }).slice(0, ROW_N);
       if (!items.length) {
         $('.empty').hidden = false;
         $('.empty').textContent = 'Le catalogue est vide. Relancez la synchronisation depuis Réglages.';
@@ -165,6 +221,13 @@ KP.screens.home = function () {
   function key(act) {
     // Any key means someone is reading or choosing: the featured title stops changing under their finger.
     if (rotate) { rotate = false; clearTimeout(timer); }
+    if (menu) { if (!menu.key(act)) menu = null; return true; }
+    if (act === 'info' && zone === 'resume' && resumes[idx.resume]) {
+      var rr = resumes[idx.resume];
+      menu = KP.catmenu(el, rr.type === 'vod' ? F.title(rr.name).title : String(rr.name).split(' · ')[0],
+        [{ label: 'Retirer de Reprendre', run: function () { removeResume(rr); } }, { label: 'Annuler', run: function () {} }]);
+      return true;
+    }
     if (act === 'back') {
       if (zone !== 'acts' && items.length) { zone = 'acts'; paint(); return true; }
       return false;
@@ -189,6 +252,7 @@ KP.screens.home = function () {
       if (act === 'left') { if (idx.row === 0) zone = 'rail'; else idx.row--; }
       else if (act === 'right') idx.row = Math.min(items.length - 1, idx.row + 1);
       else if (act === 'up') zone = hasResume ? 'resume' : 'acts';
+      else if (act === 'down' && moreShown().length) { zone = 'more'; mIdx = 0; }
       else if (act === 'enter') { open(items[idx.row]); return true; }
       // Moving in the row shows that title at once (FR-18).
       if (zone === 'row' && idx.row !== featured) paintHero(idx.row, false);
@@ -202,6 +266,11 @@ KP.screens.home = function () {
         if (r.type === 'vod') A.push('watch', { kind: 'vod', id: r.id, ext: r.ext, name: r.name, icon: r.icon, start: r.pos });
         else A.push('watch', { kind: 'episode', id: r.type === 'next' ? r.ep : r.id, ext: r.ext, name: r.name, icon: r.icon, seriesId: r.seriesId, start: r.pos });
       }
+    } else if (zone === 'more') {
+      var shown = moreShown(), res = shown[mIdx] ? shown[mIdx].key(act) : false;
+      if (res === false) { if (mIdx > 0) mIdx--; else { zone = items.length ? 'row' : 'acts'; idx.row = featured; } }
+      else if (res === 'down') mIdx = Math.min(shown.length - 1, mIdx + 1);
+      else if (res === 'left') zone = 'rail';
     }
     paint();
     return true;
@@ -213,16 +282,16 @@ KP.screens.home = function () {
     enter: function () {
       stopClock = A.clock(el);
       buildResume().then(function () {
-        // First visit, or the home category / rotation changed in Réglages since.
-        var s = A.settings(), sig = JSON.stringify([s.home, s.rotate]);
+        // First visit, or the home category, rotation or hidden titles changed since.
+        var s = A.settings(), sig = JSON.stringify([s.home, s.rotate, s.hiddenCats, A.load('hiddenTitles')]);
         if (sig !== loadedFor) { loadedFor = sig; return load(); }
         if (zone === 'resume' && !resumes.length) zone = 'row';
         idx.resume = Math.min(idx.resume, Math.max(0, resumes.length - 1));
         paint();
         schedule();
-      });
+      }).then(buildMore);
     },
-    leave: function () { stopClock(); clearTimeout(timer); },
+    leave: function () { stopClock(); clearTimeout(timer); if (menu) { menu.close(); menu = null; } },
     key: key
   };
 };

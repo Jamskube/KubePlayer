@@ -2,11 +2,13 @@
 // The grid is virtual (architecture D5): only the rows around the focus exist, a category can hold thousands of titles.
 KP.screens.catalog = function (arg) {
   'use strict';
-  var A = KP.app, F = KP.fmt, I = KP.icons, esc = A.esc;
+  var A = KP.app, F = KP.fmt, I = KP.icons, C = KP.catlib, esc = A.esc;
   var type = arg.type === 'series' ? 'series' : 'vod';
   var COLS = 7, ROW_H = 354, CELL_W = 237, BEFORE = 1, AFTER = 2, INFO_MS = 400;
   var FAV = { id: '__fav', name: 'Favoris' };
   var rail = A.rail(type);
+  // The sort is remembered per type (local key `catSort`).
+  var sort = (A.load('catSort') || {})[type] || 'recent', raw = [], seen = {};
 
   var el = document.createElement('div');
   el.className = 'scr catalog';
@@ -14,6 +16,7 @@ KP.screens.catalog = function (arg) {
     '<div class="backdrop" aria-hidden="true"><div class="art"></div></div>' +
     '<div class="shade-l" aria-hidden="true"></div><div class="shade-c" aria-hidden="true"></div>' +
     '<h1 class="page">' + (type === 'vod' ? 'Films' : 'Séries') + ' <span class="c3 sub"></span></h1><div class="clock glass"></div>' +
+    '<div class="sortbar"><span class="az" hidden><b></b><span class="c3">CH+ CH− : lettre</span></span><button class="chip sortchip"></button></div>' +
     '<section class="peek"><div class="c2 meta"></div><h2></h2><p class="c2 plot"></p></section>' +
     '<div class="chips"><div class="chiprow"></div></div>' +
     '<div class="grid"><div class="cells"></div></div><p class="c2 none" hidden></p>' + rail.html;
@@ -40,7 +43,7 @@ KP.screens.catalog = function (arg) {
         var it = items[i];
         html += '<div class="cell" data-i="' + i + '" style="transform:translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)">' +
           '<span class="poster big"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
-          (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + '</span></div>';
+          (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + (type === 'vod' && seen['vod:' + it.id] ? C.TICK : '') + '</span></div>';
       }
       cells.innerHTML = html;
     }
@@ -81,6 +84,30 @@ KP.screens.catalog = function (arg) {
     rail.paint(el, zone === 'rail');
     paintChips();
     renderWindow();
+    var sc = $('.sortchip');
+    sc.innerHTML = C.ico.sort + 'Tri : ' + C.sortLabel(sort);
+    sc.classList.toggle('focus', zone === 'sort');
+    $('.az').hidden = sort !== 'az' || !items.length;
+    if (items[idx]) $('.az b').textContent = C.initial(items[idx].name);
+  }
+
+  // The category as shown: hidden titles left out, then sorted. The focus stays on the same title when it can.
+  function arrange() {
+    var keep = items[idx], c = cats[catIdx];
+    seen = C.watched();
+    items = C.without(raw, C.hiddenTitles(type));
+    if (!(c === FAV && sort === 'recent')) items = C.sortItems(items, sort);
+    idx = keep ? Math.max(0, items.indexOf(keep)) : 0;
+    windowKey = '';
+  }
+  function cycleSort() {
+    sort = C.nextSort(sort);
+    var all = A.load('catSort') || {};
+    all[type] = sort;
+    A.save('catSort', all);
+    arrange();
+    idx = 0;
+    peek();
   }
 
   // Moving along the chips opens each category after a short pause: a fast run down the row reads only the
@@ -98,9 +125,9 @@ KP.screens.catalog = function (arg) {
     var p = c === FAV ? KP.db.favs.list(type).then(function (l) { return l.reverse(); }) : KP.db.getItems(type, c.id);
     return p.then(function (list) {
       if (my !== catGen) return;
-      items = list || [];
-      idx = 0;
-      windowKey = '';
+      raw = list || [];
+      items = [];
+      arrange();
       $('.sub').textContent = c.name;
       $('.none').hidden = items.length > 0;
       $('.none').textContent = c === FAV ? 'Aucun favori pour l’instant : le cœur d’une fiche en ajoute un.' : 'Rien dans cette catégorie pour l’instant. Choisissez-en une autre au-dessus.';
@@ -119,11 +146,17 @@ KP.screens.catalog = function (arg) {
       var r = rail.key(act);
       if (r === 'leave') zone = items.length ? 'grid' : 'chips';
       if (act === 'back') { zone = 'grid'; }
+    } else if (zone === 'sort') {
+      if (act === 'enter') cycleSort();
+      else if (act === 'down') zone = 'chips';
+      else if (act === 'left') zone = 'rail';
+      else if (act === 'back') return false;
     } else if (zone === 'chips') {
       if (act === 'left') { if (chipIdx === 0) zone = 'rail'; else { chipIdx--; browseCat(); } }
       else if (act === 'right') { chipIdx = Math.min(cats.length - 1, chipIdx + 1); browseCat(); }
       else if (act === 'down' && items.length && chipIdx === catIdx) zone = 'grid';
       else if (act === 'down' || act === 'enter') { openCat(chipIdx).then(function () { if (items.length) { zone = 'grid'; paint(); } }); }
+      else if (act === 'up') zone = 'sort';
       else if (act === 'back') return false;
     } else {
       var col = idx % COLS;
@@ -131,6 +164,7 @@ KP.screens.catalog = function (arg) {
       else if (act === 'right') { if (col < COLS - 1 && idx + 1 < items.length) idx++; }
       else if (act === 'up') { if (idx < COLS) zone = 'chips'; else idx -= COLS; }
       else if (act === 'down') idx = Math.min(items.length - 1, idx + COLS);
+      else if ((act === 'chUp' || act === 'chDown') && sort === 'az') idx = C.letterJump(items, idx, act === 'chDown' ? 1 : -1);
       else if (act === 'chUp' || act === 'chDown') idx = Math.max(0, Math.min(items.length - 1, idx + (act === 'chDown' ? 3 : -3) * COLS));
       else if (act === 'enter') { if (items[idx]) open(items[idx]); return true; }
       else if (act === 'back') { if (idx > 0) { idx = 0; } else return false; }
@@ -144,12 +178,24 @@ KP.screens.catalog = function (arg) {
     el: el,
     enter: function () {
       stopClock = A.clock(el);
-      if (cats.length) { if (cats[catIdx] === FAV) openCat(catIdx); else paint(); return; }
       KP.db.getCats(type).then(function (list) {
-        cats = [FAV].concat(list || []);
+        // Every entry re-reads the hidden categories (Réglages may have changed them) and keeps the open one if shown.
+        var was = cats[catIdx] && cats[catIdx].id, keep = -1;
+        cats = [FAV].concat(C.without(list || [], C.hiddenCats(type)));
         chipRow.innerHTML = cats.map(function (c) {
           return '<button class="chip">' + (c === FAV ? I.heart : '') + esc(c.name) + '</button>';
         }).join('');
+        cats.forEach(function (c, i) { if (was != null && c.id === was) keep = i; });
+        if (keep >= 0) {
+          catIdx = chipIdx = keep;
+          if (cats[keep] === FAV) return openCat(keep);
+          // Back from a fiche: the title may have been hidden or marked watched there.
+          arrange();
+          $('.none').hidden = items.length > 0;
+          peek();
+          paint();
+          return;
+        }
         var start = 1;
         cats.forEach(function (c, i) { if (i > 0 && start === 1 && /nouveaut/i.test(c.name)) start = i; });
         chipIdx = start;

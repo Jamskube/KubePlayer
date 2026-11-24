@@ -1,0 +1,256 @@
+// Catalogue helpers shared by the Films/Séries grid, the fiches, Accueil and the actor page: sort and letter jump,
+// watched marks (data key `watched`), hidden titles (`hiddenTitles`) and categories (setting `hiddenCats`),
+// the TMDB id → catalogue versions map, and the precomputed home rows. Every stored key may be missing.
+var KP = self.KP || (self.KP = {});
+KP.catlib = (function () {
+  'use strict';
+  var SORTS = [['recent', 'Récents'], ['az', 'A-Z'], ['year', 'Année'], ['rating', 'Note']];
+  var ROW_KEEP = 20, DECADE_MIN = 8;
+
+  function app() { return KP.app; }
+  function norm(name) { return KP.search.normalize(KP.fmt.title(name).title); }
+  function year(it) { return Number(KP.fmt.title(it.name).year) || 0; }
+  // 'A'…'Z', or '#' for a title starting with a digit or a sign.
+  function initial(name) {
+    var c = norm(name).charAt(0);
+    return c >= 'a' && c <= 'z' ? c.toUpperCase() : '#';
+  }
+
+  // A new array; the input order breaks ties (Array.prototype.sort is stable from Chromium 70).
+  function sortItems(items, mode) {
+    if (mode === 'az') {
+      return items.map(function (it) { var n = norm(it.name), c = n.charAt(0); return [(c >= 'a' && c <= 'z' ? '1' : '0') + n, it]; })
+        .sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; })
+        .map(function (p) { return p[1]; });
+    }
+    var by = mode === 'year' ? year : mode === 'rating' ? function (it) { return Number(it.rating) || 0; } : function (it) { return Number(it.added) || 0; };
+    return items.map(function (it) { return [by(it), it]; })
+      .sort(function (a, b) { return b[0] - a[0]; })
+      .map(function (p) { return p[1]; });
+  }
+  function sortLabel(mode) { for (var i = 0; i < SORTS.length; i++) if (SORTS[i][0] === mode) return SORTS[i][1]; return SORTS[0][1]; }
+  function nextSort(mode) {
+    for (var i = 0; i < SORTS.length; i++) if (SORTS[i][0] === mode) return SORTS[(i + 1) % SORTS.length][0];
+    return SORTS[0][0];
+  }
+
+  // In an A-Z list: dir > 0 goes to the first title of the next letter; dir < 0 to the start of the current
+  // letter, or of the previous one when already there. Stays put at either end.
+  function letterJump(list, from, dir) {
+    if (!list.length) return 0;
+    var i = from, cur = initial(list[from].name);
+    if (dir > 0) {
+      while (i < list.length && initial(list[i].name) === cur) i++;
+      return i < list.length ? i : from;
+    }
+    while (i > 0 && initial(list[i - 1].name) === cur) i--;
+    if (i < from || i === 0) return i;
+    var prev = initial(list[--i].name);
+    while (i > 0 && initial(list[i - 1].name) === prev) i--;
+    return i;
+  }
+
+  // Watched marks: { 'vod:<id>': 1, 'episode:<id>': 1 }.
+  function watched() { return app().load('watched') || {}; }
+  function isWatched(kind, id, map) { return !!(map || watched())[kind + ':' + id]; }
+  // Returns the save's boolean: false when localStorage refused it.
+  function setWatched(keys, on) {
+    var m = watched();
+    keys.forEach(function (k) { if (on) m[k] = 1; else delete m[k]; });
+    return app().save('watched', m);
+  }
+  function epKey(e) { return 'episode:' + e.id; }
+  // Every episode before e in watching order (earlier seasons first), e included. Season 0 (specials) only
+  // when e is one of them.
+  function upToKeys(seasons, byS, e) {
+    var out = [];
+    for (var s = 0; s < seasons.length; s++) {
+      var list = byS[seasons[s]] || [];
+      if (String(seasons[s]) === '0' && list.indexOf(e) < 0) continue;
+      for (var k = 0; k < list.length; k++) {
+        out.push(epKey(list[k]));
+        if (list[k] === e) return out;
+      }
+    }
+    return out;
+  }
+
+  // Hidden titles { vod: [ids], series: [ids] } and hidden categories (setting hiddenCats, written by Réglages).
+  function idSet(list) { var s = {}; (list || []).forEach(function (id) { s[String(id)] = true; }); return s; }
+  function hiddenTitles(type) { return idSet((app().load('hiddenTitles') || {})[type]); }
+  function hiddenCats(type) { return idSet(((app().settings() || {}).hiddenCats || {})[type]); }
+  function without(list, set, field) {
+    return list.filter(function (x) { return !set[String(x[field || 'id'])]; });
+  }
+  function isHidden(type, id) { return !!hiddenTitles(type)[String(id)]; }
+  // Returns true when the title is now hidden.
+  function toggleHidden(type, id) {
+    var h = app().load('hiddenTitles') || {}, list = (h[type] || []).filter(function (x) { return String(x) !== String(id); });
+    var now = list.length === (h[type] || []).length;
+    if (now) list.push(id);
+    h[type] = list;
+    app().save('hiddenTitles', h);
+    return now;
+  }
+
+  // Top-rated and per-decade rows, fed one category at a time: only ROW_KEEP titles per row stay in memory.
+  function rowsAcc() {
+    var top = [], dec = {}, seen = {};
+    function keep(arr, x) {
+      if (arr.length >= ROW_KEEP && x.rating <= arr[arr.length - 1].rating) return;
+      var i = arr.length;
+      while (i > 0 && arr[i - 1].rating < x.rating) i--;
+      arr.splice(i, 0, x);
+      if (arr.length > ROW_KEEP) arr.pop();
+    }
+    return {
+      add: function (it, cat) {
+        var r = Number(it.rating) || 0;
+        if (seen[it.id] || r <= 0) return;
+        seen[it.id] = true;
+        var x = { id: it.id, name: it.name, icon: it.icon, rating: r, ext: it.ext, added: it.added, tmdb: it.tmdb, cat: cat };
+        keep(top, x);
+        var y = year(it);
+        if (y < 1920 || y > 2100) return;
+        var d = y - y % 10, b = dec[d] || (dec[d] = { n: 0, list: [] });
+        b.n++;
+        keep(b.list, x);
+      },
+      result: function () {
+        var decades = Object.keys(dec).map(Number).filter(function (d) { return dec[d].n >= DECADE_MIN; })
+          .sort(function (a, b) { return b - a; })
+          .map(function (d) { return { label: decadeLabel(d), items: dec[d].list }; });
+        return { top: top, decades: decades };
+      }
+    };
+  }
+  function decadeLabel(d) { return 'Années ' + (d < 2000 ? String(d).slice(2) : d); }
+
+  // Computed once per sync with a cursor over the type's categories, then kept in localStorage (`homeRows`, a few
+  // dozen titles) so later starts read it at once. ponytail: a save refused by a full localStorage only costs a rescan.
+  var rowsMemo = {};
+  // The rows depend on the sync and on the hidden categories: a title listed in a hidden and a visible category
+  // must stay, so hidden categories are skipped during the scan, before titles are deduplicated.
+  function homeRows(type) {
+    return KP.db.getMeta().then(function (m) {
+      var sig = JSON.stringify([m && m.at, Object.keys(hiddenCats(type)).sort()]), memo = rowsMemo[type];
+      if (memo && memo.sig === sig) return memo.p;
+      var stored = (app().load('homeRows') || {})[type];
+      var p = stored && stored.sig === sig ? Promise.resolve(stored.r) : scanRows(type).then(function (r) {
+        var s = app().load('homeRows') || {};
+        s[type] = { sig: sig, r: r };
+        app().save('homeRows', s);
+        return r;
+      }, function (e) { delete rowsMemo[type]; throw e; });
+      rowsMemo[type] = { sig: sig, p: p };
+      return p;
+    });
+  }
+  function scanRows(type) {
+    var acc = rowsAcc(), hidden = hiddenCats(type);
+    return KP.db.eachCategory(type, function (list, cat) {
+      if (!hidden[cat]) list.forEach(function (it) { acc.add(it, cat); });
+    }).then(function () { return acc.result(); });
+  }
+
+  // TMDB id → [{ id, cat, n }] (every version of a work in the synced catalogue, server order; n is the
+  // normalised name). Rebuilt when a sync changes meta.at; the promise is memoised.
+  var mapMemo = {};
+  function buildMap(index) {
+    var map = {};
+    index.forEach(function (r) { if (r[3]) (map[r[3]] || (map[r[3]] = [])).push({ id: r[1], cat: r[2], n: r[0] }); });
+    return map;
+  }
+  function tmdbMap(type) {
+    return KP.db.getMeta().then(function (m) {
+      var at = m && m.at, memo = mapMemo[type];
+      if (memo && memo.at === at) return memo.p;
+      mapMemo[type] = { at: at, p: KP.db.getIndex(type).then(buildMap) };
+      return mapMemo[type].p;
+    });
+  }
+  function versionLang(v) { return KP.lang.ofTitle(String(v.n).toUpperCase()); }
+  // The version in the owner's first synced language, else the first one.
+  function pickVersion(versions, langs) {
+    var want = langs && langs[0];
+    if (want) for (var i = 0; i < versions.length; i++) if (versionLang(versions[i]) === want) return versions[i];
+    return versions[0];
+  }
+  // The catalogue versions of a title (same TMDB id, FR-16) as [{ v, label }], current one included; [] when alone.
+  // label: the language from the title prefix, else the category's name.
+  function versions(type, it) {
+    if (!it.tmdb) return Promise.resolve([]);
+    return Promise.all([tmdbMap(type), KP.db.getCats(type)]).then(function (r) {
+      var vs = r[0][it.tmdb] || [], names = {};
+      if (vs.length < 2) return [];
+      r[1].forEach(function (c) { names[c.id] = c.name; });
+      return vs.map(function (v) { var l = versionLang(v); return { v: v, label: l ? KP.lang.label(l) : names[v.cat] || 'Autre' }; });
+    });
+  }
+  function nextVersion(list, id) {
+    var i = 0;
+    list.forEach(function (x, k) { if (String(x.v.id) === String(id)) i = k; });
+    return list[(i + 1) % list.length];
+  }
+  // Replaces the fiche on top with the same title's other version.
+  function switchVersion(type, x) {
+    return item(type, x.v).then(function (it) {
+      if (!it) return;
+      app().back();
+      app().push(type === 'vod' ? 'film' : 'serie', it);
+    });
+  }
+  // TMDB works [{ tmdb, title, year, poster }] kept to those in the catalogue, each with its versions; selfId left out.
+  // hidden: an id set (hiddenTitles); hidden versions go, and a work with no version left too.
+  function inCatalog(works, map, selfId, hidden) {
+    var seen = {};
+    return works.map(function (w) {
+      if (!map[w.tmdb] || String(w.tmdb) === String(selfId) || seen[w.tmdb]) return null;
+      seen[w.tmdb] = true;
+      var vs = hidden ? map[w.tmdb].filter(function (v) { return !hidden[String(v.id)]; }) : map[w.tmdb];
+      return vs.length ? { w: w, versions: vs } : null;
+    }).filter(Boolean);
+  }
+
+  // The synced item behind an index row. The last few categories read stay in memory: a row of similar titles
+  // often hits the same ones. ponytail: 4 categories; raise it if the TV has memory to spare.
+  // Keyed on the sync too, so a new sync never serves an old category; a failed read is not kept.
+  var catCache = [];
+  function item(type, v) {
+    return KP.db.getMeta().then(function (m) {
+      var k = (m && m.at) + ':' + type + ':' + v.cat, hit = catCache.filter(function (c) { return c.k === k; })[0];
+      if (!hit) {
+        hit = { k: k };
+        hit.p = KP.db.getItems(type, v.cat).catch(function (e) { catCache = catCache.filter(function (c) { return c !== hit; }); throw e; });
+        catCache.unshift(hit);
+        if (catCache.length > 4) catCache.pop();
+      }
+      return hit.p;
+    }).then(function (list) {
+      return list.filter(function (it) { return String(it.id) === String(v.id); })[0] || null;
+    });
+  }
+  // The versions of a work that are not hidden; [] when all are.
+  function shownVersions(type, versions, hidden) {
+    var h = hidden || hiddenTitles(type);
+    return versions.filter(function (v) { return !h[String(v.id)]; });
+  }
+
+  var ico = {
+    check: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"></path></svg>',
+    hide: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="2.8"></circle><path d="M4 20 20 4"></path></svg>',
+    version: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"></path></svg>',
+    sort: '<svg class="ico" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"></path></svg>'
+  };
+  // The tick drawn on a watched poster or episode.
+  var TICK = '<span class="tick" aria-label="Vu">' + ico.check + '</span>';
+
+  return {
+    sortItems: sortItems, sortLabel: sortLabel, nextSort: nextSort, initial: initial, letterJump: letterJump, year: year,
+    watched: watched, isWatched: isWatched, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
+    hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
+    rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
+    buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
+    ico: ico, TICK: TICK
+  };
+})();

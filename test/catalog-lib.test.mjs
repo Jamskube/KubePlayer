@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { load, plain } from './load.mjs';
+
+function lib(store = {}, settings = {}) {
+  const KP = load(['fmt.js', 'search.js', 'lang.js', 'catalog-lib.js']);
+  KP.app = {
+    load: (k) => (k in store ? JSON.parse(JSON.stringify(store[k])) : null),
+    save: (k, v) => { store[k] = v; return true; },
+    settings: () => settings
+  };
+  return { C: KP.catlib, store, KP };
+}
+const names = (l) => l.map((x) => x.name);
+
+test('sort: récents by added, A-Z ignoring prefix and accents with digits first, année and note descending', () => {
+  const { C } = lib();
+  const items = [
+    { id: 1, name: 'FR - Zorro (1998)', added: 10, rating: 6 },
+    { id: 2, name: 'Été meurtrier (1983)', added: 30, rating: 0 },
+    { id: 3, name: '2001 Odyssée (1968)', added: 20, rating: 9.1 },
+    { id: 4, name: 'avatar', added: 0, rating: 7 }
+  ];
+  assert.deepEqual(C.sortItems(items, 'recent').map((x) => x.id), [2, 3, 1, 4]);
+  assert.deepEqual(C.sortItems(items, 'az').map((x) => x.id), [3, 4, 2, 1]);
+  assert.deepEqual(C.sortItems(items, 'year').map((x) => x.id), [1, 2, 3, 4], 'undated last');
+  assert.deepEqual(C.sortItems(items, 'rating').map((x) => x.id), [3, 4, 1, 2]);
+  assert.deepEqual(items.map((x) => x.id), [1, 2, 3, 4], 'input untouched');
+  assert.equal(C.nextSort('rating'), 'recent');
+  assert.equal(C.sortLabel('az'), 'A-Z');
+});
+
+test('letter jump: next letter, start of the letter, previous letter, ends stay put', () => {
+  const { C } = lib();
+  const l = ['1917', 'Alien', 'Avatar', 'Brazil', 'Bambi', 'Casino'].map((name) => ({ name }));
+  assert.equal(C.initial('1917'), '#');
+  assert.equal(C.letterJump(l, 0, 1), 1);
+  assert.equal(C.letterJump(l, 1, 1), 3);
+  assert.equal(C.letterJump(l, 5, 1), 5, 'no letter after C');
+  assert.equal(C.letterJump(l, 4, -1), 3, 'inside B: to the first B');
+  assert.equal(C.letterJump(l, 3, -1), 1, 'first B: to the first A');
+  assert.equal(C.letterJump(l, 0, -1), 0);
+  assert.equal(C.letterJump([], 0, 1), 0);
+});
+
+test('watched: mark, up to here across seasons, unmark; missing key reads as nothing watched', () => {
+  const { C, store } = lib();
+  assert.equal(C.isWatched('vod', 5), false);
+  const byS = { 1: [{ id: 11 }, { id: 12 }], 2: [{ id: 21 }, { id: 22 }] };
+  assert.deepEqual(plain(C.upToKeys(['1', '2'], byS, byS[2][0])), ['episode:11', 'episode:12', 'episode:21']);
+  C.setWatched(C.upToKeys(['1', '2'], byS, byS[2][0]), true);
+  C.setWatched(['episode:12'], false);
+  assert.deepEqual(Object.keys(store.watched).sort(), ['episode:11', 'episode:21']);
+  assert.equal(C.isWatched('episode', 21), true);
+});
+
+test('vu jusqu’ici skips the specials (season 0) unless the episode is one', () => {
+  const { C } = lib();
+  const byS = { 0: [{ id: 1 }], 1: [{ id: 11 }, { id: 12 }] };
+  assert.deepEqual(plain(C.upToKeys(['0', '1'], byS, byS[1][0])), ['episode:11']);
+  assert.deepEqual(plain(C.upToKeys(['0', '1'], byS, byS[0][0])), ['episode:1']);
+});
+
+test('home rows skip hidden categories before deduplicating, and rescan when they change', async () => {
+  const settings = { hiddenCats: { vod: ['h'] } };
+  const { C, KP } = lib({}, settings);
+  let scans = 0;
+  const cats = { h: [{ id: 1, name: 'Both (1990)', rating: 9 }], v: [{ id: 1, name: 'Both (1990)', rating: 9 }, { id: 2, name: 'Other', rating: 5 }] };
+  KP.db = { getMeta: async () => ({ at: 1 }), eachCategory: async (type, fn) => { scans++; for (const c of ['h', 'v']) fn(cats[c], c); } };
+  const r = plain(await C.homeRows('vod'));
+  assert.deepEqual(r.top.map((x) => x.id + '@' + x.cat), ['1@v', '2@v'], 'kept through its visible category');
+  await C.homeRows('vod');
+  assert.equal(scans, 1, 'memoised');
+  settings.hiddenCats = {};
+  assert.equal(plain(await C.homeRows('vod')).top[0].cat, 'h');
+  assert.equal(scans, 2);
+});
+
+test('hidden titles toggle and hidden categories filter by id, whatever the id type', () => {
+  const { C, store } = lib({}, { hiddenCats: { vod: ['7'] } });
+  assert.equal(C.toggleHidden('vod', 42), true);
+  assert.equal(C.isHidden('vod', '42'), true);
+  assert.deepEqual(C.without([{ id: 42 }, { id: 43 }], C.hiddenTitles('vod')).map((x) => x.id), [43]);
+  assert.deepEqual(C.without([{ id: '7' }, { id: '8' }], C.hiddenCats('vod')).map((x) => x.id), ['8']);
+  assert.deepEqual(C.without([{ id: 1, cat: '7' }], C.hiddenCats('vod'), 'cat'), []);
+  assert.deepEqual(C.without([{ id: 1 }], C.hiddenCats('series')).length, 1, 'no setting: nothing hidden');
+  assert.equal(C.toggleHidden('vod', '42'), false);
+  assert.deepEqual(plain(store.hiddenTitles), { vod: [] });
+});
+
+test('home rows: best rated first, unrated and duplicates left out, decades only with enough titles', () => {
+  const { C } = lib();
+  const acc = C.rowsAcc();
+  for (let i = 0; i < 30; i++) acc.add({ id: i, name: `Film ${i} (19${80 + (i % 10)})`, rating: i / 4 }, 'c1');
+  acc.add({ id: 29, name: 'Film 29 (1989)', rating: 99 }, 'c2');
+  acc.add({ id: 100, name: 'Unrated (2001)', rating: 0 }, 'c1');
+  for (let i = 0; i < 3; i++) acc.add({ id: 200 + i, name: `Neuf ${i} (2021)`, rating: 5 }, 'c1');
+  const r = acc.result();
+  assert.equal(r.top.length, 20);
+  assert.equal(r.top[0].id, 29);
+  assert.equal(r.top[0].rating, 29 / 4, 'the first copy counts');
+  assert.equal(r.top[0].cat, 'c1');
+  assert.ok(r.top.every((x, i) => i === 0 || r.top[i - 1].rating >= x.rating));
+  assert.deepEqual(plain(r.decades.map((d) => d.label)), ['Années 80'], '3 titles in the 2020s is not a row');
+  assert.equal(C.decadeLabel(2010), 'Années 2010');
+});
+
+test('TMDB id map: versions grouped, untagged rows left out; the first synced language wins', () => {
+  const { C } = lib();
+  const map = C.buildMap([['fr - holes', 1, 'a', 77], ['en - holes', 2, 'b', 77], ['no id', 3, 'a']]);
+  assert.equal(map[77].length, 2);
+  assert.equal(Object.keys(map).length, 1);
+  assert.equal(C.versionLang(map[77][1]), 'en');
+  assert.equal(C.pickVersion(map[77], ['en', 'fr']).id, 2);
+  assert.equal(C.pickVersion(map[77], ['de']).id, 1, 'no match: the first version');
+  assert.equal(C.pickVersion(map[77], null).id, 1);
+  assert.equal(C.nextVersion([{ v: { id: 1 } }, { v: { id: 2 } }], 2).v.id, 1);
+});
+
+test('similar and saga titles kept to the catalogue, once each, without the title itself', () => {
+  const { C } = lib();
+  const map = { 10: [{ id: 1 }], 11: [{ id: 2 }, { id: 3 }], 12: [{ id: 4 }] };
+  const works = [{ tmdb: 12 }, { tmdb: 99 }, { tmdb: 11 }, { tmdb: 11 }, { tmdb: 10 }];
+  const kept = C.inCatalog(works, map, 12);
+  assert.deepEqual(kept.map((x) => x.w.tmdb), [11, 10]);
+  assert.equal(kept[0].versions.length, 2);
+  const shown = C.inCatalog(works, map, 12, { 2: true, 1: true });
+  assert.deepEqual(shown.map((x) => x.w.tmdb + ':' + x.versions.map((v) => v.id)), ['11:3'], 'hidden versions and fully hidden works left out');
+});

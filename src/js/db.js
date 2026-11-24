@@ -65,6 +65,19 @@ KP.db = (function () {
   function getItems(type, catId) { return get('items', key(type, catId)).then(function (v) { return v || []; }); }
   function getIndex(type) { return get('index', type).then(function (v) { return v || []; }); }
 
+  // Calls fn(items, catId) for each category of the type, one at a time, so a scan never holds the whole catalogue.
+  function eachCategory(type, fn) {
+    return tx(['items'], 'readonly', function (t) {
+      var c = t.objectStore('items').openCursor(IDBKeyRange.bound(type + ':', type + ':￿'));
+      c.onsuccess = function () {
+        var cur = c.result;
+        if (!cur) return;
+        fn(cur.value || [], String(cur.key).slice(type.length + 1));
+        cur.continue();
+      };
+    });
+  }
+
   function byPrefix(store, type) {
     var range = type ? IDBKeyRange.bound(type + ':', type + ':￿') : undefined;
     return tx([store], 'readonly', function (t) { return t.objectStore(store).getAll(range); })
@@ -111,7 +124,11 @@ KP.db = (function () {
         if (!series) return;
         if (d === 'remove' && rec.next) s.put({ pos: 0, dur: 0, at: Date.now(), name: rec.next.name, icon: rec.icon, ext: rec.next.ext, seriesId: rec.seriesId, ep: rec.next.id }, key('next', rec.seriesId));
         else s.delete(key('next', rec.seriesId));
-      }).then(function () { return d; });
+      }).then(function () {
+        // Finished counts as watched (data key `watched`, catalog-lib.js).
+        if (d === 'remove' && KP.catlib) KP.catlib.setWatched([key(type, id)], true);
+        return d;
+      });
     },
     get: function (type, id) { return get('resume', key(type, id)); },
     remove: function (type, id) {
@@ -178,6 +195,7 @@ KP.db = (function () {
     getCats: getCats,
     getItems: getItems,
     getIndex: getIndex,
+    eachCategory: eachCategory,
     favs: favs,
     resume: resume,
     resumeDecision: resumeDecision,

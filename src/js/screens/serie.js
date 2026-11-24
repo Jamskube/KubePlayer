@@ -1,7 +1,7 @@
-// Fiche série: seasons and episodes from get_series_info. arg: a synced series { id, name, icon, rating, added }.
+// Fiche série: seasons and episodes from get_series_info. arg: a synced series { id, name, icon, rating, added, tmdb }.
 KP.screens.serie = function (it) {
   'use strict';
-  var A = KP.app, F = KP.fmt, I = KP.icons, esc = A.esc;
+  var A = KP.app, F = KP.fmt, I = KP.icons, C = KP.catlib, esc = A.esc;
   var EP_W = 432;
   var n = F.title(it.name);
   var el = document.createElement('div');
@@ -12,12 +12,13 @@ KP.screens.serie = function (it) {
     '<div class="clock glass"></div>' +
     '<section class="sheet"><span class="c2 kicker">Série</span><h1>' + esc(n.title) + '</h1><div class="c2 meta"></div>' +
     '<p class="c2 plot"></p><div class="acts"></div></section>' +
-    '<div class="seasons"><div class="chiprow"></div></div>' +
+    '<div class="seasons"><div class="chiprow"></div><span class="c3 shint">Info : marquer comme vu</span></div>' +
     '<div class="eps"><div class="eprow"></div></div><p class="c2 none">Chargement des épisodes…</p>';
   var $ = function (s) { return el.querySelector(s); };
   if (it.icon) $('.art').style.backgroundImage = 'url("' + encodeURI(it.icon) + '")';
   var inf = {}, seasons = [], byS = {}, sIdx = 0, sFocus = 0, epIdx = 0, eps = [], resumes = {}, last = null, trailer = '', tmdbId = '', fav = false;
-  var zone = 'acts', actIdx = 0, acts = [], stopClock = null, cast = null;
+  var zone = 'acts', actIdx = 0, acts = [], stopClock = null, menu = null;
+  var extras = KP.sheetExtras('series', el), tm = null, versions = [], hidden = C.isHidden('series', it.id), seen = {};
 
   // "3  La Nuit", or just "Épisode 3" when the panel gives no title of its own.
   function epTitle(e) {
@@ -31,10 +32,15 @@ KP.screens.serie = function (it) {
     if (last) list.push({ html: I.play + '<span>' + (last.next ? 'Épisode suivant' : 'Reprendre') + '</span><span class="c3 time">' + epLabel(last.ep) + '</span>', run: function () { play(last.ep, last.r.pos); } });
     else if (seasons.length) list.push({ html: I.play + 'Regarder', run: function () { var e = byS[seasons[0]][0]; if (e) play(e, 0); } });
     if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer + 'Bande-annonce', run: function () { KP.trailer.show('series', tmdbId, trailer, n.title); } });
-    list.push({ html: I.heart, icon: true, run: toggleFav });
+    if (versions.length) {
+      var other = C.nextVersion(versions, it.id);
+      list.push({ html: C.ico.version + 'Version · ' + esc(other.label), run: function () { C.switchVersion('series', other); } });
+    }
+    list.push({ html: I.heart, icon: true, fav: fav, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
+    list.push({ html: C.ico.hide, icon: true, on: hidden, label: hidden ? 'Afficher de nouveau cette série' : 'Masquer cette série', run: toggleHidden });
     acts = list;
     $('.acts').innerHTML = list.map(function (a) {
-      return '<button class="btn' + (a.icon ? ' icon' + (fav ? ' fav' : '') : '') + '"' + (a.icon ? ' aria-label="' + (fav ? 'Retirer des favoris' : 'Ajouter aux favoris') + '"' : '') + '>' + a.html + '</button>';
+      return '<button class="btn' + (a.icon ? ' icon' + (a.fav ? ' fav' : a.on ? ' on' : '') : '') + '"' + (a.label ? ' aria-label="' + a.label + '"' : '') + '>' + a.html + '</button>';
     }).join('');
     actIdx = Math.min(actIdx, list.length - 1);
   }
@@ -43,12 +49,13 @@ KP.screens.serie = function (it) {
     $('.chiprow').innerHTML = seasons.map(function (s) { return '<button class="chip">Saison ' + esc(s) + '</button>'; }).join('');
   }
   function buildEps() {
+    seen = C.watched();
     eps = byS[seasons[sIdx]] || [];
     $('.eprow').innerHTML = eps.map(function (e) {
-      var ei = e.info || {}, r = resumes[e.id], dur = Number(ei.duration_secs) || F.seconds(ei.duration);
-      var state = r ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : '';
+      var ei = e.info || {}, r = resumes[e.id], dur = Number(ei.duration_secs) || F.seconds(ei.duration), vu = !!seen[C.epKey(e)];
+      var state = r ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : vu ? 'Vu' : '';
       return '<div class="ep"><span class="thumb">' + (ei.movie_image ? '<img src="' + esc(ei.movie_image) + '" alt="">' : '') +
-        (r && r.dur ? '<span class="pbar"><span style="width:' + Math.round(r.pos / r.dur * 100) + '%"></span></span>' : '') + '</span>' +
+        (r && r.dur ? '<span class="pbar"><span style="width:' + Math.round(r.pos / r.dur * 100) + '%"></span></span>' : '') + (vu ? C.TICK : '') + '</span>' +
         '<span class="ept">' + epTitle(e) + '</span>' +
         '<span class="epm">' + [dur ? F.duration(dur) : '', state].filter(Boolean).join(' · ') + '</span>' +
         '<p class="c2 epp">' + esc(ei.plot || '') + '</p></div>';
@@ -63,6 +70,8 @@ KP.screens.serie = function (it) {
     A.focus(chips, zone === 'seasons' ? sFocus : -1);
     A.focus($('.eprow').children, zone === 'eps' ? epIdx : -1);
     $('.eprow').style.transform = 'translateX(' + -Math.max(0, epIdx - 2) * EP_W + 'px)';
+    var a = zone === 'acts' && acts[actIdx];
+    $('.shint').textContent = a && a.label ? a.label : zone === 'eps' || zone === 'seasons' ? 'Info : marquer comme vu' : '';
   }
 
   function play(e, from) {
@@ -75,6 +84,29 @@ KP.screens.serie = function (it) {
       paint();
       A.toast(f ? 'Ajouté aux favoris' : 'Retiré des favoris');
     });
+  }
+  function toggleHidden() {
+    hidden = C.toggleHidden('series', it.id);
+    buildActs();
+    paint();
+    A.toast(hidden ? 'Série masquée : elle n’apparaît plus dans les listes ni à l’accueil' : 'La série apparaît de nouveau');
+  }
+
+  // Info on an episode or a season: mark it, everything up to it, or the whole season, watched or not.
+  function openMenu() {
+    var e = zone === 'eps' ? eps[epIdx] : null, season = seasons[zone === 'eps' ? sIdx : sFocus], all = (byS[season] || []).map(C.epKey);
+    var seasonSeen = all.length && all.every(function (k) { return seen[k]; });
+    var rows = [];
+    function mark(keys, on, msg) { return function () { C.setWatched(keys, on); buildEps(); paint(); A.toast(msg); }; }
+    if (e) {
+      var vu = !!seen[C.epKey(e)];
+      rows.push({ label: vu ? 'Marquer comme non vu' : 'Marquer comme vu', run: mark([C.epKey(e)], !vu, vu ? 'Épisode marqué comme non vu' : 'Épisode marqué comme vu') });
+      rows.push({ label: 'Vu jusqu’ici', run: mark(C.upToKeys(seasons, byS, e), true, 'Épisodes marqués comme vus jusqu’à ' + epLabel(e)) });
+    }
+    rows.push(seasonSeen
+      ? { label: 'Saison ' + season + ' non vue', run: mark(all, false, 'Saison ' + season + ' marquée comme non vue') }
+      : { label: 'Saison ' + season + ' vue', run: mark(all, true, 'Saison ' + season + ' marquée comme vue') });
+    menu = KP.catmenu(el, e ? epLabel(e) : 'Saison ' + season, rows);
   }
 
   // Resume entries of this series' episodes; the newest one, or the next-episode pointer left by a watched
@@ -99,8 +131,9 @@ KP.screens.serie = function (it) {
     var genres = String(inf.genre || '').split(/\s*[,/]\s*/).filter(Boolean).slice(0, 3);
     $('.kicker').textContent = ['Série'].concat(genres).join(' · ');
     var year = n.year || String(inf.releaseDate || inf.releasedate || '').slice(0, 4);
-    var r = Number(inf.rating) || it.rating;
-    $('.meta').innerHTML = [year, seasons.length ? seasons.length + (seasons.length > 1 ? ' saisons' : ' saison') : '', r ? I.star + F.rating(r) : ''].filter(Boolean).join(' · ');
+    var r = Number(inf.rating) || it.rating, cert = tm && KP.tmdb.certLabel(tm.cert);
+    $('.meta').innerHTML = [year, seasons.length ? seasons.length + (seasons.length > 1 ? ' saisons' : ' saison') : '', r ? I.star + F.rating(r) : '',
+      tm && tm.votes ? 'TMDB ' + F.rating(tm.vote) : ''].filter(Boolean).join(' · ') + (cert ? '<span class="cert">' + esc(cert) + '</span>' : '');
     $('.plot').textContent = inf.plot || '';
     var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
     if (bd) { $('.art').style.backgroundImage = 'url("' + encodeURI(bd) + '")'; $('.art').className = 'art'; }
@@ -110,18 +143,17 @@ KP.screens.serie = function (it) {
 
   var loaded = false;
   function load() {
-    return Promise.all([A.info('series', it.id), KP.db.favs.has('series', it.id)]).then(function (r) {
+    return Promise.all([A.info('series', it.id), KP.db.favs.has('series', it.id), C.versions('series', it)]).then(function (r) {
       inf = r[0].info || {};
       fav = r[1];
+      versions = r[2];
       var ss = KP.xtream.seasons(r[0]);
       byS = ss.byS;
       seasons = ss.list;
       $('.none').hidden = seasons.length > 0;
       $('.none').textContent = 'Aucun épisode disponible pour cette série.';
       paintInfo();
-      cast = KP.cast('series', tmdbId);
-      el.appendChild(cast.el);
-      cast.load();
+      extras.load(tmdbId, function (d) { tm = d; paintInfo(); });
       return loadResumes();
     }).then(function () {
       if (last) sIdx = sFocus = Math.max(0, seasons.indexOf(String(last.ep.season)));
@@ -142,13 +174,15 @@ KP.screens.serie = function (it) {
       if (!loaded) { loaded = true; load(); return; }
       loadResumes().then(function () { buildActs(); buildEps(); paint(); });
     },
-    leave: function () { if (stopClock) stopClock(); },
+    leave: function () { if (stopClock) stopClock(); if (menu) { menu.close(); menu = null; } },
     key: function (act) {
-      if (zone === 'cast') {
-        if (!cast.key(act)) { zone = 'eps'; el.classList.remove('low'); cast.paint(false); paint(); }
+      if (menu) { if (!menu.key(act)) menu = null; return true; }
+      if (zone === 'below') {
+        if (!extras.rows().key(act)) { zone = 'eps'; paint(); }
         return true;
       }
       if (act === 'back') { if (zone !== 'acts') { zone = 'acts'; paint(); return true; } return false; }
+      if (act === 'info' && (zone === 'eps' || zone === 'seasons') && seasons.length) { openMenu(); return true; }
       if (zone === 'acts') {
         if (act === 'left') actIdx = Math.max(0, actIdx - 1);
         else if (act === 'right') actIdx = Math.min(acts.length - 1, actIdx + 1);
@@ -165,7 +199,7 @@ KP.screens.serie = function (it) {
         if (act === 'left') epIdx = Math.max(0, epIdx - 1);
         else if (act === 'right') epIdx = Math.min(eps.length - 1, epIdx + 1);
         else if (act === 'up') { zone = 'seasons'; sFocus = sIdx; }
-        else if (act === 'down' && cast && cast.has()) { zone = 'cast'; el.classList.add('low'); paint(); cast.paint(true); return true; }
+        else if (act === 'down' && extras.has()) { zone = 'below'; paint(); extras.rows().enter(); return true; }
         else if (act === 'enter' && eps[epIdx]) { var r = resumes[eps[epIdx].id]; play(eps[epIdx], r ? r.pos : 0); }
       }
       paint();
