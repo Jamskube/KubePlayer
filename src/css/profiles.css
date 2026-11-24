@@ -3,19 +3,18 @@
 .prf-h{font-size:64px;line-height:72px;font-weight:300;letter-spacing:-.03em;color:#f6f6fa;text-align:center}
 .prf-hint{position:absolute;bottom:64px;left:0;width:100%;text-align:center;font-size:24px}
 .prf-tiles{margin-top:80px;display:flex;gap:56px}
-.prf-tile{width:240px;display:flex;flex-direction:column;align-items:center;gap:20px;color:#c4c6d0;transition:transform .15s cubic-bezier(.2,0,0,1)}
+.prf-tile{width:240px;display:flex;flex-direction:column;align-items:center;gap:20px;color:#c4c6d0;transition:transform var(--t-mid) var(--spring)}
 .prf-av{width:200px;height:200px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:96px;font-weight:300;color:#0d0e12;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 18px 40px rgba(0,0,0,.45)}
 .prf-name{display:block;max-width:240px;font-size:32px;line-height:40px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prf-tag{display:flex;align-items:center;gap:8px;height:32px;font-size:24px}
 .prf-tag svg{width:24px;height:24px}
-.prf-tile.focus{transform:scale(1.08);color:#f6f6fa}
+/* Focus lifts the tile; the avatar's sheen (.kp-sheen) crosses it once. */
+.prf-tile.focus{transform:translateY(-16px) scale(1.08);color:#f6f6fa}
 .prf-tile.focus .prf-av{box-shadow:0 0 0 6px #f4f4f8,0 24px 56px rgba(0,0,0,.6),0 0 64px rgba(255,255,255,.16)}
 
 .prf-box{display:flex;flex-direction:column;align-items:center}
 .prf-msg{margin-top:16px;min-height:40px;font-size:28px;line-height:40px;text-align:center}
-.prf-dots{margin-top:32px;display:flex;gap:28px}
-.prf-dot{width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 3px #9a9ca8;transition:transform .15s cubic-bezier(.2,0,0,1)}
-.prf-dot.on{background:#f4f4f8;box-shadow:none;transform:scale(1.1)}
+.prf-box .kp-pin{margin-top:32px}
 .prf-pad{margin-top:48px;display:grid;grid-template-columns:repeat(3,200px);gap:20px}
 .prf-key{width:200px;padding:0;font-size:32px;font-variant-numeric:tabular-nums}
 .prf-pin .prf-hint{position:static;margin-top:40px}

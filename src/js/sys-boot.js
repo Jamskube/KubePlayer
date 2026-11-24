@@ -24,7 +24,7 @@ KP.sys = (function () {
     var A = KP.app, exp = meta && meta.account && meta.account.exp, now = Date.now();
     if (!expiryDue(exp, now, A.load('expiryShown'))) return;
     A.save('expiryShown', dayKey(now));
-    A.toast(expiryText(exp, now));
+    A.toast(expiryText(exp, now), { title: exp > now ? 'Abonnement bientôt expiré' : 'Abonnement expiré' });
   }
 
   function indexOfId(list, id) {

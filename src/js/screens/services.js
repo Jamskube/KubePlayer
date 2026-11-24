@@ -2,7 +2,7 @@
 // Simkl client_id, PIN pairing and unpairing. Rows as in Réglages: ▲ ▼ from row to row, ◀ ▶ inside a row.
 KP.screens.services = function () {
   'use strict';
-  var A = KP.app, esc = A.esc;
+  var A = KP.app, esc = A.esc, S = KP.screens.settings;
 
   var el = document.createElement('div');
   el.className = 'scr svc';
@@ -12,12 +12,13 @@ KP.screens.services = function () {
     '<p class="c3 svc-left"></p><p class="c3">Retour : annuler</p></div></div>';
   var $ = function (s) { return el.querySelector(s); };
   var list = $('.svc-list'), pairEl = $('.svc-pair');
-  var rows = [], row = 0, col = 0, stopClock = null, pairing = null, leftTimer = null;
+  var rows = [], row = 0, col = 0, stopClock = null, pairing = null, leftTimer = null, was = {};
 
   function set(k, v) {
-    if (!A.setSetting(k, v)) A.toast('Réglage non enregistré : la mémoire du téléviseur est pleine.');
+    if (!A.setSetting(k, v)) full();
     paint();
   }
+  function full() { A.toast('La mémoire du téléviseur est pleine.', { title: 'Réglage non enregistré' }); }
   function choice(label, sub, k, opts, def) {
     var s = A.settings(), cur = s[k] == null ? def : s[k];
     return { label: label, sub: sub, items: opts.map(function (o) { return { text: o[1], on: o[0] === cur, run: function () { set(k, o[0]); } }; }) };
@@ -48,8 +49,10 @@ KP.screens.services = function () {
       if (!r.items) return '<div class="set">' + lab(r) + '</div>';
       return '<div class="set choice">' + lab(r) +
         (r.input ? '<input class="svc-in" data-k="' + esc(r.input) + '" autocomplete="off" spellcheck="false" placeholder="Aucune" value="' + esc(r.value) + '">' : '') +
-        '<span class="segs">' + r.items.map(function (it) { return '<button class="seg' + (it.on ? ' on' : '') + '">' + esc(it.text) + '</button>'; }).join('') + '</span></div>';
+        S.controlHtml(r, esc) + '</div>';
     }).join('');
+    S.settle(list.querySelectorAll('.set'), rows, was);
+    was = {};
     focusRow();
   }
   function live() { return rows.filter(function (r) { return r.items; }); }
@@ -57,7 +60,7 @@ KP.screens.services = function () {
     var lr = live(), boxes = list.querySelectorAll('.set');
     row = Math.min(row, lr.length - 1);
     rows.forEach(function (r, i) {
-      var btns = boxes[i].querySelectorAll('button'), on = lr[row] === r;
+      var btns = boxes[i].querySelectorAll(S.FOCUSABLE), on = lr[row] === r;
       if (on) col = Math.min(col, btns.length - 1);
       A.focus(btns, on && pairEl.hidden ? col : -1);
     });
@@ -83,13 +86,13 @@ KP.screens.services = function () {
     my.done.then(function (token) {
       if (pairing !== my) return;
       closePair();
-      if (!A.setSetting('simklToken', token)) { A.toast('Association non enregistrée : la mémoire du téléviseur est pleine.'); return; }
+      if (!A.setSetting('simklToken', token)) { A.toast('La mémoire du téléviseur est pleine.', { title: 'Association non enregistrée' }); return; }
       A.toast('Compte Simkl associé.');
       paint();
     }, function (e) {
       if (pairing !== my) return;
       closePair();
-      A.toast(e.message || 'Association impossible.');
+      A.toast(e.message || 'Simkl ne répond pas.', { title: 'Association impossible' });
     });
   }
   function closePair() {
@@ -108,7 +111,9 @@ KP.screens.services = function () {
   function key(act) {
     if (!pairEl.hidden) { if (act === 'back') closePair(); return true; }
     if (act === 'back') return false;
-    var lr = live(), r = lr[row];
+    var lr = live(), r = lr[row], pick = r && S.isSeg(r) ? S.segPick(r.items, act) : null;
+    // A choice row: ◀ ▶ select and save the neighbour, OK the next one round.
+    if (pick !== null && pick >= 0) { was[r.label] = S.onIndex(r.items); r.items[pick].run(); return true; }
     if (act === 'up' && row > 0) { row--; col = 0; }
     else if (act === 'down' && row < lr.length - 1) { row++; col = 0; }
     else if (act === 'left') col = Math.max(0, col - 1);

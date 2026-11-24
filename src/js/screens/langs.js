@@ -62,7 +62,7 @@ KP.screens.langs = function (arg) {
         if (act === 'left') side = false;
         else if (act === 'enter') {
           var langs = chosen();
-          if (!langs.length) { A.toast('Choisissez au moins une langue.'); return true; }
+          if (!langs.length) { A.toast('Choisissez au moins une langue.', { title: 'Aucune langue cochée' }); return true; }
           A.push('sync', { langs: langs });
           return true;
         }
@@ -84,20 +84,20 @@ KP.screens.sync = function (arg) {
   el.className = 'scr syncing';
   el.innerHTML =
     '<div class="halo1" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
-    '<section class="head"><span class="c3 step">Première configuration · étape 3 sur 3</span>' +
+    '<section class="head glass"><span class="c3 step">Première configuration · étape 3 sur 3</span>' +
     '<h1>Synchronisation du catalogue</h1>' +
     '<p class="c2 what">Connexion…</p>' +
-    '<div class="bar"><span></span></div>' +
+    '<span class="kp-prog bar"><i></i></span>' +
     '<p class="c3 err" role="alert"></p>' +
     '<button class="btn retry" hidden>Réessayer</button></section>';
-  var what = el.querySelector('.what'), fill = el.querySelector('.bar span'), err = el.querySelector('.err'), retry = el.querySelector('.retry');
+  var what = el.querySelector('.what'), bar = el.querySelector('.bar'), err = el.querySelector('.err'), retry = el.querySelector('.retry');
   var worker = null, t0 = 0;
 
   function run() {
     err.textContent = '';
     retry.hidden = true;
     retry.classList.remove('focus');
-    fill.style.transform = 'scaleX(0)';
+    KP.ui.prog(bar, 0);
     var a = A.load('account');
     t0 = Date.now();
     worker = new Worker('js/sync-worker.js');
@@ -106,7 +106,7 @@ KP.screens.sync = function (arg) {
       if (m.type === 'progress') {
         what.textContent = m.label + (m.parts ? ' · ' + m.part + ' sur ' + m.parts : '') + '…';
         var done = (m.step - 1 + (m.parts ? m.part / m.parts : 0)) / 6;
-        fill.style.transform = 'scaleX(' + Math.min(1, done) + ')';
+        KP.ui.prog(bar, done);
         return;
       }
       worker.terminate();

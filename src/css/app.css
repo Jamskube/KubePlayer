@@ -71,8 +71,11 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .rule{margin:28px 0;height:1px;background:rgba(255,255,255,.1)}
 .small{font-size:24px;line-height:32px}
 .sel .btn{margin-top:32px}
-.bar{margin-top:48px;width:1100px;height:8px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}
-.bar span{display:block;height:8px;background:#e6e6ec;transform-origin:0 0;transform:scaleX(0);transition:transform .4s cubic-bezier(.2,0,0,1)}
+/* Sync: one glass card (the screen's only blur) with a .kp-prog bar. */
+.syncing .head{top:300px;left:400px;width:1120px;box-sizing:border-box;padding:56px 64px;border-radius:44px}
+.syncing .head p{width:auto}
+.syncing .bar{margin-top:48px;height:8px;border-radius:4px}
+.syncing .bar>i{transition:transform .4s var(--ease)}
 .syncing .err{text-align:left}
 .syncing .retry{margin-top:24px;width:320px}
 
