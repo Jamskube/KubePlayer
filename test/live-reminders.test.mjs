@@ -11,7 +11,8 @@ lateDate.now = () => globalThis.Date.now();
 function boot(o = {}) {
   const store = {}, pushed = [], listeners = [], toasts = [], dom = { dialog: false };
   // app.js #toast as the reminder reads it: shown or not, and the text of the card it shows.
-  const card = { on: false, textContent: '', title: null, icon: null, classList: { contains: (c) => c === 'on' && card.on } };
+  // Like app.js: the card drops after opt.ms (8 s by default here); a newer card restarts the clock.
+  const card = { on: false, textContent: '', title: null, icon: null, ms: null, gen: 0, hidden: 0, classList: { contains: (c) => c === 'on' && card.on } };
   const KP = load(['live-reminders.js'], {
     Date: lateDate,
     window: { addEventListener: (t, fn, cap) => listeners.push({ t, fn, cap }) },
@@ -27,7 +28,11 @@ function boot(o = {}) {
       card.title = (opt && opt.title) || null;
       card.icon = (opt && opt.icon) || null;
       card.textContent = (card.title ? card.title + 'maintenant' : '') + m;
-    }
+      card.ms = (opt && opt.ms) || null;
+      const g = ++card.gen;
+      setTimeout(() => { if (g === card.gen) card.on = false; }, card.ms || 8000);
+    },
+    hideToast: () => { card.hidden++; card.gen++; card.on = false; }
   };
   KP.player = { stop() { throw new Error('the reminder must not stop the stream itself'); } };
   if (o.db) KP.db = o.db;
@@ -84,6 +89,28 @@ test('opening falls back to {id, name} when the channel is not in the synced lis
   listeners[0].fn({ keyCode: 13, preventDefault() {}, stopPropagation() {} });
   await flush();
   assert.deepEqual(plain(pushed), [['watch', { kind: 'live', list: [{ id: 5, name: 'Cinq' }], index: 0 }]]);
+});
+
+test('the reminder card keeps OK for 15 s and leaves at once when OK opens the channel', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
+  const db = { getIndex: () => Promise.resolve([]), getItems: () => Promise.resolve([]) };
+  const remind = (R) => R.toggle({ id: 5, name: 'Cinq' }, { title: 'X', start: Date.now() - M, end: Date.now() + 30 * M });
+  const a = boot({ db });
+  remind(a.R);
+  assert.equal(a.card.ms, 15000);
+  t.mock.timers.tick(14000);
+  let stopped = false;
+  a.listeners[0].fn({ keyCode: 13, preventDefault() {}, stopPropagation() { stopped = true; } });
+  assert.equal(stopped, true, 'still the reminder’s OK at 14 s');
+  assert.equal(a.card.hidden, 1, 'the card leaves when OK opens the channel');
+  assert.equal(a.card.on, false);
+  await flush();
+  assert.equal(a.pushed.length, 1);
+  const b = boot({ db });
+  remind(b.R);
+  t.mock.timers.tick(16000);
+  b.listeners[0].fn({ keyCode: 13, preventDefault() { throw new Error('card gone at 16 s'); }, stopPropagation() { throw new Error('card gone at 16 s'); } });
+  assert.deepEqual(b.pushed, []);
 });
 
 test('OK belongs to the screen again once the reminder card is replaced or gone', (t) => {

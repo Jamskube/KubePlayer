@@ -156,7 +156,7 @@ KP.screens.live = function () {
       html += '<div class="blk' + (i === 0 ? ' cur' : '') + bell + '" style="left:' + l + 'px;width:' + (r - l) + 'px">' + esc(e.title) + '</div>';
     });
     // An hour label under the "now" pill would be covered by it.
-    for (var h = 0; h < 4; h++) if (Math.abs(h * PX_PER_HOUR - now) > 90) html += '<span class="ltick"style="left:' + h * PX_PER_HOUR + 'px">' + E.hhmm(origin + h * 3600000) + '</span>';
+    for (var h = 0; h < 4; h++) if (Math.abs(h * PX_PER_HOUR - now) > 90) html += '<span class="ltick" style="left:' + h * PX_PER_HOUR + 'px">' + E.hhmm(origin + h * 3600000) + '</span>';
     html += '<span class="nowmark" style="left:' + now + 'px">' + E.hhmm(Date.now()) + '</span>';
     $('.timeline').innerHTML = html;
     tIdx = Math.min(tIdx, Math.max(0, tl.length - 1));

@@ -95,7 +95,7 @@ KP.screens.guide = function (arg) {
     $('.g-now').hidden = nx < 0 || nx > x(w0 + SPAN);
     $('.g-now').style.transform = 'translateX(' + nx + 'px)';
     var ticks = '';
-    for (var t = w0; t < w0 + SPAN; t += HALF) ticks += '<span class="ltick"style="left:' + x(t) + 'px">' + E.hhmm(t) + '</span>';
+    for (var t = w0; t < w0 + SPAN; t += HALF) ticks += '<span class="ltick" style="left:' + x(t) + 'px">' + E.hhmm(t) + '</span>';
     $('.g-ticks').innerHTML = ticks;
     $('.g-day').textContent = E.dayLabel(ft, now);
     info(fe, now, rem);

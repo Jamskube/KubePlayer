@@ -3,7 +3,7 @@ var KP = self.KP || (self.KP = {});
 KP.reminders = (function () {
   'use strict';
 
-  var TICK_MS = 15000, MAX = 50;
+  var TICK_MS = 15000, SHOW_MS = 15000, MAX = 50;
   var timer = null, shown = null, shownMsg = '';
 
   function same(r, chId, start) { return String(r.chId) === String(chId) && r.start === start; }
@@ -61,6 +61,7 @@ KP.reminders = (function () {
   // watched keeps its resume position.
   function open(r) {
     hide();
+    KP.app.hideToast();
     item(r).then(function (ch) { KP.app.push('watch', { kind: 'live', list: [ch], index: 0 }); });
   }
 
@@ -69,7 +70,7 @@ KP.reminders = (function () {
   function show(r) {
     shown = r;
     shownMsg = r.title + ' commence sur ' + r.chName + ' · OK : regarder';
-    KP.app.toast(shownMsg, { title: 'Rappel', icon: 'live' });
+    KP.app.toast(shownMsg, { title: 'Rappel', icon: 'live', ms: SHOW_MS });
   }
   function onCard() {
     var t = document.getElementById('toast');
