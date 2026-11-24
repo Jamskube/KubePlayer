@@ -47,6 +47,41 @@ test('person: films and series once each, newest first, crew and other media lef
   assert.deepEqual(p.works.map((w) => w.kind + ':' + w.tmdb), ['series:20', 'vod:10', 'vod:11']);
 });
 
+test('age rating: Belgium, then France, then the US; empty certifications skipped', () => {
+  const { KP } = withAnswers({});
+  const T = KP.tmdb;
+  const movie = { release_dates: { results: [
+    { iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] },
+    { iso_3166_1: 'BE', release_dates: [{ certification: '' }] },
+    { iso_3166_1: 'FR', release_dates: [{ certification: '' }, { certification: '12' }] }
+  ] } };
+  assert.deepEqual(plain(T.certification(movie, false)), { country: 'FR', cert: '12' });
+  assert.equal(T.certLabel(T.certification(movie, false)), '-12');
+  const tv = { content_ratings: { results: [{ iso_3166_1: 'US', rating: 'TV-MA' }, { iso_3166_1: 'BE', rating: 'AL' }] } };
+  assert.equal(T.certLabel(T.certification(tv, true)), 'Tous publics');
+  assert.equal(T.certLabel(T.certification({ content_ratings: { results: [{ iso_3166_1: 'US', rating: 'TV-MA' }] } }, true)), 'TV-MA (US)');
+  assert.equal(T.certification({}, false), null);
+  assert.equal(T.certLabel(null), '');
+});
+
+test('details: vote, rating, saga and recommendations in one request; /similar only when there are none', async () => {
+  const { KP, asked } = withAnswers({
+    '/movie/5/similar': { results: [{ id: 8, title: 'Sim', release_date: '2010-01-01' }] },
+    '/movie/5?': { vote_average: 7.4, vote_count: 900, belongs_to_collection: { id: 3, name: 'Saga X' }, recommendations: { results: [] }, release_dates: { results: [] } },
+    '/movie/6?': { vote_average: 6, recommendations: { results: [{ id: 9, title: 'Rec', poster_path: '/r.jpg' }] } },
+    '/collection/3': { name: 'Saga X', parts: [{ id: 2, title: 'Deux', release_date: '2005-01-01' }, { id: 1, title: 'Un', release_date: '2001-01-01' }, { id: 4, title: 'À venir' }] }
+  });
+  const d = plain(await KP.tmdb.details('vod', 5));
+  assert.equal(d.vote, 7.4);
+  assert.deepEqual(d.collection, { id: 3, name: 'Saga X' });
+  assert.deepEqual(d.similar.map((w) => w.tmdb), [8]);
+  assert.ok(asked[0].includes('append_to_response=release_dates,recommendations'));
+  const d6 = plain(await KP.tmdb.details('vod', 6));
+  assert.deepEqual(d6.similar, [{ tmdb: 9, title: 'Rec', year: '', poster: 'https://image.tmdb.org/t/p/w185/r.jpg' }]);
+  assert.equal(asked.filter((u) => u.includes('/movie/6/similar')).length, 0);
+  assert.deepEqual(plain(await KP.tmdb.collection(3)).parts.map((p) => p.tmdb), [1, 2, 4], 'release order, undated last');
+});
+
 test('sync keeps the TMDB id on items and in the search index, only when the panel gives one', () => {
   const KP = load(['xtream.js', 'search.js']);
   assert.equal(KP.xtream.slimVod({ stream_id: 1, name: 'F', tmdb: '1220564' }).tmdb, 1220564);

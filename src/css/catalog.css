@@ -1,1 +1,37 @@
 /* catalog zone (docs/sprints/orchestration-parity.md): styles of this builder; may override app.css. */
+
+/* Watched tick, on a poster or an episode thumbnail. */
+.tick{position:absolute;top:10px;right:10px;width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;color:#0d0e12;background:rgba(244,244,248,.92)}
+.tick svg{stroke-width:2.6}
+.ep .tick{top:14px;right:14px}
+
+/* Fiche: age rating and "Vu" badges in the meta line, the active state of an icon toggle, the focused button's name. */
+.cert{display:inline-flex;align-items:center;gap:6px;height:32px;box-sizing:border-box;padding:0 10px;margin-left:10px;border-radius:8px;box-shadow:inset 0 0 0 2px rgba(196,198,208,.6);font-size:24px;line-height:28px;font-weight:500}
+.btn.icon.on{background:rgba(255,255,255,.26)}
+.ahint{height:32px;margin-top:12px;font-size:24px;line-height:32px}
+
+/* Rows under a fiche (catalog-rows.js KP.sheetRows) and under the home rows: one column, lifted as a block. */
+.below,.more{position:absolute;top:1100px;left:192px;width:1728px;transition:transform .3s cubic-bezier(.2,0,0,1)}
+.below .castrow,.more .castrow{position:relative;top:0;left:0;height:400px;transform:none}
+.more{top:1080px}
+.more .castrow{height:360px}
+.home .latest,.home .resume{transition:transform .3s cubic-bezier(.2,0,0,1)}
+.home .hero{transition:opacity .4s cubic-bezier(.2,0,0,1),transform .3s cubic-bezier(.2,0,0,1)}
+.slot.logo .poster{width:224px;height:126px;border-radius:16px;background:#1b1d24}
+.slot.logo .poster img{object-fit:contain;padding:14px;box-sizing:border-box}
+.slot.logo .pn{width:224px}
+.prow .slot{gap:6px}
+
+/* Grid: sort chip and the current letter, top right next to the clock. */
+.sortbar{position:absolute;top:40px;right:200px;height:56px;display:flex;align-items:center;gap:20px}
+.az{display:flex;align-items:center;gap:14px;font-size:24px;line-height:32px}
+.az b{min-width:56px;height:56px;border-radius:28px;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:500;color:#f6f6fa;background:rgba(255,255,255,.12)}
+
+/* Série: the Info hint at the end of the seasons line. */
+.shint{margin-left:12px;font-size:24px;line-height:32px;white-space:nowrap}
+
+/* Info menu (catalog-rows.js KP.catmenu). */
+.kmenu{position:absolute;top:0;left:0;width:1920px;height:1080px;z-index:9;display:flex;align-items:center;justify-content:center;background:rgba(8,9,12,.78)}
+.kmenu-box{width:640px;padding:48px 56px;border-radius:44px;display:flex;flex-direction:column;gap:16px;background:#14151b;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 30px 80px rgba(0,0,0,.6)}
+.kmenu-box h2{margin-bottom:12px;font-size:44px;line-height:52px;font-weight:400;letter-spacing:-.02em;color:#f6f6fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kmenu-box .btn{justify-content:flex-start}

@@ -1,5 +1,6 @@
 // TMDB (themoviedb.org) with the owner's personal key, typed in Réglages > Lecture and kept on the TV only.
-// Used for trailers (trailer.js), the cast row and the actor page (FR-16). Nothing here works without a key.
+// Used for trailers (trailer.js), the cast row and the actor page (FR-16), the age rating, vote, similar titles
+// and saga of a fiche. Nothing here works without a key. IMDb ratings would need another service's key (OMDb).
 var KP = self.KP || (self.KP = {});
 KP.tmdb = (function () {
   'use strict';
@@ -59,5 +60,54 @@ KP.tmdb = (function () {
     });
   }
 
-  return { enabled: enabled, testKey: testKey, videos: videos, cast: cast, person: person, img: img };
+  // Age rating, Belgium first, then France, then the United States: { country, cert } or null.
+  var CERT_COUNTRIES = ['BE', 'FR', 'US'];
+  function certification(j, tv) {
+    var res = ((tv ? j && j.content_ratings : j && j.release_dates) || {}).results || [];
+    for (var i = 0; i < CERT_COUNTRIES.length; i++) {
+      var row = res.filter(function (r) { return r.iso_3166_1 === CERT_COUNTRIES[i]; })[0], cert = '';
+      if (row && tv) cert = row.rating || '';
+      else if (row) (row.release_dates || []).some(function (d) { return (cert = String(d.certification || '').trim()); });
+      if (cert) return { country: CERT_COUNTRIES[i], cert: cert };
+    }
+    return null;
+  }
+  // "12" → "-12" (French usage), "U"/"TP"/"AL" → "Tous publics"; other countries' labels keep their country.
+  function certLabel(c) {
+    if (!c) return '';
+    if (/^(U|TP|AL|ALL|KT|KT\/EA)$/i.test(c.cert)) return 'Tous publics';
+    if (/^\d+$/.test(c.cert)) return '-' + c.cert;
+    return c.cert + (c.country === 'US' ? ' (US)' : '');
+  }
+
+  function works(list) {
+    return (list || []).map(function (r) {
+      return { tmdb: r.id, title: r.title || r.name || '', year: String(r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path) };
+    });
+  }
+
+  // One request for the fiche: { vote (0-10), cert, collection: { id, name } | null, similar: works }.
+  // Recommendations first; TMDB's /similar only when it has none.
+  function details(kind, id) {
+    var tv = kindPath(kind) === 'tv', base = '/' + kindPath(kind) + '/' + encodeURIComponent(id);
+    return get(base, 'language=fr-FR&append_to_response=' + (tv ? 'content_ratings' : 'release_dates') + ',recommendations').then(function (j) {
+      j = j || {};
+      var out = { vote: Number(j.vote_average) || 0, votes: Number(j.vote_count) || 0, cert: certification(j, tv),
+        collection: !tv && j.belongs_to_collection ? { id: j.belongs_to_collection.id, name: j.belongs_to_collection.name || '' } : null,
+        similar: works((j.recommendations || {}).results) };
+      if (out.similar.length) return out;
+      return get(base + '/similar', 'language=fr-FR').then(function (s) { out.similar = works(s && s.results); return out; }, function () { return out; });
+    });
+  }
+
+  // A saga's films in release order: { name, parts: works }.
+  function collection(id) {
+    return get('/collection/' + encodeURIComponent(id), 'language=fr-FR').then(function (j) {
+      var parts = works(j && j.parts).sort(function (a, b) { return (a.year || '9999') < (b.year || '9999') ? -1 : (a.year || '9999') > (b.year || '9999') ? 1 : 0; });
+      return { name: (j && j.name) || '', parts: parts };
+    });
+  }
+
+  return { enabled: enabled, testKey: testKey, videos: videos, cast: cast, person: person, img: img,
+    details: details, collection: collection, certification: certification, certLabel: certLabel };
 })();

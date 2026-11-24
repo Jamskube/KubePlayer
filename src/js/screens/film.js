@@ -1,7 +1,7 @@
-// Fiche film. arg: a synced film { id, name, icon, rating, ext, added }.
+// Fiche film. arg: a synced film { id, name, icon, rating, ext, added, tmdb }.
 KP.screens.film = function (it) {
   'use strict';
-  var A = KP.app, F = KP.fmt, I = KP.icons, esc = A.esc;
+  var A = KP.app, F = KP.fmt, I = KP.icons, C = KP.catlib, esc = A.esc;
   var n = F.title(it.name);
   var el = document.createElement('div');
   el.className = 'scr film';
@@ -10,10 +10,11 @@ KP.screens.film = function (it) {
     '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
     '<div class="clock glass"></div>' +
     '<section class="sheet"><span class="c2 kicker">Film</span><h1>' + esc(n.title) + '</h1><div class="c2 meta"></div>' +
-    '<p class="c2 plot"></p><div class="who"></div><div class="acts"></div>' +
+    '<p class="c2 plot"></p><div class="who"></div><div class="acts"></div><p class="c3 ahint"></p>' +
     '<div class="progress" hidden><div class="track"><span></span></div><span class="c3 left"></span></div></section>';
   var $ = function (s) { return el.querySelector(s); };
-  var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = false, stopClock = null, cast = null, zone = 'acts';
+  var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = false, stopClock = null, zone = 'acts';
+  var extras = KP.sheetExtras('vod', el), tm = null, versions = [], seen = C.isWatched('vod', it.id), hidden = C.isHidden('vod', it.id);
   if (it.icon) $('.art').style.backgroundImage = 'url("' + encodeURI(it.icon) + '")';
 
   function paintInfo() {
@@ -22,8 +23,12 @@ KP.screens.film = function (it) {
     var year = n.year || String(inf.releasedate || inf.release_date || '').slice(0, 4);
     var dur = Number(inf.duration_secs) || F.seconds(inf.duration);
     var r = Number(inf.rating) || it.rating;
+    var cert = tm && KP.tmdb.certLabel(tm.cert);
     $('.meta').innerHTML = '<span>' + [year, dur ? F.duration(dur) : ''].filter(Boolean).join(' · ') + '</span>' +
-      (r ? (year || dur ? '<span class="sep">·</span>' : '') + I.star + '<span>' + F.rating(r) + '</span>' : '');
+      (r ? (year || dur ? '<span class="sep">·</span>' : '') + I.star + '<span>' + F.rating(r) + '</span>' : '') +
+      (tm && tm.votes ? '<span class="sep">·</span><span>TMDB ' + F.rating(tm.vote) + '</span>' : '') +
+      (cert ? '<span class="cert">' + esc(cert) + '</span>' : '') +
+      (seen ? '<span class="cert">' + I.check + 'Vu</span>' : '');
     $('.plot').textContent = inf.plot || inf.description || '';
     var rows = [];
     if (inf.director) rows.push('<span class="c3">Réalisation</span><span class="c2">' + esc(inf.director) + '</span>');
@@ -43,18 +48,30 @@ KP.screens.film = function (it) {
       list.push({ html: I.restart + 'Depuis le début', run: function () { play(0); } });
     } else list.push({ html: I.play + 'Regarder', run: function () { play(0); } });
     if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer + 'Bande-annonce', run: function () { KP.trailer.show('vod', tmdbId, trailer, F.title(it.name).title); } });
-    list.push({ html: I.heart, icon: true, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
+    if (versions.length) {
+      var other = C.nextVersion(versions, it.id);
+      list.push({ html: C.ico.version + 'Version · ' + esc(other.label), run: function () { C.switchVersion('vod', other); } });
+    }
+    list.push({ html: I.heart, icon: true, fav: fav, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
+    list.push({ html: C.ico.check, icon: true, on: seen, label: seen ? 'Marquer comme non vu' : 'Marquer comme vu', run: toggleSeen });
+    list.push({ html: C.ico.hide, icon: true, on: hidden, label: hidden ? 'Afficher de nouveau ce titre' : 'Masquer ce titre', run: toggleHidden });
     $('.acts').innerHTML = list.map(function (a) {
-      return '<button class="btn' + (a.icon ? ' icon' + (fav ? ' fav' : '') : '') + '"' + (a.label ? ' aria-label="' + a.label + '"' : '') + '>' + a.html + '</button>';
+      return '<button class="btn' + (a.icon ? ' icon' + (a.fav ? ' fav' : a.on ? ' on' : '') : '') + '"' + (a.label ? ' aria-label="' + a.label + '"' : '') + '>' + a.html + '</button>';
     }).join('');
     acts = list;
     cur = Math.min(cur, list.length - 1);
-    A.focus($('.acts').children, cur);
+    focusActs(zone === 'acts' ? cur : -1);
     $('.progress').hidden = !resume;
     if (resume) {
       $('.progress .track span').style.width = (resume.dur ? Math.round(resume.pos / resume.dur * 100) : 0) + '%';
       $('.left').textContent = resume.dur ? 'reste ' + F.duration((resume.dur - resume.pos) / 1000) : '';
     }
+  }
+
+  // An icon button says what it does under the row while it has the focus.
+  function focusActs(i) {
+    A.focus($('.acts').children, i);
+    $('.ahint').textContent = i >= 0 && acts[i] && acts[i].label || '';
   }
 
   function play(from) {
@@ -67,35 +84,48 @@ KP.screens.film = function (it) {
       A.toast(f ? 'Ajouté aux favoris' : 'Retiré des favoris');
     });
   }
+  function toggleSeen() {
+    seen = !seen;
+    C.setWatched(['vod:' + it.id], seen);
+    buildActs();
+    paintInfo();
+    A.toast(seen ? 'Marqué comme vu' : 'Marqué comme non vu');
+  }
+  function toggleHidden() {
+    hidden = C.toggleHidden('vod', it.id);
+    buildActs();
+    A.toast(hidden ? 'Titre masqué : il n’apparaît plus dans les listes ni à l’accueil' : 'Le titre apparaît de nouveau');
+  }
 
   return {
     el: el,
     enter: function () {
       stopClock = A.clock(el);
       Promise.all([
-        KP.db.resume.get('vod', it.id), KP.db.favs.has('vod', it.id), A.info('vod', it.id)
+        KP.db.resume.get('vod', it.id), KP.db.favs.has('vod', it.id), A.info('vod', it.id), C.versions('vod', it)
       ]).then(function (r) {
         resume = r[0] || null;
         fav = r[1];
         inf = r[2].info || {};
+        versions = r[3];
         paintInfo();
         buildActs();
-        if (!cast) { cast = KP.cast('vod', tmdbId); el.appendChild(cast.el); cast.load(); }
+        if (!extras.rows()) extras.load(tmdbId, function (d) { tm = d; paintInfo(); });
       });
       buildActs();
     },
     leave: function () { if (stopClock) stopClock(); },
     key: function (act) {
-      if (zone === 'cast') {
-        if (!cast.key(act)) { zone = 'acts'; el.classList.remove('low'); cast.paint(false); A.focus($('.acts').children, cur); }
+      if (zone === 'below') {
+        if (!extras.rows().key(act)) { zone = 'acts'; focusActs(cur); }
         return true;
       }
       if (act === 'back') return false;
-      if (act === 'down' && cast && cast.has()) { zone = 'cast'; el.classList.add('low'); A.focus($('.acts').children, -1); cast.paint(true); return true; }
+      if (act === 'down' && extras.has()) { zone = 'below'; focusActs(-1); extras.rows().enter(); return true; }
       if (act === 'left') cur = Math.max(0, cur - 1);
       else if (act === 'right') cur = Math.min(acts.length - 1, cur + 1);
       else if (act === 'enter' && acts[cur]) acts[cur].run();
-      A.focus($('.acts').children, cur);
+      focusActs(cur);
       return true;
     }
   };

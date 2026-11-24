@@ -14,21 +14,15 @@ KP.screens.actor = function (who) {
   var $ = function (s) { return el.querySelector(s); };
   var strip = $('.strip'), works = [], cards = [], idx = 0, stopClock = null;
 
-  // TMDB id → { row, type } for the synced catalog. ponytail: rebuilt per page; cache it if the page feels slow.
-  function catalog() {
-    return Promise.all([KP.db.getIndex('vod'), KP.db.getIndex('series')]).then(function (ix) {
-      var map = {};
-      [['vod', ix[0]], ['series', ix[1]]].forEach(function (t) {
-        t[1].forEach(function (r) { var k = t[0] + r[3]; if (r[3] && !map[k]) map[k] = { type: t[0], id: r[1], cat: r[2] }; });
-      });
-      return map;
-    });
-  }
-
   function load() {
-    Promise.all([KP.tmdb.person(who.id), catalog()]).then(function (r) {
-      var p = r[0], map = r[1];
-      works = p.works.map(function (w) { var hit = map[w.kind + w.tmdb]; return hit ? { w: w, hit: hit } : null; }).filter(Boolean);
+    var C = KP.catlib;
+    Promise.all([KP.tmdb.person(who.id), C.tmdbMap('vod'), C.tmdbMap('series'), KP.db.getMeta()]).then(function (r) {
+      var p = r[0], maps = { vod: r[1], series: r[2] }, langs = r[3] && r[3].langs;
+      // One card per work; it opens the version in the owner's first synced language (FR-16).
+      works = p.works.map(function (w) {
+        var vs = maps[w.kind][w.tmdb], v = vs && C.pickVersion(vs, langs);
+        return v ? { w: w, hit: { type: w.kind, id: v.id, cat: v.cat } } : null;
+      }).filter(Boolean);
       if (!who.photo && p.photo) $('.face').innerHTML = '<img src="' + esc(p.photo) + '" alt="">';
       $('.sub').textContent = works.length ? (works.length > 1 ? works.length + ' titres sur votre abonnement' : '1 titre sur votre abonnement') :
         'Aucun de ses films ou séries n’est sur votre abonnement.';
@@ -43,11 +37,7 @@ KP.screens.actor = function (who) {
   }
 
   // The panel's own item gives the poster and what the fiche needs (ext, rating…).
-  function item(x) {
-    return KP.db.getItems(x.hit.type, x.hit.cat).then(function (list) {
-      return list.filter(function (it) { return it.id === x.hit.id; })[0] || null;
-    });
-  }
+  function item(x) { return KP.catlib.item(x.hit.type, x.hit); }
   function poster(x, card) {
     item(x).then(function (it) {
       x.it = it;
