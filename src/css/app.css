@@ -212,7 +212,9 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .chips .chiprow{display:flex;gap:12px;padding:16px 0 0 30px;transition:transform .2s cubic-bezier(.2,0,0,1)}
 .grid{position:absolute;top:508px;left:160px;width:1760px;height:572px;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,#000 66%,rgba(0,0,0,0) 100%)}
 .cells{position:relative;top:24px;left:16px;transition:transform .2s cubic-bezier(.2,0,0,1)}
-.cell{position:absolute;top:16px;left:16px}
+.cell{position:absolute;top:16px;left:16px;transition:opacity .2s}
+/* Rows above the focused one fade while they slide up, instead of showing cut under the chips (catalog.js). */
+.cell.gone{opacity:0}
 .poster.big{width:209px;height:314px;border-radius:16px}
 .cell.focus .poster{transform:translateY(-8px) scale(1.08);box-shadow:0 0 0 4px #f4f4f8,0 32px 60px -12px rgba(0,0,0,.72),0 10px 22px -6px rgba(0,0,0,.42)}
 .cell.focus{z-index:2}

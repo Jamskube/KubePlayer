@@ -61,7 +61,11 @@ KP.screens.catalog = function (arg) {
     }
     cells.style.transform = 'translateY(' + -row * ROW_H + 'px)';
     var list = cells.children;
-    for (var k = 0; k < list.length; k++) list[k].classList.toggle('focus', zone === 'grid' && Number(list[k].getAttribute('data-i')) === idx);
+    for (var k = 0; k < list.length; k++) {
+      var at = Number(list[k].getAttribute('data-i'));
+      list[k].classList.toggle('focus', zone === 'grid' && at === idx);
+      list[k].classList.toggle('gone', Math.floor(at / COLS) < row);
+    }
   }
 
   function peek() {

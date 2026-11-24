@@ -110,6 +110,9 @@ KP.sheetRows = function (root, rows) {
 
   function shown() { return rows.filter(function (r) { return r.has(); }); }
   function lift(k) {
+    // OK on an actor opens their page before the row repaints: off screen offsetTop reads 0, and the
+    // fiche would come back pushed down. The lift already in place is the right one to come back to.
+    if (!box.isConnected) return;
     var y = k < 0 ? '' : 'translateY(' + -(box.offsetTop - ROW_TOP + k * ROW_H) + 'px)';
     Array.prototype.forEach.call(root.querySelectorAll(MOVED), function (e) { e.style.transform = y; });
     // The lifted fiche fades under the top edge (.kp-edge, catalog.css).
