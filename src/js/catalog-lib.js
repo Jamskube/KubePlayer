@@ -84,6 +84,11 @@ KP.catlib = (function () {
   // right; either way its left edge is projected towards the screen's left like an ambilight, so it never stops
   // short. The projection is the picture's left strip drawn into an 8x48 canvas and stretched by CSS: the upscaling
   // is the blur, no filter on a large surface. Drawing an image needs no CORS (only reading pixels does).
+  // A TMDB picture at the size its slot needs (the panel often gives w600_and_h900: 600x900 decoded and uploaded to
+  // the TV's GPU for a 150 or 209 px poster). Other hosts are left as they are.
+  var TMDB_SIZE = /(image\.tmdb\.org\/t\/p\/)[^/]+\//;
+  function thumb(url, size) { return url ? String(url).replace(TMDB_SIZE, '$1' + size + '/') : url; }
+
   // The owner's category order per type (local key `catOrder`: ids, set by moving a chip). Categories it does not
   // list (new on the panel, or hidden when the order was saved) follow, in the panel's order.
   function orderCats(type, list) {
@@ -132,7 +137,7 @@ KP.catlib = (function () {
       box.insertBefore(twin, art.nextSibling);
       slots = box.kpSlots = [art, twin].map(function (a) {
         var c = document.createElement('canvas');
-        c.className = 'amb';
+        c.className = 'proj';
         c.width = 8;
         c.height = 48;
         box.insertBefore(c, box.firstChild);
@@ -153,7 +158,7 @@ KP.catlib = (function () {
       if (box.kpTok !== tok || !loaded || !waited) return;
       next.art.style.backgroundImage = 'url("' + encodeURI(url) + '")';
       next.art.className = 'art shown' + (wide ? '' : ' poster-art');
-      next.amb.className = 'amb' + (wide ? ' wide' : '');
+      next.amb.className = 'proj' + (wide ? ' wide' : '');
       if (!failed) {
         var x = next.amb.getContext('2d');
         x.clearRect(0, 0, 8, 48);
@@ -165,7 +170,11 @@ KP.catlib = (function () {
       live.amb.classList.remove('shown');
       box.kpLive = 1 - box.kpLive;
     }
-    img.onload = function () { loaded = true; show(); };
+    // decode() decodes off the main thread; without it drawImage (and the first paint) decode a 1280 px JPEG on it.
+    img.onload = function () {
+      if (img.decode) img.decode().then(function () { loaded = true; show(); }, function () { loaded = true; show(); });
+      else { loaded = true; show(); }
+    };
     img.onerror = function () { loaded = failed = true; show(); };
     if (!waited) setTimeout(function () { waited = true; show(); }, wait != null ? wait : live.url ? POSTER_WAIT_UP : POSTER_WAIT);
     img.src = url;
@@ -405,6 +414,6 @@ KP.catlib = (function () {
     hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
-    langTag: langTag, langChip: langChip, rateChip: rateChip, setArt: setArt, POSTER_WAIT_UP: POSTER_WAIT_UP, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, POSTER_WAIT_UP: POSTER_WAIT_UP, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

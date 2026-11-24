@@ -45,7 +45,7 @@ KP.screens.actor = function (who) {
     item(x).then(function (it) {
       x.it = it;
       var p = card.querySelector('.poster');
-      if (it && it.icon) p.insertAdjacentHTML('beforeend', '<img src="' + esc(it.icon) + '" alt="">');
+      if (it && it.icon) p.insertAdjacentHTML('beforeend', '<img src="' + esc(KP.catlib.thumb(it.icon, 'w185')) + '" alt="">');
       else p.classList.remove('kp-skel');
     }, function () { card.querySelector('.poster').classList.remove('kp-skel'); });
   }

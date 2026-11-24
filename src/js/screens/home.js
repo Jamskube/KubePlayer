@@ -25,6 +25,7 @@ KP.screens.home = function () {
   KP.glassCat.skel(el);
   var cat = null, type = 'vod', items = [], slots = [], resumes = [], cards = [];
   var zone = 'acts', idx = { acts: 0, row: 0, resume: 0 }, featured = 0;
+  var HERO_REST_MS = 200, heroTimer = null;
   var rotate = true, timer = null, stopClock = null, heroGen = 0, F = KP.fmt, C = KP.catlib, menu = null;
   // Rows under the fold, built from local data: recent channels (`recentLive`, written by the player), then the
   // top-rated titles and the decades (precomputed once per sync, catalog-lib.js homeRows).
@@ -149,7 +150,7 @@ KP.screens.home = function () {
     strip.innerHTML = items.map(function (it) {
       var t = F.title(it.name).title;
       return '<div class="slot"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(t) + '</span>' +
-        (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + '</span><span class="mark"></span></div>';
+        (it.icon ? '<img src="' + esc(C.thumb(it.icon, 'w185')) + '" alt="">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + '</span><span class="mark"></span></div>';
     }).join('');
     slots = Array.prototype.slice.call(strip.children);
   }
@@ -174,7 +175,7 @@ KP.screens.home = function () {
         var title = r.type === 'vod' ? F.title(r.name).title : parts[0], ep = parts.slice(1).join(' · ');
         var left = r.dur ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : '';
         var sub = r.type === 'vod' ? 'Film' + (left ? ' · ' + left : '') : ep + (next ? ' · à suivre' : left ? ' · ' + left : '');
-        return '<button class="ct"><span class="thumb">' + (r.icon ? '<img src="' + esc(r.icon) + '" alt="">' : '') + '</span>' +
+        return '<button class="ct"><span class="thumb">' + (r.icon ? '<img src="' + esc(C.thumb(r.icon, 'w185')) + '" alt="">' : '') + '</span>' +
           '<span class="ctx"><span class="ctt">' + esc(title) + '</span><span class="cts">' + esc(sub) + '</span>' +
           (next ? '' : C.prog(r.pos, r.dur)) + '</span></button>';
       }).join('');
@@ -260,8 +261,10 @@ KP.screens.home = function () {
       else if (act === 'up') zone = hasResume ? 'resume' : 'acts';
       else if (act === 'down' && moreShown().length) { zone = 'more'; mIdx = 0; }
       else if (act === 'enter') { open(items[idx.row]); return true; }
-      // Moving in the row shows that title at once (FR-18).
-      if (zone === 'row' && idx.row !== featured) paintHero(idx.row, false);
+      // Moving in the row shows that title once the focus rests (FR-18): a held arrow must not fire an info request
+      // and a backdrop per poster.
+      clearTimeout(heroTimer);
+      if (zone === 'row' && idx.row !== featured) heroTimer = setTimeout(function () { if (zone === 'row') paintHero(idx.row, false); }, HERO_REST_MS);
     } else if (zone === 'resume') {
       if (act === 'left') { if (idx.resume === 0) zone = 'rail'; else idx.resume--; }
       else if (act === 'right') idx.resume = Math.min(resumes.length - 1, idx.resume + 1);
@@ -298,7 +301,7 @@ KP.screens.home = function () {
         schedule();
       }).then(buildMore);
     },
-    leave: function () { stopClock(); clearTimeout(timer); if (menu) { menu.close(); menu = null; } },
+    leave: function () { stopClock(); clearTimeout(timer); clearTimeout(heroTimer); if (menu) { menu.close(); menu = null; } },
     key: key
   };
 };

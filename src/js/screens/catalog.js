@@ -90,7 +90,7 @@ KP.screens.catalog = function (arg) {
         var it = items[i];
         html += '<div class="cell" data-i="' + i + '" style="transform:translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)">' +
           '<span class="poster big kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
-          (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + C.langChip(it.name) + C.rateChip(it.rating) + (type === 'vod' && seen['vod:' + it.id] ? C.TICK : '') + '</span></div>';
+          (it.icon ? '<img src="' + esc(C.thumb(it.icon, 'w342')) + '" alt="">' : '') + C.langChip(it.name) + C.rateChip(it.rating) + (type === 'vod' && seen['vod:' + it.id] ? C.TICK : '') + '</span></div>';
       }
       cells.innerHTML = html;
     }

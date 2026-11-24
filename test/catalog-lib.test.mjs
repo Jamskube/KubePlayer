@@ -154,3 +154,11 @@ test('orderCats: the saved order first, unknown categories after in panel order;
   assert.deepEqual(store.catOrder.series, [4, 2]);
   assert.deepEqual(store.catOrder.vod, [3, '1'], 'other types kept');
 });
+
+test('thumb: a TMDB picture at the asked size, other hosts untouched', () => {
+  const { C } = lib();
+  assert.equal(C.thumb('https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg', 'w342'), 'https://image.tmdb.org/t/p/w342/a.jpg');
+  assert.equal(C.thumb('http://image.tmdb.org/t/p/original/b.png', 'w185'), 'http://image.tmdb.org/t/p/w185/b.png');
+  assert.equal(C.thumb('http://panel.example/t/p/x/c.jpg', 'w185'), 'http://panel.example/t/p/x/c.jpg');
+  assert.equal(C.thumb('', 'w185'), '');
+});
