@@ -139,9 +139,9 @@ KP.player = (function () {
 
   // avplay type 1 is a picture subtitle (DVB, PGS): its "text" is raw data, never shown. Control characters
   // in a text cue mean the same, except the ending the Tizen 9 firmware puts on every text cue (CR then NUL),
-  // which once made every film's subtitles pass for pictures.
+  // which once made every film's subtitles pass for pictures. A <br> in the cue is a line break (the app drops tags).
   function subtitleEvent(ms, text, type) {
-    var t = String(text == null ? '' : text).replace(/[\u0000\s]+$/, '').replace(/\r\n?/g, '\n'), image = Number(type) === 1 || /[\u0000-\u0008\u000e-\u001f]/.test(t);
+    var t = String(text == null ? '' : text).replace(/[\u0000\s]+$/, '').replace(/\r\n?|<br\s*\/?>/gi, '\n'), image = Number(type) === 1 || /[\u0000-\u0008\u000e-\u001f]/.test(t);
     return { text: image ? '' : t, ms: Number(ms) || 0, image: image };
   }
 

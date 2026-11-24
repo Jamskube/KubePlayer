@@ -311,12 +311,14 @@ test('picture subtitles (type 1) and binary text never reach the screen as text'
   // Tizen 9 ends each text cue with CR and NUL, and gives the type as a string (measured on the TV, 2026-11-24).
   av.listener.onsubtitlechange('2333', 'Zentropa présente\r\u0000', '0');
   av.listener.onsubtitlechange('1500', 'Une ligne\r\nDeux lignes\r\u0000', '0');
+  av.listener.onsubtitlechange('2667', 'Pourquoi tu veux plus<br>qu\'on t\'appelle<BR/>Man ?\r\u0000', '0');
   assert.deepEqual(subs, [
     { text: 'Bonjour', ms: 2000, image: false },
     { text: '', ms: 3000, image: true },
     { text: '', ms: 1000, image: true },
     { text: 'Zentropa présente', ms: 2333, image: false },
-    { text: 'Une ligne\nDeux lignes', ms: 1500, image: false }
+    { text: 'Une ligne\nDeux lignes', ms: 1500, image: false },
+    { text: 'Pourquoi tu veux plus\nqu\'on t\'appelle\nMan ?', ms: 2667, image: false }
   ]);
   player.stop();
 });
