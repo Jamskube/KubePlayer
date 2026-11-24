@@ -359,6 +359,9 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .pin .pnote{margin:6px 0 0 8px;font-size:24px;line-height:32px}
 .row{height:80px;flex-shrink:0;box-sizing:border-box;padding:0 24px;border-radius:24px;display:flex;align-items:center;gap:18px;font-size:28px;font-weight:500;text-align:left}
 .row .sub{margin-left:auto;font-size:24px;font-weight:400;color:#9a9ca8;white-space:nowrap}
+.row .chev{margin-left:auto;font-size:36px;line-height:36px;font-weight:300;color:#9a9ca8}
+.row .sub+.chev{margin-left:0}
+.row.focus .chev{color:#55575f}
 .row .dot{width:28px;height:28px;flex-shrink:0;box-sizing:border-box;border-radius:14px;background:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
 .row.picked .dot{box-shadow:inset 0 0 0 8px #e6e6ec}
 .row.focus{transform:scale(1.02);color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.7),0 18px 40px rgba(0,0,0,.55)}

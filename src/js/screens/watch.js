@@ -46,7 +46,7 @@ KP.screens.watch = function (arg) {
   var $ = function (s) { return el.querySelector(s); };
   var osd = $('.osd'), wait = $('.wait'), subs = $('.subs'), panel = $('.panel'), up = $('.upnext'), skipEl = $('.skip'), ask = $('.ask'), sinfo = $('.sinfo');
   var btns = live ? [] : [$('.b-start'), $('.b-rew'), $('.pp'), $('.b-fwd'), $('.b-opts')];
-  var osdTimer = null, subTimer = null, offs = [], target = -1, ended = false, zone = 'ctl', bIdx = 2, rows = [], rIdx = 0, stopClocks = [], epgGen = 0, epgFor = null, epgNow = null, subsOn = false;
+  var osdTimer = null, subTimer = null, offs = [], target = -1, ended = false, zone = 'ctl', bIdx = 2, rows = [], rIdx = 0, cat = null, stopClocks = [], epgGen = 0, epgFor = null, epgNow = null, subsOn = false;
   // Next episode (FR-4): upState is '' until the card shows, 'on' while it counts down, 'off' once dismissed.
   var UP_S = 10, nextEp = null, prevEp = null, curEp = null, upState = '', upLeft = 0, upTimer = null;
   // Sleep timer { min, end, quit }: one object shared by the live screen and its Recommencer replay (arg.sleep).
@@ -579,6 +579,9 @@ KP.screens.watch = function (arg) {
   }
 
   // Options panel. Rows: { sec, kind, value, text, sub, on }; on undefined = an action row (no radio dot).
+  // A row's section, gathered into the category it is listed under on the panel's first level.
+  var CATS = { Programme: 'Lecture', 'Chaîne': 'Lecture', 'Épisode': 'Lecture', Version: 'Lecture', 'Format d’image': 'Image',
+    'Sous-titres en ligne': 'Sous-titres', 'Minuterie de veille': 'Minuterie' };
   function buildRows() {
     var tracks = P.getTracks(), fit = (A.load('fits') || {})[fitKey()] || S.fit || 'auto';
     var audio = tracks.filter(function (t) { return t.type === 'AUDIO'; }), text = tracks.filter(function (t) { return t.type === 'TEXT'; });
@@ -617,24 +620,32 @@ KP.screens.watch = function (arg) {
       add('Minuterie de veille', 'sleep', m, m ? m + ' min' : 'Désactivée', m && m === sl.min ? 'reste ' + L.sleepLeftMin(sl.end, Date.now()) + ' min' : '', m === sl.min);
     });
     add('Infos', 'info', 0, sinfo.hidden ? 'Afficher les infos du flux' : 'Masquer les infos du flux');
-    rows = out;
+    // Two levels: the categories with their current choice, then the rows of the one opened (cat).
+    var groups = [], by = {};
+    out.forEach(function (r) { var c = CATS[r.sec] || r.sec; if (!by[c]) { by[c] = []; groups.push(c); } by[c].push(r); });
+    if (cat && !by[cat]) cat = null;
+    rows = cat ? by[cat] : groups.map(function (c) {
+      if (c === 'Infos') return by[c][0];
+      var on = by[c].filter(function (r) { return r.on; })[0];
+      return { sec: '', kind: 'cat', value: c, text: c, sub: on ? on.text : '' };
+    });
     return { audio: audio, text: text };
   }
   function renderPanel() {
-    var t = buildRows(), html = '<h2>Options</h2>', last = '';
+    var t = buildRows(), html = '<h2>' + esc(cat || 'Options') + '</h2>', last = '';
+    // Section titles only where a category holds several (Sous-titres and Sous-titres en ligne, Épisode and Version).
+    var multi = !!cat && rows.some(function (r) { return r.sec !== rows[0].sec; });
     rows.forEach(function (r) {
       if (r.sec !== last) {
-        if (last === 'Format d’image') {
-          html += '<p class="c3 pnote">Retenu pour ' + (arg.kind === 'episode' ? 'cette série' : replay ? 'le replay' : live ? 'le direct' : 'ce film') + '. Par défaut : Réglages › Lecture.</p>';
-          if (!t.audio.length && !t.text.length) html += '<p class="c3 pnote">Ce flux n’annonce pas d’autre piste audio ni de sous-titres.</p>';
-        }
-        html += '<span class="sec">' + esc(r.sec) + '</span>';
+        if (multi) html += '<span class="sec">' + esc(r.sec) + '</span>';
         last = r.sec;
       }
       html += '<button class="row' + (r.on ? ' picked' : '') + (r.on === undefined ? ' act' : '') + (r.kind === 'offset' ? ' off' : '') + '">' + (r.on === undefined ? '' : '<span class="dot"></span>') +
         (r.kind === 'os' ? '<span class="svc-rt">' + esc(r.text) + '</span>' : esc(r.text)) + (r.sub ? '<span class="sub">' + esc(r.sub) + '</span>' : '') +
-        (r.kind === 'offset' ? '<span class="kp-slider center"></span>' : '') + '</button>';
+        (r.kind === 'offset' ? '<span class="kp-slider center"></span>' : '') + (r.kind === 'cat' ? '<span class="chev">›</span>' : '') + '</button>';
     });
+    if (cat === 'Image') html += '<p class="c3 pnote">Retenu pour ' + (arg.kind === 'episode' ? 'cette série' : replay ? 'le replay' : live ? 'le direct' : 'ce film') + '. Par défaut : Réglages › Lecture.</p>';
+    if (!cat && !t.audio.length && !t.text.length) html += '<p class="c3 pnote">Ce flux n’annonce pas d’autre piste audio ni de sous-titres.</p>';
     $('.pin').innerHTML = html;
     paintOffset();
     rIdx = Math.min(rIdx, rows.length - 1);
@@ -642,11 +653,9 @@ KP.screens.watch = function (arg) {
   }
   function openPanel() {
     rIdx = 0;
+    cat = null;
     panel.hidden = false;
     renderPanel();
-    // Opens on the picture format in use, as before the other sections existed.
-    rows.forEach(function (r, i) { if (r.kind === 'fit' && r.on) rIdx = i; });
-    paintPanel();
     showOsd();
   }
   function closePanel() { panel.hidden = true; showOsd(); }
@@ -659,6 +668,15 @@ KP.screens.watch = function (arg) {
   }
   function pick() {
     var r = rows[rIdx];
+    if (r.kind === 'cat') {
+      cat = r.value;
+      rIdx = 0;
+      renderPanel();
+      // A category opens on its current choice.
+      rows.forEach(function (o, i) { if (o.on) rIdx = i; });
+      paintPanel();
+      return;
+    }
     if (r.kind === 'fit') {
       var fits = A.load('fits') || {};
       fits[fitKey()] = r.value;
@@ -711,7 +729,15 @@ KP.screens.watch = function (arg) {
     if (!panel.hidden) {
       var r = rows[rIdx];
       if (r && r.kind === 'offset' && (act === 'left' || act === 'right')) { stepSub(act === 'left' ? -SUB_STEP : SUB_STEP); paintOffset(); }
+      else if ((act === 'back' || act === 'left') && cat) {
+        var from = cat;
+        cat = null;
+        renderPanel();
+        rows.forEach(function (o, i) { if (o.value === from) rIdx = i; });
+        paintPanel();
+      }
       else if (act === 'back' || act === 'left') closePanel();
+      else if (act === 'right' && r && r.kind === 'cat') pick();
       else if (act === 'up') { rIdx = Math.max(0, rIdx - 1); paintPanel(); }
       else if (act === 'down') { rIdx = Math.min(rows.length - 1, rIdx + 1); paintPanel(); }
       else if (act === 'enter') pick();
