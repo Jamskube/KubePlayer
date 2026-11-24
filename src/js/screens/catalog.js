@@ -9,6 +9,9 @@ KP.screens.catalog = function (arg) {
   var rail = A.rail(type);
   // The sort is remembered per type (local key `catSort`).
   var sort = (A.load('catSort') || {})[type] || 'recent', raw = [], seen = {};
+  // The language filter, remembered per type too (local key `catLang`): '' all, else a poster's tag (catlib.langTag).
+  var LANGS = [['', 'Toutes'], ['VF', 'VF'], ['EN', 'EN']];
+  var lang = (A.load('catLang') || {})[type] || '';
 
   var el = document.createElement('div');
   el.className = 'scr catalog';
@@ -17,13 +20,17 @@ KP.screens.catalog = function (arg) {
     '<div class="shade-l" aria-hidden="true"></div><div class="shade-c" aria-hidden="true"></div>' +
     '<h1 class="page">' + (type === 'vod' ? 'Films' : 'Séries') + ' <span class="c3 sub"></span></h1><div class="clock glass"></div>' +
     '<div class="sortbar"><span class="az" hidden><b></b><span class="c3">CH+ CH− : lettre</span></span>' +
+    '<div class="kp-seg sortseg langseg" aria-label="Langue"><span class="kp-seg-thumb"></span>' +
+    LANGS.map(function (l) { return '<span class="kp-seg-item">' + l[1] + '</span>'; }).join('') + '</div>' +
     '<div class="kp-seg sortseg" aria-label="Tri"><span class="kp-seg-thumb"></span>' +
     C.sorts.map(function (s) { return '<span class="kp-seg-item">' + s[1] + '</span>'; }).join('') + '</div></div>' +
     '<section class="peek"><div class="c2 meta"></div><h2></h2><p class="c2 plot"></p></section>' +
     '<div class="chips"><div class="chiprow"></div></div>' +
     '<div class="grid"><div class="cells">' + skelCells() + '</div></div><div class="none" hidden></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
-  var chipRow = $('.chiprow'), cells = $('.cells'), art = $('.art'), seg = $('.sortseg');
+  var chipRow = $('.chiprow'), cells = $('.cells'), art = $('.art'), seg = $('.sortseg:not(.langseg)'), lseg = $('.langseg');
+  var lIdx = Math.max(0, LANGS.map(function (l) { return l[0]; }).indexOf(lang));
+  KP.ui.seg(lseg, lIdx);
   var segIdx = Math.max(0, C.sorts.map(function (s) { return s[0]; }).indexOf(sort)), sortTimer = null;
   KP.ui.seg(seg, segIdx);
   KP.glassCat.skel(el);
@@ -101,6 +108,7 @@ KP.screens.catalog = function (arg) {
     paintChips();
     renderWindow();
     seg.classList.toggle('focus', zone === 'sort');
+    lseg.classList.toggle('focus', zone === 'lang');
     $('.az').hidden = sort !== 'az' || !items.length;
     if (items[idx]) $('.az b').textContent = C.initial(items[idx].name);
   }
@@ -112,6 +120,7 @@ KP.screens.catalog = function (arg) {
     items = C.without(raw, C.hiddenTitles(type));
     // A child profile also loses the titles listed in a locked category (profiles.js).
     if (KP.profiles) items = KP.profiles.filter(type, items);
+    if (lang) items = items.filter(function (it) { return C.langTag(it.name) === lang; });
     if (!(c === FAV && sort === 'recent')) items = C.sortItems(items, sort);
     idx = keep ? Math.max(0, items.indexOf(keep)) : 0;
     windowKey = '';
@@ -134,6 +143,31 @@ KP.screens.catalog = function (arg) {
     }, 250);
   }
 
+  // Same rhythm as the sort: the thumb moves at once, the grid filters once the choice rests.
+  function setLang(i) {
+    lIdx = i;
+    KP.ui.seg(lseg, i);
+    clearTimeout(sortTimer);
+    sortTimer = setTimeout(function () {
+      lang = LANGS[i][0];
+      var all = A.load('catLang') || {};
+      all[type] = lang;
+      A.save('catLang', all);
+      arrange();
+      idx = 0;
+      noneText();
+      peek();
+      paint();
+    }, 250);
+  }
+  function noneText() {
+    var c = cats[catIdx];
+    $('.none').hidden = items.length > 0;
+    $('.none').innerHTML = raw.length && lang ? KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien en ' + lang + ' dans cette catégorie', 'Choisissez « Toutes » en haut, ou une autre catégorie.') :
+      c === FAV ? KP.glassCat.empty(I.heart, 'Aucun favori pour l’instant', 'Le cœur d’une fiche en ajoute un.') :
+      KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien dans cette catégorie', 'Choisissez-en une autre au-dessus.');
+  }
+
   // Moving along the chips opens each category after a short pause: a fast run down the row reads only the
   // last one, and catGen drops a slower read that lands after a newer one.
   function browseCat() {
@@ -153,9 +187,7 @@ KP.screens.catalog = function (arg) {
       items = [];
       arrange();
       $('.sub').textContent = c.name;
-      $('.none').hidden = items.length > 0;
-      $('.none').innerHTML = c === FAV ? KP.glassCat.empty(I.heart, 'Aucun favori pour l’instant', 'Le cœur d’une fiche en ajoute un.') :
-        KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien dans cette catégorie', 'Choisissez-en une autre au-dessus.');
+      noneText();
       peek();
       paint();
     });
@@ -171,12 +203,18 @@ KP.screens.catalog = function (arg) {
       var r = rail.key(act);
       if (r === 'leave') zone = items.length ? 'grid' : 'chips';
       if (act === 'back') { zone = 'grid'; }
+    } else if (zone === 'lang') {
+      if (act === 'enter') setLang((lIdx + 1) % LANGS.length);
+      else if (act === 'right') { if (lIdx < LANGS.length - 1) setLang(lIdx + 1); else zone = 'sort'; }
+      else if (act === 'down') zone = 'chips';
+      else if (act === 'left') { if (lIdx === 0) zone = 'rail'; else setLang(lIdx - 1); }
+      else if (act === 'back') return false;
     } else if (zone === 'sort') {
       var si = segIdx;
       if (act === 'enter') setSort((si + 1) % C.sorts.length);
       else if (act === 'right') { if (si < C.sorts.length - 1) setSort(si + 1); }
       else if (act === 'down') zone = 'chips';
-      else if (act === 'left') { if (si === 0) zone = 'rail'; else setSort(si - 1); }
+      else if (act === 'left') { if (si === 0) zone = 'lang'; else setSort(si - 1); }
       else if (act === 'back') return false;
     } else if (zone === 'chips') {
       if (act === 'left') { if (chipIdx === 0) zone = 'rail'; else { chipIdx--; browseCat(); } }
