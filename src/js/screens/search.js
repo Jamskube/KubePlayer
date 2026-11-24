@@ -4,7 +4,8 @@
 KP.screens.search = function () {
   'use strict';
   var A = KP.app, F = KP.fmt, I = KP.icons, S = KP.search, E = KP.liveEpg, C = KP.liveCustom, esc = A.esc;
-  var COLS = 6, PER_ROW = 6, CH_ROWS = 4, PROG_ROWS = 4, RECENT_MAX = 8, DEBOUNCE_MS = 300;
+  // HITS: every film or series S.find returns is shown; its row slides sideways with the focus (paint).
+  var COLS = 6, HITS = 50, CH_ROWS = 4, PROG_ROWS = 4, RECENT_MAX = 8, DEBOUNCE_MS = 300;
   var KEYS = 'abcdefghijklmnopqrstuvwxyz1234567890'.split('').concat(['Espace', 'Effacer']);
   var TYPES = [{ type: 'vod', title: 'Films' }, { type: 'series', title: 'Séries' }, { type: 'live', title: 'Chaînes' }];
   var rail = A.rail('search');
@@ -66,16 +67,17 @@ KP.screens.search = function () {
         if (t.type === 'live') {
           rows = rows.filter(function (r) { return cust.names[r[1]]; }).map(function (r) { return [S.normalize(cust.names[r[1]]), r[1], r[2]]; }).concat(rows);
         }
-        var ids = S.find(rows, query, 50), byId = {};
+        // One more than shown, to tell "50" from "more than 50".
+        var ids = S.find(rows, query, HITS + 1), byId = {};
         rows.forEach(function (r) { byId[r[1]] = r[2]; });
-        var shown = ids.slice(0, t.type === 'live' ? CH_ROWS : PER_ROW);
+        var shown = ids.slice(0, t.type === 'live' ? CH_ROWS : HITS);
         return Promise.all(shown.map(function (id) {
           return items(t.type, byId[id]).then(function (list) {
             return (list || []).filter(function (x) { return x.id === id; })[0];
           });
         })).then(function (list) {
           list = list.filter(Boolean);
-          return { type: t.type, title: t.title, total: ids.length, list: t.type === 'live' ? C.view(list, cust, {}) : list };
+          return { type: t.type, title: t.title, total: Math.min(ids.length, HITS), more: ids.length > HITS, list: t.type === 'live' ? C.view(list, cust, {}) : list };
         });
       });
     })).then(function (res) {
@@ -99,7 +101,7 @@ KP.screens.search = function () {
     var total = typed ? found.reduce(function (n, r) { return n + r.total; }, 0) : 1;
     $('.results').innerHTML = !total ? '<div class="sempty">' + KP.glassCat.empty(I.search, 'Aucun résultat', 'Rien ne contient « ' + esc(query.trim()) + ' ». Essayez moins de lettres.') + '</div>' :
       '<div class="resin">' + found.map(function (r) {
-      var html = '<h2 class="sec">' + r.title + (r.type === 'recent' ? '' : ' <span>' + r.total + '</span>') + '</h2>';
+      var html = '<h2 class="sec">' + r.title + (r.type === 'recent' ? '' : ' <span>' + r.total + (r.more ? '+' : '') + '</span>') + '</h2>';
       if (r.type === 'recent') {
         return html + '<div class="hits col">' + r.list.map(function (q) {
           return '<button class="ch hit rec"><span class="txt"><span class="name">' + esc(q) + '</span></span></button>';
@@ -119,7 +121,7 @@ KP.screens.search = function () {
       }
       return html + '<div class="hits">' + r.list.map(function (it) {
         return '<div class="hit item"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
-          (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + '</span><span class="rt">' + highlight(F.title(it.name).title) + '</span></div>';
+          (it.icon ? '<img src="' + esc(it.icon) + '" alt="" loading="lazy">' : '') + '</span><span class="rt">' + highlight(F.title(it.name).title) + '</span></div>';
       }).join('') + '</div>';
     }).join('') + '</div>';
     sec = Math.min(sec, Math.max(0, found.length - 1));
@@ -131,7 +133,14 @@ KP.screens.search = function () {
     rail.paint(el, zone === 'rail');
     A.focus(keys, zone === 'keys' ? kIdx : -1);
     var groups = el.querySelectorAll('.hits');
-    for (var g = 0; g < groups.length; g++) A.focus(groups[g].children, zone === 'results' && g === sec ? pos : -1);
+    for (var g = 0; g < groups.length; g++) {
+      var on = zone === 'results' && g === sec;
+      A.focus(groups[g].children, on ? pos : -1);
+      // A poster row slides left just enough for the focused poster to clear the 10% fade on the right of .results.
+      var it = on && !groups[g].classList.contains('col') && groups[g].children[pos];
+      var dx = it ? Math.max(0, it.offsetLeft + it.offsetWidth + 112 - $('.results').clientWidth) : 0;
+      groups[g].style.transform = dx ? 'translateX(' + -dx + 'px)' : '';
+    }
     // Slides the results up just enough for the focused group to show in full.
     var inner = $('.resin'), grp = groups[zone === 'results' ? sec : 0], dy = grp ? Math.max(0, grp.offsetTop + grp.offsetHeight - 920) : 0;
     if (inner) inner.style.transform = 'translateY(' + -dy + 'px)';
