@@ -9,16 +9,30 @@ KP.backup = (function () {
 
   function copy(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
 
-  // state: { settings, account, data: { key: value }, favs: { key: value }, resume: { key: value } }.
-  // Without `secrets` the Xtream password and the TMDB key stay out of the file.
+  // Settings that only travel when the owner asks for the secrets.
+  var SECRET_SETTINGS = ['tmdbKey', 'simklToken', 'osKey'];
+  // A data key of profile n > 1 is `p<n>.<key>` (profiles.js), its own settings `p<n>.settings`.
+  var PROFILE_KEY = /^p(\d+)\.(.+)$/;
+  function dataBase(k) {
+    var m = PROFILE_KEY.exec(k);
+    if (!m) return k;
+    if (!(Number(m[1]) > 1)) return null;
+    return m[2] === 'settings' ? 'psettings' : m[2] !== 'reminders' ? m[2] : null;
+  }
+
+  // state: { settings, account, profiles, data: { key: value }, favs: { key: value }, resume: { key: value } }.
+  // Without `secrets` the Xtream password, the TMDB and OpenSubtitles keys, the Simkl token and the parental code's hash stay out.
   function pack(state, secrets, now) {
-    var settings = copy(state.settings) || {}, account = copy(state.account) || null, data = {};
+    var settings = copy(state.settings) || {}, account = copy(state.account) || null, profiles = copy(state.profiles) || null, data = {};
     if (!secrets) {
-      delete settings.tmdbKey;
+      SECRET_SETTINGS.forEach(function (k) { delete settings[k]; });
       if (account) delete account.pass;
+      if (profiles) delete profiles.pin;
     }
-    DATA_KEYS.forEach(function (k) { if (state.data && state.data[k] != null) data[k] = copy(state.data[k]); });
-    return { app: APP, v: VERSION, at: now, secrets: !!secrets, settings: settings, account: account, data: data,
+    Object.keys(state.data || {}).forEach(function (k) {
+      if (state.data[k] != null && DATA_TYPES[dataBase(k)]) data[k] = copy(state.data[k]);
+    });
+    return { app: APP, v: VERSION, at: now, secrets: !!secrets, settings: settings, account: account, profiles: profiles, data: data,
       favs: copy(state.favs) || {}, resume: copy(state.resume) || {} };
   }
 
@@ -31,13 +45,15 @@ KP.backup = (function () {
     autoNext: 'boolean', audioLang: 'string', clockOSD: 'boolean', reconnect: 'boolean', skipIntro: 'string',
     subStyle: 'object', audioBoost: 'boolean', epgOffsetMin: 'number', hiddenCats: 'object', startLast: 'string',
     screensaverMin: 'number', tmdbKey: 'string',
-    fit: 'string', home: 'object', rotate: 'boolean', langs: 'array', lastLive: 'number string', liveCat: 'number string'
+    fit: 'string', home: 'object', rotate: 'boolean', langs: 'array', lastLive: 'number string', liveCat: 'number string',
+    qualityCap: 'string', osKey: 'string', osLang: 'string', simklClient: 'string', simklToken: 'string'
   };
   var DATA_TYPES = {
     recentLive: 'array', prevLive: 'number string', reminders: 'array', liveCustom: 'object', recentSearches: 'array',
-    hiddenTitles: 'object', watched: 'object', subOffset: 'object'
+    hiddenTitles: 'object', watched: 'object', subOffset: 'object', psettings: 'object'
   };
-  var STORE_KEY = /^(live|vod|series|episode|next):./;
+  var PSETTING_TYPES = { lastLive: 'number string', liveCat: 'number string' };
+  var STORE_KEY = /^(p\d+\.)?(live|vod|series|episode|next):./;
 
   function typed(src, types) {
     var out = {};
@@ -45,6 +61,26 @@ KP.backup = (function () {
     Object.keys(types).forEach(function (k) {
       if (src[k] != null && types[k].split(' ').indexOf(kind(src[k])) >= 0) out[k] = copy(src[k]);
     });
+    return out;
+  }
+  // Data keys, profile ones included, each checked against the type of its base key.
+  function typedData(src) {
+    var out = {};
+    if (!isObj(src)) return out;
+    Object.keys(src).forEach(function (k) {
+      var base = dataBase(k), t = DATA_TYPES[base], v = src[k];
+      if (k === 'psettings' || !t || v == null || t.split(' ').indexOf(kind(v)) < 0) return;
+      out[k] = base === 'psettings' ? typed(v, PSETTING_TYPES) : copy(v);
+    });
+    return out;
+  }
+  // The profiles object; its own checks are profiles.js norm() when read. Without the code's hash in the file
+  // the code on the TV stays, and the profile in use stays when the backup has it.
+  function typedProfiles(p, cur) {
+    if (!isObj(p) || !Array.isArray(p.list)) return null;
+    var out = copy(p), c = cur || {};
+    if (!isObj(out.pin)) out.pin = c.pin || null;
+    if (c.active != null && out.list.some(function (x) { return x && Number(x.id) === Number(c.active); })) out.active = c.active;
     return out;
   }
   function entries(src) {
@@ -61,11 +97,11 @@ KP.backup = (function () {
     if (b.v > VERSION) throw new Error('Sauvegarde d’une version plus récente de KubePlayer.');
     var cur = current || {}, settings = typed(b.settings, SETTING_TYPES);
     var curSettings = cur.settings || {};
-    if (settings.tmdbKey == null && curSettings.tmdbKey) settings.tmdbKey = curSettings.tmdbKey;
+    SECRET_SETTINGS.forEach(function (k) { if (settings[k] == null && curSettings[k]) settings[k] = curSettings[k]; });
     var a = b.account, account = isObj(a) && typeof a.user === 'string' && a.user && typeof a.pass === 'string' && typeof a.server === 'string'
       ? { server: a.server, user: a.user, pass: a.pass, resolved: typeof a.resolved === 'string' ? a.resolved : undefined } : null;
-    return { at: typeof b.at === 'number' ? b.at : 0, settings: settings, account: account, data: typed(b.data, DATA_TYPES),
-      favs: entries(b.favs), resume: entries(b.resume) };
+    return { at: typeof b.at === 'number' ? b.at : 0, settings: settings, account: account, profiles: typedProfiles(b.profiles, cur.profiles),
+      data: typedData(b.data), favs: entries(b.favs), resume: entries(b.resume) };
   }
 
   // True when restoring `u` puts another Xtream account in place, whose catalogue must be synced again.
@@ -100,13 +136,20 @@ KP.backup = (function () {
     });
   }
 
+  // Every profile's data, read under its stored names whichever profile is in use (A.load raw).
   function collect() {
-    var A = KP.app, data = {};
-    DATA_KEYS.forEach(function (k) { data[k] = A.load(k); });
+    var A = KP.app, data = {}, P = KP.profiles;
+    DATA_KEYS.forEach(function (k) { data[k] = A.load(k, true); });
+    if (P) P.list().forEach(function (p) {
+      if (p.id === 1) return;
+      P.SCOPED.forEach(function (k) { data[P.keyFor(k, p.id)] = A.load(P.keyFor(k, p.id), true); });
+      data['p' + p.id + '.settings'] = A.load('p' + p.id + '.settings', true);
+    });
     return KP.db.open().then(function (db) {
       return Promise.all([readStore(db, 'favs'), readStore(db, 'resume')]);
     }).then(function (r) {
-      return { settings: A.settings(), account: A.load('account'), data: data, favs: r[0], resume: r[1] };
+      return { settings: A.load('settings', true) || {}, account: A.load('account', true), profiles: A.load('profiles', true),
+        data: data, favs: r[0], resume: r[1] };
     });
   }
 
@@ -115,9 +158,10 @@ KP.backup = (function () {
   function apply(u) {
     var A = KP.app;
     return KP.db.open().then(function (db) { return replaceStores(db, { favs: u.favs, resume: u.resume }); }).then(function () {
-      var ok = A.save('settings', u.settings);
-      if (u.account) ok = A.save('account', u.account) && ok;
-      Object.keys(u.data).forEach(function (k) { ok = A.save(k, u.data[k]) && ok; });
+      var ok = A.save('settings', u.settings, true);
+      if (u.account) ok = A.save('account', u.account, true) && ok;
+      if (u.profiles) ok = A.save('profiles', u.profiles, true) && ok;
+      Object.keys(u.data).forEach(function (k) { ok = A.save(k, u.data[k], true) && ok; });
       if (!ok) throw new Error('Mémoire du téléviseur pleine : réglages restaurés en partie.');
       return true;
     });

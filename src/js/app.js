@@ -5,11 +5,13 @@ KP.app = (function () {
   var IME_DONE = 65376, IME_CANCEL = 65385;
   var stack = [], root, toastEl, toastTimer;
 
-  function load(k) {
-    try { return JSON.parse(localStorage.getItem('kp.' + k)); } catch (e) { return null; }
+  // The keys of profiles.js SCOPED belong to the active profile; `raw` reads or writes the name as given.
+  function name(k, raw) { return raw || !KP.profiles ? k : KP.profiles.keyFor(k); }
+  function load(k, raw) {
+    try { return JSON.parse(localStorage.getItem('kp.' + name(k, raw))); } catch (e) { return null; }
   }
-  function save(k, v) {
-    try { localStorage.setItem('kp.' + k, JSON.stringify(v)); return true; } catch (e) { return false; }
+  function save(k, v, raw) {
+    try { localStorage.setItem('kp.' + name(k, raw), JSON.stringify(v)); return true; } catch (e) { return false; }
   }
 
   function esc(s) {
@@ -23,8 +25,13 @@ KP.app = (function () {
     var a = load('account');
     return a && a.user ? { server: a.resolved || KP.xtream.normalizeServer(a.server)[0], user: a.user, pass: a.pass } : null;
   }
-  function settings() { return load('settings') || {}; }
-  function setSetting(k, v) { var s = settings(); s[k] = v; return save('settings', s); }
+  // As the active profile sees them (profiles.js settingsView); a write goes to the stored object, never the view.
+  function settings() { var s = load('settings') || {}; return KP.profiles ? KP.profiles.settingsView(s) : s; }
+  function setSetting(k, v) {
+    var where = KP.profiles ? KP.profiles.settingsKey(k) : 'settings', s = load(where) || {};
+    s[k] = v;
+    return save(where, s);
+  }
 
   function api(action, params) {
     var a = account();
@@ -230,8 +237,12 @@ KP.app = (function () {
       try { if (KP.sys) KP.sys.boot(meta); } finally { if (KP.reminders) KP.reminders.start(); }
     }
     KP.db.getMeta().then(function (meta) {
-      var logged = !!(a && meta);
-      try { show(logged ? 'home' : 'login'); } finally { hooks(logged ? meta : null); }
+      var P = KP.profiles;
+      if (!(a && meta)) { try { show('login'); } finally { hooks(null); } return; }
+      function home() { try { show('home'); } finally { hooks(meta); } }
+      // "Qui regarde ?" only once a second profile exists; the start-up checks wait for the choice.
+      if (P && P.list().length > 1 && KP.screens.profiles) show('profiles', { start: true, done: home });
+      else (P ? P.prepare() : Promise.resolve()).then(home, home);
     }, function () {
       try { show('login'); } finally { hooks(null); }
     });

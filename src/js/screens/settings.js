@@ -4,7 +4,7 @@ KP.screens.settings = function () {
   'use strict';
   var A = KP.app, esc = A.esc;
   var FITS = [['auto', 'Automatique'], ['bars', 'Bandes noires'], ['fill', 'Plein écran étiré']];
-  var SECTIONS = ['Compte', 'Accueil', 'Lecture', 'Sous-titres', 'Direct et guide', 'Catégories masquées', 'Langues', 'Système', 'À propos'];
+  var SECTIONS = ['Compte', 'Profils', 'Accueil', 'Lecture', 'Sous-titres', 'Direct et guide', 'Catégories masquées', 'Langues', 'Système', 'À propos'];
   var YES_NO = [[true, 'Oui'], [false, 'Non']];
   var SUB_DEF = { size: 'M', bg: 'box', pos: 'bottom' };
   var TYPES = [['live', 'Direct'], ['vod', 'Films'], ['series', 'Séries']];
@@ -21,6 +21,9 @@ KP.screens.settings = function () {
   var $ = function (s) { return el.querySelector(s); };
   var navs = el.querySelectorAll('.nav'), pane = $('.pane');
   var meta = null, sIdx = 0, zone = 'nav', row = 0, col = 0, rows = [], worker = null, stopClock = null, hideType = 'live';
+  var P = KP.profiles, editId = null, lockType = 'live';
+  // A new visit to Réglages asks for the parental code again.
+  if (P) P.relock();
 
   function account() { return A.load('account') || {}; }
   function dateFr(ms) {
@@ -70,12 +73,14 @@ KP.screens.settings = function () {
   // Row shapes: { label, sub, items: [{ text, on, run }] } (one item = an action line, several = a choice);
   // { label, value } a read-only line; { cats: true, items } a grid of chips filled once the categories are read.
   function build() {
-    var s = A.settings(), a = account(), m = meta || {}, list = [];
-    if (sIdx === 0) {
+    var sec = SECTIONS[sIdx], s = A.settings(), a = account(), m = meta || {}, list = [];
+    if (sec === 'Compte') {
       list.push({ label: 'Serveur', value: String(a.resolved || a.server || '').replace(/^https?:\/\//, '') });
       list.push({ label: 'Utilisateur', value: a.user });
-      list.push({ items: [{ text: 'Changer de compte', run: function () { A.push('login'); } }] });
-    } else if (sIdx === 1) {
+      list.push({ items: [{ text: 'Changer de compte', run: adult(function () { A.push('login'); }) }] });
+    } else if (sec === 'Profils') {
+      if (P) profileRows(list);
+    } else if (sec === 'Accueil') {
       var home = s.home || {}, type = home.type === 'series' ? 'series' : 'vod';
       list.push({ label: 'Catégorie à la une', items: [['vod', 'Films'], ['series', 'Séries']].map(function (t) {
         return { text: t[1], on: t[0] === type, run: function () { A.setSetting('home', { type: t[0] }); paint(true); } };
@@ -94,7 +99,7 @@ KP.screens.settings = function () {
         });
         render();
       });
-    } else if (sIdx === 2) {
+    } else if (sec === 'Lecture') {
       list.push({ label: 'Format d’image par défaut', sub: 'Automatique respecte la forme du film ; il se change aussi pendant la lecture.', items: FITS.map(function (f) {
         return { text: f[1], on: (s.fit || 'auto') === f[0], run: function () { A.setSetting('fit', f[0]); KP.player.setFit(f[0]); paint(true); } };
       }) });
@@ -106,19 +111,19 @@ KP.screens.settings = function () {
       if (KP.screens.services) list.push({ label: 'Lecture avancée et services', sub: 'Pause du direct, qualité, sous-titres en ligne, suivi Simkl.', items: [{ text: 'Ouvrir', run: function () { A.push('services'); } }] });
       list.push({ label: 'Clé TMDB', sub: s.tmdbKey ? 'Bandes-annonces officielles activées.' : 'Pour les bandes-annonces officielles. Gratuite sur themoviedb.org.', input: s.tmdbKey || '',
         items: [{ text: s.tmdbKey ? 'Modifier' : 'Saisir', run: function () { var k = $('.tkey'); if (k) k.focus(); } }] });
-    } else if (sIdx === 3) {
+    } else if (sec === 'Sous-titres') {
       list.push({ label: 'Les sous-titres ne s’affichent que si le serveur en fournit pour ce contenu.', value: '' });
       list.push(subChoice('Taille', 'size', [['S', 'Petite'], ['M', 'Moyenne'], ['L', 'Grande']]));
       list.push(subChoice('Fond', 'bg', [['none', 'Aucun'], ['box', 'Encadré']]));
       list.push(subChoice('Position', 'pos', [['bottom', 'En bas'], ['raised', 'Relevés']]));
-    } else if (sIdx === 4) {
+    } else if (sec === 'Direct et guide') {
       var off = Number(s.epgOffsetMin) || 0;
       list.push({ label: 'Décalage du guide', sub: 'Si les programmes affichés sont en avance ou en retard sur l’heure.', items: [
         { text: '−30 min', run: function () { set('epgOffsetMin', Math.max(-EPG_MAX, off - EPG_STEP)); } },
         { text: offsetText(off), on: true, run: function () { set('epgOffsetMin', 0); } },
         { text: '+30 min', run: function () { set('epgOffsetMin', Math.min(EPG_MAX, off + EPG_STEP)); } }
       ] });
-    } else if (sIdx === 5) {
+    } else if (sec === 'Catégories masquées') {
       list.push({ label: 'Masquer des catégories', sub: 'Les catégories cochées disparaissent des listes et de la recherche.', items: TYPES.map(function (t) {
         return { text: t[1], on: t[0] === hideType, run: function () { hideType = t[0]; paint(true); } };
       }) });
@@ -126,23 +131,25 @@ KP.screens.settings = function () {
       list.push(hidRow);
       KP.db.getCats(htype).then(function (cats) {
         if (rows.indexOf(hidRow) < 0) return;
-        var hidden = (A.settings().hiddenCats || {})[htype] || [];
-        hidRow.items = (cats || []).map(function (c) {
+        // The stored list, not the child profile's view that adds the locked categories; those are not listed.
+        var hidden = ((A.load('settings') || {}).hiddenCats || {})[htype] || [];
+        var lockedIds = P && P.restricted() ? P.locked(htype).map(String) : [];
+        hidRow.items = (cats || []).filter(function (c) { return lockedIds.indexOf(String(c.id)) < 0; }).map(function (c) {
           var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: hidden.indexOf(c.id) >= 0, run: function () { toggleHidden(htype, c.id, it); } };
           return it;
         });
         if (!hidRow.items.length) list.push({ label: 'Aucune catégorie synchronisée.', value: '' });
         render();
       });
-    } else if (sIdx === 6) {
+    } else if (sec === 'Langues') {
       var langs = (m.langs || s.langs || []).map(function (c) { return KP.lang.label(c); }).join(', ');
       list.push({ label: 'Langues gardées', value: langs || 'Toutes' });
       list.push({ items: [{ text: 'Changer les langues', run: chooseLangs }] });
       list.push({ items: [{ text: 'Synchroniser maintenant', run: function () { A.push('sync', { langs: m.langs || s.langs || ['fr'] }); } }] });
-    } else if (sIdx === 7) {
+    } else if (sec === 'Système') {
       list.push(choice('Écran de veille', 'Une horloge qui se déplace, après ce temps sans touche ni vidéo en cours.', 'screensaverMin', [[0, 'Jamais'], [5, '5 min'], [10, '10 min'], [20, '20 min']], 10));
       list.push({ label: 'Sauvegarde', sub: 'Réglages, favoris, reprises et listes, dans Téléchargements › ' + KP.backup.FILE + '.', items: [
-        { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', run: restoreBackup }
+        { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', run: adult(restoreBackup) }
       ] });
     } else {
       var c = m.counts || {};
@@ -165,8 +172,97 @@ KP.screens.settings = function () {
     return list;
   }
 
+  // Réglages > Profils. Every change asks for the parental code once it exists (profiles.js requirePin).
+  function guard(fn) { return function () { P.requirePin(fn); }; }
+  // In a child profile, what could undo its limits asks for the code too.
+  function adult(fn) { return function () { if (P && P.active().child) P.requirePin(fn); else fn(); }; }
+  function saved(ok) {
+    if (!ok) A.toast('Non enregistré : la mémoire du téléviseur est pleine.');
+    paint(true);
+  }
+  function profileRows(list) {
+    var cur = P.active(), all = P.list(), pin = P.hasPin();
+    var e = all.filter(function (p) { return p.id === editId; })[0];
+    if (e) { editRows(list, e, cur, pin); return; }
+    editId = null;
+    list.push({ label: 'Profil en cours', value: cur.name + (cur.child ? ' · Enfant' : '') });
+    if (all.length > 1) list.push({ items: [{ text: 'Changer de profil', run: function () { A.push('profiles'); } }] });
+    all.forEach(function (p) {
+      list.push({ label: p.name, sub: (p.child ? 'Enfant' : 'Adulte') + (p.lock && pin ? ' · code à l’ouverture' : ''),
+        items: [{ text: 'Modifier', run: guard(function () { editId = p.id; paint(); }) }] });
+    });
+    if (all.length < P.MAX) list.push({ items: [{ text: 'Ajouter un profil', run: guard(function () {
+      var p = P.create();
+      if (!p) { saved(false); return; }
+      editId = p.id;
+      paint();
+    }) }] });
+    list.push({ label: 'Code parental', sub: pin ? 'Demandé pour gérer les profils et ouvrir un profil protégé.' : 'Quatre chiffres, pour verrouiller des catégories et protéger les profils.',
+      items: pin ? [{ text: 'Changer', run: guard(newPin) }, { text: 'Retirer', run: guard(dropPin) }] : [{ text: 'Définir', run: newPin }] });
+    if (!pin) return;
+    list.push({ label: 'Catégories verrouillées', sub: 'Invisibles dans les profils Enfant, avec chaque titre qu’elles contiennent.', items: TYPES.map(function (t) {
+      return { text: t[1], on: t[0] === lockType, run: function () { lockType = t[0]; paint(true); } };
+    }) });
+    var lockRow = { cats: true, items: [] }, ltype = lockType;
+    list.push(lockRow);
+    KP.db.getCats(ltype).then(function (cats) {
+      if (rows.indexOf(lockRow) < 0) return;
+      var on = P.locked(ltype).map(String);
+      lockRow.items = (cats || []).map(function (c) {
+        var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: on.indexOf(String(c.id)) >= 0, run: guard(function () {
+          if (!P.toggleLock(ltype, c.id)) { saved(false); return; }
+          it.on = !it.on;
+          render();
+        }) };
+        return it;
+      });
+      render();
+    });
+  }
+  function editRows(list, e, cur, pin) {
+    list.push({ label: 'Nom', input: e.name, cls: 'prf-name', items: [{ text: 'Renommer', run: function () { var k = $('.prf-name'); if (k) k.focus(); } }] });
+    list.push({ label: 'Couleur', items: P.COLORS.map(function (c, i) {
+      return { text: c[1], on: e.color === i, run: function () { saved(P.update(e.id, { color: i })); } };
+    }) });
+    list.push({ label: 'Type de profil', sub: 'Un profil Enfant ne voit pas les catégories verrouillées.', items: [[false, 'Adulte'], [true, 'Enfant']].map(function (o) {
+      return { text: o[1], on: e.child === o[0], run: function () { saved(P.update(e.id, { child: o[0], lock: o[0] ? false : e.lock })); } };
+    }) });
+    if (pin && !e.child) list.push({ label: 'Code à l’ouverture', sub: 'Demandé quand ce profil est choisi.', items: YES_NO.map(function (o) {
+      return { text: o[1], on: e.lock === o[0], run: function () { saved(P.update(e.id, { lock: o[0] })); } };
+    }) });
+    if (e.child && !pin) list.push({ label: 'Sans code parental, rien ne verrouille ce profil.', value: '' });
+    if (e.id !== 1 && e.id !== cur.id) list.push({ label: 'Supprimer ce profil', sub: 'Ses favoris, reprises et listes sont effacés.', items: [{ text: 'Supprimer', run: function () {
+      A.ask('Supprimer le profil ' + e.name + ' ?', 'Ses favoris, reprises, chaînes récentes et listes seront effacés.', ['Annuler', 'Supprimer'], function (i) {
+        if (i !== 1) return;
+        if (!P.remove(e.id)) { saved(false); return; }
+        editId = null;
+        A.toast('Profil supprimé');
+        paint();
+      });
+    } }] });
+    list.push({ items: [{ text: 'Terminé', run: function () { editId = null; paint(); } }] });
+  }
+  function newPin() {
+    A.push('pin', { title: 'Nouveau code parental', sub: 'Quatre chiffres, à retenir.', done: function (a) {
+      A.push('pin', { title: 'Confirmez le code', sub: 'Les mêmes quatre chiffres.', done: function (b) {
+        if (a !== b) { A.toast('Les deux codes diffèrent : rien n’a changé.'); return; }
+        if (!P.setPin(a)) { saved(false); return; }
+        A.toast('Code parental enregistré');
+        paint(true);
+      } });
+    } });
+  }
+  function dropPin() {
+    A.ask('Retirer le code parental ?', 'Les catégories verrouillées sont libérées et les profils ne sont plus protégés.', ['Annuler', 'Retirer'], function (i) {
+      if (i !== 1) return;
+      if (!P.clearPin()) { saved(false); return; }
+      A.toast('Code parental retiré');
+      paint(true);
+    });
+  }
+
   function toggleHidden(type, id, it) {
-    var all = A.settings().hiddenCats || {}, next = {}, cur;
+    var all = (A.load('settings') || {}).hiddenCats || {}, next = {}, cur;
     Object.keys(all).forEach(function (k) { next[k] = (all[k] || []).slice(); });
     cur = next[type] || (next[type] = []);
     var i = cur.indexOf(id);
@@ -177,7 +273,7 @@ KP.screens.settings = function () {
   }
 
   function exportBackup() {
-    A.ask('Inclure les secrets ?', 'Le mot de passe Xtream et la clé TMDB restent hors du fichier, sauf si vous le demandez. Le fichier est lisible par quiconque y accède.',
+    A.ask('Inclure les secrets ?', 'Le mot de passe Xtream, les clés des services et le code parental restent hors du fichier, sauf si vous le demandez. Le fichier est lisible par quiconque y accède.',
       ['Sans les secrets', 'Les inclure'], function (i) {
         if (i < 0) return;
         var text = '';
@@ -233,7 +329,7 @@ KP.screens.settings = function () {
     pane.innerHTML = '<h2>' + SECTIONS[sIdx] + '</h2>' + rows.map(function (r) {
       if (r.cats) return '<div class="cats">' + r.items.map(function (it) { return '<button class="cat' + (it.on ? ' on' : '') + '">' + esc(it.text) + '</button>'; }).join('') + '</div>';
       if (r.input != null) return '<div class="set choice">' + lab(r) +
-        '<input class="tkey" autocomplete="off" spellcheck="false" placeholder="Aucune" value="' + esc(r.input) + '"><span class="segs"><button class="seg">' + esc(r.items[0].text) + '</button></span></div>';
+        '<input class="' + (r.cls || 'tkey') + '" autocomplete="off" spellcheck="false" placeholder="Aucune" value="' + esc(r.input) + '"><span class="segs"><button class="seg">' + esc(r.items[0].text) + '</button></span></div>';
       if (!r.items) return '<div class="set' + (r.log ? ' log' : '') + '">' + lab(r) + '<span class="val">' + esc(r.value) + '</span></div>';
       if (!r.label) return '<div class="set act"><button class="btn">' + esc(r.items[0].text) + '</button></div>';
       return '<div class="set choice">' + lab(r) +
@@ -290,11 +386,19 @@ KP.screens.settings = function () {
     render();
   }
 
+  // Leaving the Profils section closes the profile being edited and asks for the code again next time.
+  function leaveSection() { editId = null; if (P) P.relock(); }
+
   function key(act) {
-    if (act === 'back') { if (zone === 'pane') { zone = 'nav'; focusPane(); return true; } return false; }
+    if (act === 'back') {
+      // Back in a profile being edited returns to the list of profiles.
+      if (zone === 'pane' && editId != null) { editId = null; paint(); return true; }
+      if (zone === 'pane') { zone = 'nav'; focusPane(); return true; }
+      return false;
+    }
     if (zone === 'nav') {
-      if (act === 'up' && sIdx > 0) { sIdx--; paint(); }
-      else if (act === 'down' && sIdx < SECTIONS.length - 1) { sIdx++; paint(); }
+      if (act === 'up' && sIdx > 0) { sIdx--; leaveSection(); paint(); }
+      else if (act === 'down' && sIdx < SECTIONS.length - 1) { sIdx++; leaveSection(); paint(); }
       else if ((act === 'right' || act === 'enter') && live().length) { zone = 'pane'; row = 0; col = 0; }
     } else {
       var lr = live(), r = lr[row], g = r && r.cats && (act === 'up' || act === 'down') ? gridMove(r, act === 'down' ? 1 : -1) : null;
@@ -318,9 +422,13 @@ KP.screens.settings = function () {
       paint(true);
     },
     leave: function () { if (stopClock) stopClock(); if (worker) { worker.terminate(); worker = null; } },
-    // The TMDB key field, when the on-screen keyboard closes. An empty field removes the key.
+    // A text field, when the on-screen keyboard closes: a profile's name, or the TMDB key (empty removes it).
     typed: function (input, ok) {
       var k = input.value.trim();
+      if (input.classList.contains('prf-name')) {
+        if (ok && k && editId != null) saved(P.update(editId, { name: k })); else paint(true);
+        return;
+      }
       if (!ok || k === (A.settings().tmdbKey || '')) { paint(true); return; }
       if (!k) { A.setSetting('tmdbKey', ''); A.toast('Clé TMDB retirée'); paint(true); return; }
       A.toast('Vérification de la clé…');

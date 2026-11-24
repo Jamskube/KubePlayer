@@ -59,6 +59,7 @@ KP.sys = (function () {
     findChannel(s.lastLive, s.liveCat, A.load('recentLive')).then(function (found) {
       var names = A.stackNames();
       if (!found || keyed || names.length !== 1 || names[0] !== 'home') return;
+      if (KP.profiles && !KP.profiles.allowed('live', found.list[found.index])) return;
       var ch = found.list[found.index], name = KP.fmt ? KP.fmt.title(ch.name).title : ch.name;
       A.ask('Reprendre ' + name + ' ?', 'Dernière chaîne regardée. Désactivable dans Réglages › Accueil.', ['Rester sur l’accueil', 'Regarder'], function (i) {
         if (i === 1) A.push('watch', { kind: 'live', list: found.list, index: found.index });

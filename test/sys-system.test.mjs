@@ -60,7 +60,7 @@ test('a hostile backup restores only well-typed values', () => {
   assert.deepEqual(u.resume, { 'episode:4': { pos: 1 } });
   assert.equal(u.at, 0);
   assert.deepEqual(plain(backup.unpack({ app: 'KubePlayer', v: 1, settings: 'x', data: 3, favs: [], resume: 'y' })),
-    { at: 0, settings: {}, account: null, data: {}, favs: {}, resume: {} });
+    { at: 0, settings: {}, account: null, profiles: null, data: {}, favs: {}, resume: {} });
 });
 
 test('restore refuses what is not a KubePlayer backup', () => {
