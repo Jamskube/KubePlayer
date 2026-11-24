@@ -55,7 +55,7 @@ KP.screens.serie = function (it) {
     seen = C.watched();
     eps = byS[seasons[sIdx]] || [];
     $('.eprow').innerHTML = eps.map(function (e) {
-      var ei = e.info || {}, r = resumes[e.id], dur = Number(ei.duration_secs) || F.seconds(ei.duration), vu = !!seen[C.epKey(e)];
+      var ei = e.info || {}, r = resumes[e.id], dur = F.infoSeconds(ei), vu = !!seen[C.epKey(e)];
       var state = r ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : vu ? 'Vu' : '';
       return '<div class="ep"><span class="thumb kp-sheen' + (ei.movie_image ? ' kp-skel"><img src="' + esc(ei.movie_image) + '" alt="">' : '">') +
         (r && r.dur ? '<span class="pbar">' + C.prog(r.pos, r.dur) + '</span>' : '') + (vu ? C.TICK : '') + '</span>' +
@@ -132,7 +132,7 @@ KP.screens.serie = function (it) {
 
   function paintInfo() {
     var genres = String(inf.genre || '').split(/\s*[,/]\s*/).filter(Boolean).slice(0, 3);
-    $('.kicker').textContent = ['Série'].concat(genres).join(' · ');
+    $('.kicker').textContent = ['Série', KP.catlib.langTag(it.name)].concat(genres).filter(Boolean).join(' · ');
     var year = n.year || String(inf.releaseDate || inf.releasedate || '').slice(0, 4);
     var r = Number(inf.rating) || it.rating, cert = tm && KP.tmdb.certLabel(tm.cert);
     // As on the film fiche: the TMDB vote only when IMDb's is missing.

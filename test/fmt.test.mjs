@@ -10,6 +10,8 @@ test('title: language prefix and trailing year leave the displayed title', () =>
   assert.deepEqual({ ...F.title('FR| Brume [2024]') }, { title: 'Brume', year: '2024' });
   assert.deepEqual({ ...F.title('|FR| Le Dernier Tram') }, { title: 'Le Dernier Tram', year: '' });
   assert.deepEqual({ ...F.title('1917') }, { title: '1917', year: '' });
+  assert.deepEqual({ ...F.title('EN - The Witch Farm (2026) (GB)') }, { title: 'The Witch Farm', year: '2026' });
+  assert.deepEqual({ ...F.title('Bluey (US)') }, { title: 'Bluey (US)', year: '' });
 });
 
 test('ago and arrived count whole days back from now', () => {
@@ -29,6 +31,11 @@ test('duration, clock, seconds and rating', () => {
   assert.equal(F.clock(3725000), '1:02:05');
   assert.equal(F.seconds('01:52:00'), 6720);
   assert.equal(F.seconds('bad'), 0);
+  // The text duration wins; minutes written as seconds ("102") are read as minutes; real seconds stay.
+  assert.equal(F.infoSeconds({ duration: '01:20:00', duration_secs: '102' }), 4800);
+  assert.equal(F.infoSeconds({ duration_secs: '102' }), 6120);
+  assert.equal(F.infoSeconds({ duration_secs: 5400 }), 5400);
+  assert.equal(F.infoSeconds({}), 0);
   assert.equal(F.rating(6.94), '6,9/10');
   assert.equal(F.rating(0), '');
 });

@@ -4,10 +4,11 @@ KP.fmt = (function () {
   'use strict';
   var PREFIX = /^\s*(\|[^|]{1,8}\||\[[^\]]{1,8}\]|[A-Z0-9+]{2,5}\s*[-:|])\s*/;
 
-  // "EN - The Secret Agent (2025)" -> { title: "The Secret Agent", year: "2025" }
+  // "EN - The Secret Agent (2025)" -> { title: "The Secret Agent", year: "2025" }; a country tag after the year
+  // ("The Witch Farm (2026) (GB)") goes with it.
   function title(name) {
     var s = String(name == null ? '' : name).replace(PREFIX, '');
-    var m = /\s*[([](\d{4})[)\]]\s*$/.exec(s);
+    var m = /\s*[([](\d{4})[)\]](?:\s*[([][A-Z]{2,3}[)\]])?\s*$/.exec(s);
     return { title: (m ? s.slice(0, m.index) : s).trim(), year: m ? m[1] : '' };
   }
 
@@ -48,6 +49,15 @@ KP.fmt = (function () {
     if (p.some(isNaN)) return 0;
     return p.reduce(function (a, b) { return a * 60 + b; }, 0);
   }
+  // Length of a title from its info, in seconds: the "01:20:00" duration first. duration_secs comes next, but some
+  // panels fill it with minutes ("102", seen on the owner's account): under 600 it is read as minutes.
+  function infoSeconds(inf) {
+    inf = inf || {};
+    var s = seconds(inf.duration);
+    if (s > 0) return s;
+    var n = Number(inf.duration_secs) || 0;
+    return n > 0 && n < 600 ? n * 60 : n;
+  }
   // Xtream ratings are out of 10; the scale is written so "0,9" and "9,6" read alike.
   function rating(r) { return r ? String(Math.round(r * 10) / 10).replace('.', ',') + '/10' : ''; }
 
@@ -59,5 +69,5 @@ KP.fmt = (function () {
     return t.replace(/^[\s\-:|]*(S\d+\s*E\d+)?[\s\-:|]*/i, '');
   }
 
-  return { title: title, ago: ago, arrived: arrived, duration: duration, clock: clock, seconds: seconds, rating: rating, episodeTitle: episodeTitle };
+  return { title: title, ago: ago, arrived: arrived, duration: duration, clock: clock, seconds: seconds, infoSeconds: infoSeconds, rating: rating, episodeTitle: episodeTitle };
 })();

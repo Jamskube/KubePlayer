@@ -55,7 +55,7 @@ KP.screens.catalog = function (arg) {
         var it = items[i];
         html += '<div class="cell" data-i="' + i + '" style="transform:translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)">' +
           '<span class="poster big kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
-          (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + (type === 'vod' && seen['vod:' + it.id] ? C.TICK : '') + '</span></div>';
+          (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + C.langChip(it.name) + (type === 'vod' && seen['vod:' + it.id] ? C.TICK : '') + '</span></div>';
       }
       cells.innerHTML = html;
     }
@@ -82,7 +82,7 @@ KP.screens.catalog = function (arg) {
         var inf = r.info || {};
         var genre = String(inf.genre || '').split(/\s*[,/]\s*/)[0];
         var year = n.year || String(inf.releasedate || inf.releaseDate || inf.release_date || '').slice(0, 4);
-        var dur = Number(inf.duration_secs) || F.seconds(inf.duration);
+        var dur = F.infoSeconds(inf);
         var r2 = Number(inf.rating) || it.rating;
         $('.peek .meta').innerHTML = [esc(genre), year, dur ? F.duration(dur) : '', r2 ? I.star + F.rating(r2) : ''].filter(Boolean).join(' · ');
         $('.peek .plot').textContent = inf.plot || inf.description || '';

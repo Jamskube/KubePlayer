@@ -68,7 +68,7 @@ KP.screens.home = function () {
     if (genre) parts.push(esc(genre));
     var year = n.year || String(inf.releasedate || inf.releaseDate || inf.release_date || '').slice(0, 4);
     if (year) parts.push(year);
-    var dur = Number(inf.duration_secs) || 0;
+    var dur = F.infoSeconds(inf);
     if (dur) parts.push(F.duration(dur));
     var rating = Number(inf.rating) || it.rating;
     $('.meta').innerHTML = '<span>' + parts.join(' · ') + '</span>' +
@@ -103,7 +103,7 @@ KP.screens.home = function () {
 
   function card(type, it, w) {
     var y = C.year(it);
-    return { title: F.title(it.name).title, sub: [y || '', F.rating(it.rating)].filter(Boolean).join(' · '), img: it.icon,
+    return { title: F.title(it.name).title, lang: KP.catlib.langTag(it.name), sub: [y || '', F.rating(it.rating)].filter(Boolean).join(' · '), img: it.icon,
       tick: type === 'vod' && C.isWatched('vod', it.id, w), run: function () { A.push(type === 'vod' ? 'film' : 'serie', it); } };
   }
   // What the active profile may see (profiles.js: a child profile loses the locked categories).
@@ -150,7 +150,7 @@ KP.screens.home = function () {
     strip.innerHTML = items.map(function (it) {
       var t = F.title(it.name).title;
       return '<div class="slot"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(t) + '</span>' +
-        (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') +
+        (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + KP.catlib.langChip(it.name) +
         (F.ago(it.added) === 'Nouveau' ? '<span class="age">Nouveau</span>' : '') + '</span><span class="mark"></span></div>';
     }).join('');
     slots = Array.prototype.slice.call(strip.children);

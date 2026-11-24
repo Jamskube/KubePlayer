@@ -103,6 +103,14 @@ test('home rows: best rated first, unrated and duplicates left out, decades only
   assert.equal(C.decadeLabel(2010), 'Années 2010');
 });
 
+test('home rows: a 10/10 nobody voted for stays out, a real 9.7 stays in', () => {
+  const { C } = lib();
+  const acc = C.rowsAcc();
+  acc.add({ id: 1, name: 'Nouveau (2026)', rating: 10 }, 'c');
+  acc.add({ id: 2, name: 'Classique (1994)', rating: 9.7 }, 'c');
+  assert.deepEqual(plain(acc.result().top.map((x) => x.id)), [2]);
+});
+
 test('TMDB id map: versions grouped, untagged rows left out; the first synced language wins', () => {
   const { C } = lib();
   const map = C.buildMap([['fr - holes', 1, 'a', 77], ['en - holes', 2, 'b', 77], ['no id', 3, 'a']]);

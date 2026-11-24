@@ -121,7 +121,7 @@ KP.screens.search = function () {
       }
       return html + '<div class="hits">' + r.list.map(function (it) {
         return '<div class="hit item"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
-          (it.icon ? '<img src="' + esc(it.icon) + '" alt="" loading="lazy">' : '') + '</span><span class="rt">' + highlight(F.title(it.name).title) + '</span></div>';
+          (it.icon ? '<img src="' + esc(it.icon) + '" alt="" loading="lazy">' : '') + KP.catlib.langChip(it.name) + '</span><span class="rt">' + highlight(F.title(it.name).title) + '</span></div>';
       }).join('') + '</div>';
     }).join('') + '</div>';
     sec = Math.min(sec, Math.max(0, found.length - 1));

@@ -140,6 +140,7 @@ KP.catlib = (function () {
   }
 
   // Top-rated and per-decade rows, fed one category at a time: only ROW_KEEP titles per row stay in memory.
+  var TOP_MAX = 9.8;
   function rowsAcc() {
     var top = [], dec = {}, seen = {};
     function keep(arr, x) {
@@ -152,7 +153,8 @@ KP.catlib = (function () {
     return {
       add: function (it, cat) {
         var r = Number(it.rating) || 0;
-        if (seen[it.id] || r <= 0) return;
+        // 9.8 and above is no audience's average: panels give 10 to new titles nobody has rated yet.
+        if (seen[it.id] || r <= 0 || r >= TOP_MAX) return;
         seen[it.id] = true;
         var x = { id: it.id, name: it.name, icon: it.icon, rating: r, ext: it.ext, added: it.added, tmdb: it.tmdb, cat: cat };
         keep(top, x);
@@ -179,7 +181,8 @@ KP.catlib = (function () {
   // must stay, so hidden categories are skipped during the scan, before titles are deduplicated.
   function homeRows(type) {
     return KP.db.getMeta().then(function (m) {
-      var sig = JSON.stringify([m && m.at, Object.keys(hiddenCats(type)).sort()]), memo = rowsMemo[type];
+      // The leading 2 is the rule's version: rows stored under an older rule are computed again.
+      var sig = JSON.stringify([2, m && m.at, Object.keys(hiddenCats(type)).sort()]), memo = rowsMemo[type];
       if (memo && memo.sig === sig) return memo.p;
       var stored = (app().load('homeRows') || {})[type];
       var p = stored && stored.sig === sig ? Promise.resolve(stored.r) : scanRows(type).then(function (r) {
@@ -287,6 +290,13 @@ KP.catlib = (function () {
     hide: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="2.8"></circle><path d="M4 20 20 4"></path></svg>',
     version: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"></path></svg>'
   };
+  // A title's language as the panel prefixes it ("FR - …", "EN - …"), shown once the prefix is cut from the
+  // name: VF, EN, MULTI…; '' when the title states none.
+  function langTag(name) {
+    var c = KP.lang.ofTitle(name);
+    return !c ? '' : c === 'fr' ? 'VF' : c.toUpperCase();
+  }
+  function langChip(name) { var t = langTag(name); return t ? '<span class="lchip">' + t + '</span>' : ''; }
   // The tick drawn on a watched poster or episode.
   var TICK = '<span class="tick" aria-label="Vu">' + ico.check + '</span>';
 
@@ -296,6 +306,6 @@ KP.catlib = (function () {
     hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
-    ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    langTag: langTag, langChip: langChip, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

@@ -20,9 +20,9 @@ KP.screens.film = function (it) {
 
   function paintInfo() {
     var genres = String(inf.genre || '').split(/\s*[,/]\s*/).filter(Boolean).slice(0, 3);
-    $('.kicker').textContent = ['Film'].concat(genres).join(' · ');
+    $('.kicker').textContent = ['Film', KP.catlib.langTag(it.name)].concat(genres).filter(Boolean).join(' · ');
     var year = n.year || String(inf.releasedate || inf.release_date || '').slice(0, 4);
-    var dur = Number(inf.duration_secs) || F.seconds(inf.duration);
+    var dur = F.infoSeconds(inf);
     var r = Number(inf.rating) || it.rating;
     var cert = tm && KP.tmdb.certLabel(tm.cert);
     // The TMDB vote steps aside for IMDb's: the line holds one 0-10 vote beside the panel's star.
