@@ -12,7 +12,7 @@ On the evening of 2026-11-24, the user tested the app on the TV and asked for a 
 - punctuation, « Tout effacer » and actors in search;
 - full synopsis windows and episode summaries (from TMDB in French, since the panel gives none).
 
-192 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22). The user checked on the TV only up to the first subtitle panel (`4fa45f3`). Everything after `02097b8` (the Audio et sous-titres button, search, synopses, Replay) was checked only in Playwright against the mock.
+192 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22). The user's last photos show the `4fa45f3` build on the TV, with its Sous-titres button. Nobody has reported on Replay (`5242303`) on the TV. `02097b8` (Audio et sous-titres), search (`bc8203b`) and synopses (`0e9043a`) were checked only in Playwright against the mock.
 
 ## Open work
 - Branch: main (clean after the wrap commit)
