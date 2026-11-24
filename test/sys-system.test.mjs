@@ -88,6 +88,20 @@ test('error log: URLs keep their host, credentials and query strings go', () => 
   assert.equal(errlog.redact('Api-Key: K9x8 refused'), 'Api-Key: *** refused');
   assert.equal(errlog.redact('pin?client_id=c1d2e3'), 'pin?client_id=***');
   assert.equal(errlog.redact('key os-secret-77 bad', ['os-secret-77']), 'key *** bad');
+  // OMDb's key travels as `apikey=`, and the saved omdbKey is one of the secrets.
+  assert.equal(errlog.redact('omdb ?i=tt1&apikey=ab12cd34 401'), 'omdb ?i=tt1&apikey=*** 401');
+});
+
+test('error log secrets and backup secrets include the OMDb key', () => {
+  const settings = { omdbKey: 'omdb-secret-9' };
+  const KP = load(['sys-errors.js', 'sys-backup.js'], {});
+  const saved = [];
+  KP.app = { load: (k) => (k === 'settings' ? settings : k === 'errors' ? [] : null), settings: () => settings, save: (k, v) => { saved.push(v); return true; } };
+  KP.errlog.record('key omdb-secret-9 refused');
+  assert.equal(saved[0][0].msg, 'key *** refused');
+  const text = JSON.stringify(KP.backup.pack({ settings }, false, 1));
+  assert.ok(!text.includes('omdb-secret-9'));
+  assert.equal(KP.backup.pack({ settings }, true, 1).settings.omdbKey, 'omdb-secret-9');
 });
 
 test('error log keeps the 30 newest, newest first', () => {

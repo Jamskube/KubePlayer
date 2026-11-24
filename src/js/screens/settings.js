@@ -111,6 +111,9 @@ KP.screens.settings = function () {
       if (KP.screens.services) list.push({ label: 'Lecture avancée et services', sub: 'Pause du direct, qualité, sous-titres en ligne, suivi Simkl.', items: [{ text: 'Ouvrir', run: function () { A.push('services'); } }] });
       list.push({ label: 'Clé TMDB', sub: s.tmdbKey ? 'Bandes-annonces officielles activées.' : 'Pour les bandes-annonces officielles. Gratuite sur themoviedb.org.', input: s.tmdbKey || '',
         items: [{ text: s.tmdbKey ? 'Modifier' : 'Saisir', run: function () { var k = $('.tkey'); if (k) k.focus(); } }] });
+      list.push({ label: 'Clé OMDb', cls: 'tkey okey', input: s.omdbKey || '',
+        sub: s.omdbKey ? 'Notes IMDb, Rotten Tomatoes et Metacritic activées sur les fiches.' : 'Pour les notes IMDb, Rotten Tomatoes et Metacritic sur les fiches. Gratuite sur omdbapi.com.',
+        items: [{ text: s.omdbKey ? 'Modifier' : 'Saisir', run: function () { var k = $('.okey'); if (k) k.focus(); } }] });
     } else if (sec === 'Sous-titres') {
       list.push({ label: 'Les sous-titres ne s’affichent que si le serveur en fournit pour ce contenu.', value: '' });
       list.push(subChoice('Taille', 'size', [['S', 'Petite'], ['M', 'Moyenne'], ['L', 'Grande']]));
@@ -161,6 +164,7 @@ KP.screens.settings = function () {
       list.push({ label: 'Touche PRE-CH', value: 'Revient à la chaîne précédente' });
       // Attribution required by TMDB's API terms.
       list.push({ label: 'Distribution et bandes-annonces', sub: 'Ce produit utilise l’API TMDB sans être approuvé ni certifié par TMDB.', value: 'TMDB' });
+      list.push({ label: 'Notes IMDb, Rotten Tomatoes et Metacritic', sub: 'Fournies par l’API OMDb (omdbapi.com).', value: 'OMDb' });
       var errs = A.load('errors') || [];
       list.push({ label: 'Journal des erreurs', value: errs.length ? errs.length + (errs.length > 1 ? ' erreurs' : ' erreur') : 'Aucune erreur' });
       errs.slice(0, 5).forEach(function (e) { list.push({ label: dayMonth(e.at), value: e.msg, log: true }); });
@@ -430,19 +434,32 @@ KP.screens.settings = function () {
       paint(true);
     },
     leave: function () { if (stopClock) stopClock(); if (worker) { worker.terminate(); worker = null; } },
-    // A text field, when the on-screen keyboard closes: a profile's name, or the TMDB key (empty removes it).
+    // A text field, when the on-screen keyboard closes: a profile's name, or the TMDB or OMDb key (empty removes it).
     typed: function (input, ok) {
       var k = input.value.trim();
       if (input.classList.contains('prf-name')) {
         if (ok && k && editId != null) saved(P.update(editId, { name: k })); else paint(true);
         return;
       }
-      if (!ok || k === (A.settings().tmdbKey || '')) { paint(true); return; }
-      if (!k) { A.setSetting('tmdbKey', ''); A.toast('Clé TMDB retirée'); paint(true); return; }
+      // check(k) resolves { keep, msg }.
+      var svc = input.classList.contains('okey') ? { set: 'omdbKey', name: 'OMDb', check: function (key) {
+        return KP.omdb.testKey(key).then(function (res) {
+          return { ok: { keep: true, msg: 'Clé OMDb enregistrée' },
+            quota: { keep: true, msg: 'Quota OMDb du jour atteint : la clé sera vérifiée demain.' },
+            key: { keep: false, msg: 'OMDb refuse cette clé. Vérifiez-la sur omdbapi.com.' } }[res] ||
+            { keep: false, msg: 'Connexion impossible à OMDb.' };
+        });
+      } } : { set: 'tmdbKey', name: 'TMDB', check: function (key) {
+        return KP.tmdb.testKey(key).then(function (good) {
+          return { keep: good, msg: good ? 'Clé TMDB enregistrée' : 'TMDB refuse cette clé. Vérifiez-la sur themoviedb.org.' };
+        });
+      } };
+      if (!ok || k === (A.settings()[svc.set] || '')) { paint(true); return; }
+      if (!k) { A.setSetting(svc.set, ''); A.toast('Clé ' + svc.name + ' retirée'); paint(true); return; }
       A.toast('Vérification de la clé…');
-      KP.tmdb.testKey(k).then(function (good) {
-        if (good) A.setSetting('tmdbKey', k);
-        A.toast(good ? 'Clé TMDB enregistrée' : 'TMDB refuse cette clé. Vérifiez-la sur themoviedb.org.');
+      svc.check(k).then(function (res) {
+        if (res.keep && !A.setSetting(svc.set, k)) { A.toast('Réglage non enregistré : la mémoire du téléviseur est pleine.'); paint(true); return; }
+        A.toast(res.msg);
         paint(true);
       });
     },

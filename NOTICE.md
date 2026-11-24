@@ -34,3 +34,8 @@ Third-party code copied or adapted into KubePlayer. Only MIT-licensed sources (a
 - URL: https://api.simkl.com
 - Terms: the owner's own client_id (app registered on simkl.com); free
 - Used in: `src/js/svc-simkl.js`: PIN pairing, scrobbling and watch history. Credited on the Lecture avancée et services screen. No code copied.
+
+## OMDb
+- URL: https://www.omdbapi.com
+- Terms: the owner's own free API key (1,000 requests a day); data under CC BY-NC 4.0
+- Used in: `src/js/omdb.js`: IMDb, Rotten Tomatoes and Metacritic ratings on the film and series sheets. Credited in Réglages > À propos. No code copied.

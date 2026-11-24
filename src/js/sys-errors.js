@@ -10,7 +10,7 @@ KP.errlog = (function () {
     var s = String(msg == null ? '' : msg)
       .replace(/\/(live|movie|series|timeshift)\/[^\/\s'"]+\/[^\/\s'"]+\//gi, '/$1/***/***/')
       .replace(/(\b[a-z][a-z0-9+.-]*:)?\/\/([^\s\/'"@]*@)?([^\s\/?#'"]+)[^\s'"]*/gi, function (m, scheme, cred, host) { return (scheme || '') + '//' + host + '/…'; })
-      .replace(/\b(username|password|user|pass|api_key|token|client_id)=[^\s&'"]*/gi, '$1=***')
+      .replace(/\b(username|password|user|pass|api_key|apikey|token|client_id)=[^\s&'"]*/gi, '$1=***')
       .replace(/\b(Bearer|Api-Key:?)\s+[^\s'"]+/gi, '$1 ***');
     (secrets || []).forEach(function (v) {
       if (v && String(v).length >= 3) s = s.split(String(v)).join('***');
@@ -26,7 +26,7 @@ KP.errlog = (function () {
 
   function secrets() {
     var a = (KP.app && KP.app.load('account')) || {}, s = (KP.app && KP.app.settings()) || {};
-    return [a.pass, a.user, s.tmdbKey, s.osKey, s.simklClient, s.simklToken];
+    return [a.pass, a.user, s.tmdbKey, s.omdbKey, s.osKey, s.simklClient, s.simklToken];
   }
 
   function record(msg) {
