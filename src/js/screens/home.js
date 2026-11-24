@@ -45,7 +45,7 @@ KP.screens.home = function () {
       $('.kicker').textContent = 'À la une' + (it.added ? ' · ' + F.arrived(it.added) : '');
       hero.querySelector('h1').textContent = n.title;
       // A two-line title takes one line from the summary, so the block stays inside the safe area.
-      $('.plot').classList.toggle('two', hero.querySelector('h1').offsetHeight > 92);
+      $('.plot').classList.toggle('two', hero.querySelector('h1').offsetHeight > 104);
       $('.plot').textContent = '';
       metaLine(it, n, {});
       art.style.backgroundImage = it.icon ? 'url("' + encodeURI(it.icon) + '")' : '';

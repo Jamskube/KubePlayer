@@ -44,4 +44,6 @@ test('episodeTitle drops the repeated series name and code, empty when nothing i
   assert.equal(F.episodeTitle({ title: 'FR| Brume - S01E02 - La Nuit' }, 'Brume'), 'La Nuit');
   assert.equal(F.episodeTitle({ title: 'Brume S01E02' }, 'Brume'), '');
   assert.equal(F.episodeTitle({ title: 'Le Retour' }, 'Brume'), 'Le Retour');
+  assert.equal(F.episodeTitle({ title: 'Grey’s Anatomy - S01E02 - La Nuit' }, 'Grey’s Anatomy : Les Chirurgiens'), 'La Nuit');
+  assert.equal(F.episodeTitle({ title: 'Mission S01 : Le Plan' }, 'Brume'), 'Mission S01 : Le Plan', 'no episode code: kept');
 });

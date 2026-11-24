@@ -107,6 +107,7 @@ KP.sheetRows = function (root, rows) {
   var edge = root.querySelector('.kp-edge');
   if (edge && edge.parentNode === root) root.insertBefore(box, edge); else root.appendChild(box);
   var cur = 0;
+  KP.fiche.peek(root);
 
   function shown() { return rows.filter(function (r) { return r.has(); }); }
   function lift(k) {
@@ -215,4 +216,33 @@ KP.catmenu = function (root, title, rows) {
     },
     close: close
   };
+};
+
+// A fiche's action buttons. Items with `text` are secondary: they keep their label while the row fits the
+// sheet, and fold into round icons from the right when it does not (resume + restart + trailer + version
+// + the round ones is wider than the sheet). A folded button's label shows under the row like the others'.
+KP.fiche = {
+  acts: function (box, list) {
+    'use strict';
+    var esc = KP.app.esc;
+    list.forEach(function (a) { if (a.text) { a.icon = false; a.label = ''; } });
+    box.innerHTML = list.map(function (a) {
+      return '<button class="btn' + (a.icon ? ' icon' + (a.fav ? ' fav' : a.on ? ' on' : '') : '') + '"' + (a.label ? ' aria-label="' + esc(a.label) + '"' : '') + '>' +
+        a.html + (a.text ? '<span class="bl">' + esc(a.text) + '</span>' : '') + '</button>';
+    }).join('');
+    for (var i = list.length - 1; i >= 0 && box.scrollWidth > box.clientWidth; i--) {
+      if (!list[i].text) continue;
+      list[i].icon = true;
+      list[i].label = list[i].text;
+      box.children[i].classList.add('icon');
+      box.children[i].setAttribute('aria-label', list[i].text);
+    }
+  },
+  // A film's rows peek in at 904px (catalog.css), or lower when a two-line title or the resume bar makes the
+  // sheet taller. Not while lifted: the lift is measured from this top on the next repaint.
+  peek: function (root) {
+    var box = root.querySelector('.below'), sheet = root.querySelector('.sheet');
+    if (!box || !sheet || !root.classList || !root.classList.contains('film') || root.classList.contains('scrolled')) return;
+    box.style.top = Math.max(904, sheet.offsetTop + sheet.offsetHeight + 48) + 'px';
+  }
 };

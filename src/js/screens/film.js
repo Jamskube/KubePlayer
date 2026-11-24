@@ -43,25 +43,24 @@ KP.screens.film = function (it) {
     if (bd) { $('.art').style.backgroundImage = 'url("' + encodeURI(bd) + '")'; $('.art').className = 'art'; }
     trailer = inf.youtube_trailer || inf.trailer || '';
     tmdbId = inf.tmdb_id || inf.tmdb || it.tmdb || '';
+    KP.fiche.peek(el);
   }
 
   function buildActs() {
     var list = [];
     if (resume) {
       list.push({ html: I.play + '<span>Reprendre</span><span class="c3 time">' + F.clock(resume.pos) + '</span>', run: function () { play(resume.pos); } });
-      list.push({ html: I.restart + 'Depuis le début', run: function () { play(0); } });
+      list.push({ html: I.restart, text: 'Depuis le début', run: function () { play(0); } });
     } else list.push({ html: I.play + 'Regarder', run: function () { play(0); } });
-    if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer + 'Bande-annonce', run: function () { KP.trailer.show('vod', tmdbId, trailer, F.title(it.name).title); } });
+    if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer, text: 'Bande-annonce', run: function () { KP.trailer.show('vod', tmdbId, trailer, F.title(it.name).title); } });
     if (versions.length) {
       var other = C.nextVersion(versions, it.id);
-      list.push({ html: C.ico.version + 'Version · ' + esc(other.label), run: function () { C.switchVersion('vod', other); } });
+      list.push({ html: C.ico.version, text: 'Version · ' + other.label, run: function () { C.switchVersion('vod', other); } });
     }
     list.push({ html: I.heart, icon: true, fav: fav, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
     list.push({ html: C.ico.check, icon: true, on: seen, label: seen ? 'Marquer comme non vu' : 'Marquer comme vu', run: toggleSeen });
     list.push({ html: C.ico.hide, icon: true, on: hidden, label: hidden ? 'Afficher de nouveau ce titre' : 'Masquer ce titre', run: toggleHidden });
-    $('.acts').innerHTML = list.map(function (a) {
-      return '<button class="btn' + (a.icon ? ' icon' + (a.fav ? ' fav' : a.on ? ' on' : '') : '') + '"' + (a.label ? ' aria-label="' + a.label + '"' : '') + '>' + a.html + '</button>';
-    }).join('');
+    KP.fiche.acts($('.acts'), list);
     acts = list;
     cur = Math.min(cur, list.length - 1);
     focusActs(zone === 'acts' ? cur : -1);
@@ -70,6 +69,7 @@ KP.screens.film = function (it) {
       KP.ui.prog($('.progress .kp-prog'), resume.dur ? resume.pos / resume.dur : 0);
       $('.left').textContent = resume.dur ? 'reste ' + F.duration((resume.dur - resume.pos) / 1000) : '';
     }
+    KP.fiche.peek(el);
   }
 
   // An icon button says what it does under the row while it has the focus.

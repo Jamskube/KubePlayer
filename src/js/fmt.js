@@ -66,6 +66,9 @@ KP.fmt = (function () {
   function episodeTitle(e, series) {
     var t = title(e.title).title;
     if (series && t.toLowerCase().indexOf(series.toLowerCase()) === 0) t = t.slice(series.length);
+    // The panel's series name often differs from the fiche's ("Grey's Anatomy - S01E02 - …" under a longer title):
+    // whatever comes before the episode code is that name.
+    t = t.replace(/^.*?(?=\bS\d+\s*E\d+\b)/i, '');
     return t.replace(/^[\s\-:|]*(S\d+\s*E\d+)?[\s\-:|]*/i, '');
   }
 

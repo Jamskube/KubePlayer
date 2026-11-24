@@ -11,7 +11,7 @@ KP.screens.serie = function (it) {
     '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer tint" aria-hidden="true"></div>' +
     '<section class="sheet"><span class="c2 kicker">Série</span><h1>' + esc(n.title) + '</h1><div class="c2 meta"></div>' +
     '<p class="c2 plot"></p><div class="acts"></div></section>' +
-    '<div class="seasons"><div class="chiprow"></div><span class="c3 shint">Info : marquer comme vu</span></div>' +
+    '<div class="seasons"><div class="sclip"><div class="chiprow"></div></div><span class="c3 shint">Info : marquer comme vu</span></div>' +
     // Grey episodes until get_series_info answers.
     '<div class="eps"><div class="eprow">' + KP.glassCat.skelRow(4, '<div class="ep"><span class="thumb kp-skel"></span></div>') + '</div></div>' +
     '<p class="c2 none" hidden></p><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>';
@@ -34,17 +34,15 @@ KP.screens.serie = function (it) {
     var list = [];
     if (last) list.push({ html: I.play + '<span>' + (last.next ? 'Épisode suivant' : 'Reprendre') + '</span><span class="c3 time">' + epLabel(last.ep) + '</span>', run: function () { play(last.ep, last.r.pos); } });
     else if (seasons.length) list.push({ html: I.play + 'Regarder', run: function () { var e = byS[seasons[0]][0]; if (e) play(e, 0); } });
-    if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer + 'Bande-annonce', run: function () { KP.trailer.show('series', tmdbId, trailer, n.title); } });
+    if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer, text: 'Bande-annonce', run: function () { KP.trailer.show('series', tmdbId, trailer, n.title); } });
     if (versions.length) {
       var other = C.nextVersion(versions, it.id);
-      list.push({ html: C.ico.version + 'Version · ' + esc(other.label), run: function () { C.switchVersion('series', other); } });
+      list.push({ html: C.ico.version, text: 'Version · ' + other.label, run: function () { C.switchVersion('series', other); } });
     }
     list.push({ html: I.heart, icon: true, fav: fav, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
     list.push({ html: C.ico.hide, icon: true, on: hidden, label: hidden ? 'Afficher de nouveau cette série' : 'Masquer cette série', run: toggleHidden });
     acts = list;
-    $('.acts').innerHTML = list.map(function (a) {
-      return '<button class="btn' + (a.icon ? ' icon' + (a.fav ? ' fav' : a.on ? ' on' : '') : '') + '"' + (a.label ? ' aria-label="' + a.label + '"' : '') + '>' + a.html + '</button>';
-    }).join('');
+    KP.fiche.acts($('.acts'), list);
     actIdx = Math.min(actIdx, list.length - 1);
   }
 
@@ -71,6 +69,9 @@ KP.screens.serie = function (it) {
     var chips = $('.chiprow').children;
     for (var i = 0; i < chips.length; i++) chips[i].classList.toggle('on', i === sIdx);
     A.focus(chips, zone === 'seasons' ? sFocus : -1);
+    // Past a dozen seasons the chips run past the clip: the row slides to keep the focused (or chosen) one in view.
+    var c = chips[zone === 'seasons' ? sFocus : sIdx], clip = $('.sclip');
+    if (c) $('.chiprow').style.transform = 'translateX(' + -Math.max(0, c.offsetLeft + c.offsetWidth + 48 - clip.clientWidth) + 'px)';
     A.focus($('.eprow').children, zone === 'eps' ? epIdx : -1);
     $('.eprow').style.transform = 'translateX(' + -Math.max(0, epIdx - 2) * EP_W + 'px)';
     var a = zone === 'acts' && acts[actIdx];
@@ -175,6 +176,9 @@ KP.screens.serie = function (it) {
     el: el,
     enter: function () {
       stopClock = A.clock(el);
+      // One line, so the buttons never reach the season row: smaller type for a long title, then an ellipsis.
+      var h1 = $('.sheet h1');
+      h1.classList.toggle('long', h1.scrollWidth > h1.clientWidth);
       buildActs();
       paint();
       if (!loaded) { loaded = true; load(); return; }
