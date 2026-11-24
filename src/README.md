@@ -11,6 +11,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `index.html`, `icon.png` | The app's single page and its icon |
 | `css/app.css` | Style E from `docs/design/maquettes`, 1920×1080, within the Tizen 6.5 CSS floor |
 | `css/player.css`, `css/live.css`, `css/catalog.css`, `css/system.css` | Styles of each area added in the parity sprint (`docs/sprints/orchestration-parity.md`); they may override `app.css` |
+| `css/profiles.css`, `css/services.css` | Styles of the wave 2 areas: profiles and PIN pad, Lecture avancée et services |
 | `js/app.js` | `KP.app`: screen stack (only the top screen is in the DOM), remote keys and on-screen keyboard, toast, stored account and settings, API calls |
 | `js/icons.js` | `KP.icons`: the designs' stroke icons as SVG strings |
 | `js/screens/login.js` | Connexion: server, user, password; checks the account and reads the languages on offer |
@@ -50,6 +51,11 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/live-reminders.js` | `KP.reminders`: programme reminders, toast when the programme starts, OK opens the channel |
 | `js/screens/guide.js` | Guide TV grid: channels × hours over several days, replay of past programmes on archive channels, reminders on future ones |
 | `js/player-logic.js` | `KP.playerLogic`, pure: end time, sleep timer, `recentLive`, subtitle offset, timeshift replay, TMDB versions, intro segments (TheIntroDB), audio track by language |
+| `js/profiles.js` | `KP.profiles`: up to 5 profiles, per-profile storage (profile 1 keeps the old names, so nothing migrates), parental PIN (salted SHA-256, 3 tries then 30 s), locked categories, child profiles, `allowed(kind, item)` guard, `needsPin`, `isChild` |
+| `js/screens/profiles.js` | "Qui regarde ?" (shown from 2 profiles) and the PIN pad screen `pin` |
+| `js/svc-os.js` | `KP.opensubs`: OpenSubtitles search by TMDB id (episodes by parent id, season, episode), download, SRT to VTT, saved to the TV for avplay; needs the owner's API key |
+| `js/svc-simkl.js` | `KP.simkl`: Simkl PIN pairing, scrobble start/pause/stop by TMDB id (1 POST/s, 20 s per title), history fallback; nothing sent on a child profile |
+| `js/screens/services.js` | Lecture avancée et services (from Réglages > Lecture): quality cap for `.m3u8`, OpenSubtitles key and language, Simkl client_id, pairing and unpairing |
 
 ## Dependencies
 - Internal: `sync-worker.js` loads `xtream.js`, `search.js`, `db.js`, `lang.js`, `names.js`

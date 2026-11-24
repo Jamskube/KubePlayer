@@ -83,6 +83,11 @@ test('error log: URLs keep their host, credentials and query strings go', () => 
     'open /live/***/***/12.ts and /timeshift/***/***/60/2026-11-24:10-00/5.ts');
   assert.equal(errlog.redact('MOVIE /movie/x/y/9.mkv'), 'MOVIE /movie/***/***/9.mkv');
   assert.ok(r('x'.repeat(1000)).length <= 301);
+  // Service keys and tokens (OpenSubtitles, Simkl), as headers or query, and as the saved values themselves.
+  assert.equal(errlog.redact('401 Authorization: Bearer abc.def-123 sent'), '401 Authorization: Bearer *** sent');
+  assert.equal(errlog.redact('Api-Key: K9x8 refused'), 'Api-Key: *** refused');
+  assert.equal(errlog.redact('pin?client_id=c1d2e3'), 'pin?client_id=***');
+  assert.equal(errlog.redact('key os-secret-77 bad', ['os-secret-77']), 'key *** bad');
 });
 
 test('error log keeps the 30 newest, newest first', () => {

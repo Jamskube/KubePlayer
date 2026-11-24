@@ -24,3 +24,13 @@ Third-party code copied or adapted into KubePlayer. Only MIT-licensed sources (a
 - URL: https://api.theintrodb.org
 - Licence: public API, free, no key (30 requests per 10 s)
 - Used in: `src/js/screens/watch.js` and `src/js/player-logic.js`: intro and recap segments of an episode by TMDB id, season and episode. No code copied.
+
+## OpenSubtitles
+- URL: https://api.opensubtitles.com/api/v1
+- Terms: the owner's own API key (consumer account on opensubtitles.com); daily download quota set by OpenSubtitles
+- Used in: `src/js/svc-os.js`: subtitle search and download. Credited on the Lecture avancée et services screen. No code copied.
+
+## Simkl
+- URL: https://api.simkl.com
+- Terms: the owner's own client_id (app registered on simkl.com); free
+- Used in: `src/js/svc-simkl.js`: PIN pairing, scrobbling and watch history. Credited on the Lecture avancée et services screen. No code copied.

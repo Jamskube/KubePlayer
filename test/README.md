@@ -27,6 +27,9 @@ Never run a bare `node --test` at the root: its default glob also matches the th
 | `live-custom.test.mjs` | Channel order with groups, pinned, hidden and renamed channels |
 | `live-reminders.test.mjs` | Reminder scheduling, toast and OK, 50-reminder limit, failed save |
 | `player-logic.test.mjs` | End time, sleep timer, `recentLive`, subtitle offset storage, replay URL and seek, previous/next episode, versions, intro segments, audio track choice |
+| `profiles.test.mjs` | SHA-256 against node:crypto, migration, per-profile favourites and resume, PIN hash and lockout, leaving a child profile needs the PIN, `allowed()` on the exact watch arguments, backups with and without secrets |
+| `svc-os.test.mjs` | OpenSubtitles query building, search, download, French errors, SRT to VTT, saving on Tizen |
+| `svc-simkl.test.mjs` | Simkl PIN polling and cancel, scrobble throttling, history fallback, French errors, nothing sent on a child profile |
 
 ## Dependencies
 - Internal: `src/js/*.js`, `tools/mock-xtream.mjs`
