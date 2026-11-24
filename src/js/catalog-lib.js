@@ -122,7 +122,9 @@ KP.catlib = (function () {
   // picture is up: the panel answers in about a second): when the backdrop arrives in that time it goes straight
   // in, without the poster showing for a moment. The latest call wins.
   var POSTER_WAIT = 300, POSTER_WAIT_UP = 1200;
-  function setArt(art, url, wide) {
+  // `wait` (ms) overrides the poster's wait: a fiche passes POSTER_WAIT_UP (its backdrop comes with the info it is
+  // fetching), and 0 once the info said there is none.
+  function setArt(art, url, wide, wait) {
     var box = art.parentNode, tok = box.kpTok = (box.kpTok || 0) + 1, slots = box.kpSlots;
     if (!slots) {
       var twin = art.cloneNode(false);
@@ -146,7 +148,7 @@ KP.catlib = (function () {
       return;
     }
     if (live.url === url && live.art.classList.contains('shown')) return;
-    var img = new Image(), loaded = false, failed = false, waited = !!wide;
+    var img = new Image(), loaded = false, failed = false, waited = !!wide || wait === 0;
     function show() {
       if (box.kpTok !== tok || !loaded || !waited) return;
       next.art.style.backgroundImage = 'url("' + encodeURI(url) + '")';
@@ -165,7 +167,7 @@ KP.catlib = (function () {
     }
     img.onload = function () { loaded = true; show(); };
     img.onerror = function () { loaded = failed = true; show(); };
-    if (!waited) setTimeout(function () { waited = true; show(); }, live.url ? POSTER_WAIT_UP : POSTER_WAIT);
+    if (!waited) setTimeout(function () { waited = true; show(); }, wait != null ? wait : live.url ? POSTER_WAIT_UP : POSTER_WAIT);
     img.src = url;
   }
 
@@ -403,6 +405,6 @@ KP.catlib = (function () {
     hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
-    langTag: langTag, langChip: langChip, rateChip: rateChip, setArt: setArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    langTag: langTag, langChip: langChip, rateChip: rateChip, setArt: setArt, POSTER_WAIT_UP: POSTER_WAIT_UP, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

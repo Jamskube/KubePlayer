@@ -461,9 +461,11 @@ KP.screens.live = function () {
         dbCats = list || [];
         var s = A.settings(), keep = cats[catIdx];
         buildChips();
-        var start = cats.length > 1 + cust.groups.length ? 1 + cust.groups.length : 0;
-        cats.forEach(function (c, i) {
-          if (keep ? (isGroup(keep) ? isGroup(c) && c.name === keep.name : keep === FAV ? c === FAV : isCat(c) && c.id === keep.id) : isCat(c) && c.id === s.liveCat) start = i;
+        // A first entry opens the first chip after Favoris (a group or the owner's first category); coming back keeps
+        // the open one. liveCat stays for the boot's last-channel resume (sys-boot.js), not for this choice.
+        var start = cats.length > 1 ? 1 : 0;
+        if (keep) cats.forEach(function (c, i) {
+          if (isGroup(keep) ? isGroup(c) && c.name === keep.name : keep === FAV ? c === FAV : isCat(c) && c.id === keep.id) start = i;
         });
         chipIdx = start;
         return openCat(start, chans[idx] ? chans[idx].id : s.lastLive);

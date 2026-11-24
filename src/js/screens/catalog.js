@@ -288,8 +288,8 @@ KP.screens.catalog = function (arg) {
           paint();
           return;
         }
+        // The first category after Favoris, in the owner's order (long OK on a chip moves them).
         var start = 1;
-        cats.forEach(function (c, i) { if (i > 0 && start === 1 && /nouveaut/i.test(c.name)) start = i; });
         chipIdx = start;
         if (cats.length < 2) { zone = 'chips'; chipIdx = 0; }
         return openCat(cats.length < 2 ? 0 : start);
