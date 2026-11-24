@@ -98,7 +98,8 @@ KP.posterRow = function (title) {
 // fiche lifts so that row sits where the Distribution row alone used to (class `low`, app.css).
 KP.sheetRows = function (root, rows) {
   'use strict';
-  var LIFT = 440, ROW_H = 400, MOVED = '.sheet,.seasons,.eps,.none,.below';
+  // ROW_TOP: where the focused row sits once lifted, whatever the box's resting top (it peeks on a film).
+  var ROW_TOP = 660, ROW_H = 400, MOVED = '.sheet,.seasons,.eps,.none,.below';
   var box = document.createElement('div');
   box.className = 'below';
   rows.forEach(function (r) { box.appendChild(r.el); });
@@ -109,7 +110,7 @@ KP.sheetRows = function (root, rows) {
 
   function shown() { return rows.filter(function (r) { return r.has(); }); }
   function lift(k) {
-    var y = k < 0 ? '' : 'translateY(' + -(LIFT + k * ROW_H) + 'px)';
+    var y = k < 0 ? '' : 'translateY(' + -(box.offsetTop - ROW_TOP + k * ROW_H) + 'px)';
     Array.prototype.forEach.call(root.querySelectorAll(MOVED), function (e) { e.style.transform = y; });
     // The lifted fiche fades under the top edge (.kp-edge, catalog.css).
     root.classList.toggle('scrolled', k >= 0);

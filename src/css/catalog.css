@@ -13,9 +13,12 @@
 .ahint{height:32px;margin-top:12px;font-size:24px;line-height:32px}
 
 /* Rows under a fiche (catalog-rows.js KP.sheetRows) and under the home rows: one column, lifted as a block. */
-.below,.more{position:absolute;top:1100px;left:192px;width:1728px;transition:transform .3s cubic-bezier(.2,0,0,1)}
+/* 24px left of the content column: the rows' own 24px padding (app.css .castrow) leaves room for a focused poster. */
+.below,.more{position:absolute;top:1100px;left:168px;width:1752px;transition:transform .3s cubic-bezier(.2,0,0,1)}
 .below .castrow,.more .castrow{position:relative;top:0;left:0;height:400px;transform:none}
 .more{top:1080px}
+/* A film's first row peeks above the bottom edge, so the fiche shows there is more below. */
+.film .below{top:904px}
 .more .castrow{height:360px}
 .home .latest,.home .resume{transition:transform .3s cubic-bezier(.2,0,0,1)}
 .home .hero{transition:opacity .4s cubic-bezier(.2,0,0,1),transform .3s cubic-bezier(.2,0,0,1)}
