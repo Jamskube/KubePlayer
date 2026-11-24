@@ -185,7 +185,8 @@ KP.app = (function () {
 
   // Long enough to read: 3 s plus 40 ms per character, 8 s at most.
   function toastMs(msg, title) { return Math.min(8000, 3000 + 40 * (String(msg || '').length + String(title || '').length)); }
-  // toast(msg) or toast(msg, { title, icon }): the notification card; `icon` names a KP.icons entry.
+  // toast(msg) or toast(msg, { title, icon, ms }): the notification card; `icon` names a KP.icons entry, `ms` overrides
+  // the display time (a reminder stays up long enough to press OK).
   function toast(msg, o) {
     o = o || {};
     var ic = o.icon && KP.icons[o.icon];
@@ -199,7 +200,12 @@ KP.app = (function () {
     toastTimer = setTimeout(function () {
       toastEl.classList.remove('on');
       document.body.classList.remove('toasting');
-    }, toastMs(msg, o.title));
+    }, o.ms || toastMs(msg, o.title));
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toastEl.classList.remove('on');
+    document.body.classList.remove('toasting');
   }
 
   // Colour buttons that open a section from anywhere (red, favourites, depends on the screen). Screens that use a
@@ -283,7 +289,7 @@ KP.app = (function () {
 
   return {
     load: load, save: save, esc: esc, account: account, settings: settings, setSetting: setSetting, api: api,
-    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, start: start
+    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, hideToast: hideToast, start: start
   };
 })();
 KP.screens = KP.screens || {};
