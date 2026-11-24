@@ -117,7 +117,7 @@ KP.screens.settings = function () {
         items: [{ text: s.omdbKey ? 'Modifier' : 'Saisir', run: function () { var k = $('.okey'); if (k) k.focus(); } }] });
     } else if (sec === 'Sous-titres') {
       var sst = KP.subStyle.norm(s.subStyle);
-      list.push({ label: 'Pendant la lecture, le bouton Sous-titres règle aussi tout ceci, avec l’aperçu sur l’image.', value: '' });
+      list.push({ label: 'Pendant la lecture, le bouton Audio et sous-titres règle aussi tout ceci, avec l’aperçu sur l’image.', value: '' });
       list.push({ subPreview: sst });
       KP.subStyle.FIELDS.forEach(function (f) {
         if (f[0] === 'bgA' && sst.bg === 'none') return;

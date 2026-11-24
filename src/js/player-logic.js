@@ -86,6 +86,12 @@ KP.playerLogic = (function () {
     return pos < MANUAL_WINDOW_MS ? { kind: 'manual', start: 0, end: pos + MANUAL_SKIP_MS } : null;
   }
 
+  // A cue as shown: HTML tags (<i>) and ASS override tags ({\an8}) dropped, line breaks kept, but no empty line
+  // nor spaces around a break (an empty line drew a narrow box between the two lines of a boxed cue).
+  function cueText(t) {
+    return String(t == null ? '' : t).replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').replace(/\s*\n\s*/g, '\n').trim();
+  }
+
   // Index of the audio track in the wanted language ('fr', 'en'), -1 when none matches or none is wanted.
   function audioFor(tracks, code) {
     if (!code) return -1;
@@ -131,6 +137,6 @@ KP.playerLogic = (function () {
   return {
     hhmm: hhmm, endsAt: endsAt, sleepLeftMin: sleepLeftMin, addRecent: addRecent, stepOffset: stepOffset, offsetText: offsetText,
     replayAt: replayAt, neighbours: neighbours, otherVersions: otherVersions, versionLabel: versionLabel,
-    segments: segments, skipAt: skipAt, audioFor: audioFor, audioPick: audioPick, activeAudio: activeAudio, pausePlan: pausePlan, adaptiveInfo: adaptiveInfo, lateBuffering: lateBuffering
+    segments: segments, skipAt: skipAt, cueText: cueText, audioFor: audioFor, audioPick: audioPick, activeAudio: activeAudio, pausePlan: pausePlan, adaptiveInfo: adaptiveInfo, lateBuffering: lateBuffering
   };
 })();

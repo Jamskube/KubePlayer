@@ -7,7 +7,7 @@
 KP.screens.watch = function (arg) {
   'use strict';
   var A = KP.app, P = KP.player, F = KP.fmt, I = KP.icons, L = KP.playerLogic, esc = A.esc;
-  var BAR_STEP = 30000, BTN_STEP = 10000, OSD_MS = 5000, BAR_W = 1728, ASK_S = 60, KEY_P = 80, SUB_STEP = 500, OFF_MAX = 10000;
+  var BAR_STEP = 30000, BTN_STEP = 10000, OSD_MS = 5000, BAR_W = 1728, ASK_S = 60, KEY_P = 80, SUB_STEP = 500;
   var FULL = { x: 0, y: 0, w: 1920, h: 1080 };
   var PATH = { vod: 'movie', episode: 'series', live: 'live' };
   var FITS = [['auto', 'Automatique', 'forme d’origine'], ['bars', 'Bandes noires', 'image entière'], ['fill', 'Plein écran étiré', 'peut déformer']];
@@ -33,7 +33,7 @@ KP.screens.watch = function (arg) {
         '<div class="ctl"><button class="btn glass-video b-start">' + I.restart + 'Depuis le début</button>' +
         '<div class="mid"><button class="btn icon glass-video b-rew">' + I.rew + '</button><button class="pp glass-video"></button>' +
         '<button class="btn icon glass-video b-fwd">' + I.fwd + '</button></div>' +
-        '<div class="rgt"><button class="btn glass-video b-subs">' + I.subs + 'Sous-titres</button>' +
+        '<div class="rgt"><button class="btn glass-video b-subs">' + I.subs + 'Audio et sous-titres</button>' +
         '<button class="btn glass-video b-opts">' + I.tracks + 'Options</button></div></div>') +
     '</div>' +
     '<div class="' + SS.classes(st) + '"></div>' +
@@ -560,14 +560,6 @@ KP.screens.watch = function (arg) {
     A.save('subOffset', L.stepOffset(A.load('subOffset'), offKey(), delta));
     if (!P.subtitleOffset(subOffset())) A.toast('Ce flux ne permet pas de décaler les sous-titres.');
   }
-  function offLabel() { return '◀ ' + L.offsetText(subOffset()) + ' ▶'; }
-  // The offset row's value and slider, updated in place so the knob slides (±10 s, KP.playerLogic.stepOffset).
-  function paintOffset() {
-    var row = $('.pin .off');
-    if (!row) return;
-    row.querySelector('.sub').textContent = offLabel();
-    KP.ui.slider(row.querySelector('.kp-slider'), subOffset(), -OFF_MAX, OFF_MAX);
-  }
 
   function infoText() {
     var i = P.streamInfo(), no = 'non indiqué';
@@ -591,10 +583,10 @@ KP.screens.watch = function (arg) {
   // Options panel. Rows: { sec, kind, value, text, sub, on }; on undefined = an action row (no radio dot).
   // A row's section, gathered into the category it is listed under on the panel's first level.
   var CATS = { Programme: 'Lecture', 'Chaîne': 'Lecture', 'Épisode': 'Lecture', Version: 'Lecture', 'Format d’image': 'Image',
-    'Sous-titres en ligne': 'Sous-titres', 'Minuterie de veille': 'Minuterie' };
+    'Minuterie de veille': 'Minuterie' };
   function buildRows() {
     var tracks = P.getTracks(), fit = (A.load('fits') || {})[fitKey()] || S.fit || 'auto';
-    var audio = tracks.filter(function (t) { return t.type === 'AUDIO'; }), text = tracks.filter(function (t) { return t.type === 'TEXT'; });
+    var audio = tracks.filter(function (t) { return t.type === 'AUDIO'; });
     var out = [];
     function add(sec, kind, value, txt, sub, on) { out.push({ sec: sec, kind: kind, value: value, text: txt, sub: sub || '', on: on }); }
     if (live) {
@@ -609,15 +601,8 @@ KP.screens.watch = function (arg) {
     if (nextEp) add('Épisode', 'ep', nextEp, 'Épisode suivant', nextEp.label);
     versions.forEach(function (v) { add('Version', 'ver', v, v.text, v.sub); });
     FITS.forEach(function (f) { add('Format d’image', 'fit', f[0], f[1], f[2], f[0] === fit); });
-    audio.forEach(function (t, i) {
-      add('Audio', 'AUDIO', t.index, KP.lang.ofTrack(t.lang) || 'Piste ' + (i + 1), t.channels > 2 ? (t.channels === 6 ? '5.1' : t.channels + ' canaux') : t.channels ? 'stéréo' : '', t.on || audio.length === 1);
-    });
-    if (text.length) {
-      add('Sous-titres', 'TEXT', -1, 'Désactivés', '', !subsOn);
-      text.forEach(function (t, i) { add('Sous-titres', 'TEXT', t.index, KP.lang.ofTrack(t.lang) || 'Sous-titres ' + (i + 1), '', subsOn && t.on); });
-    }
-    if (!live) add('Sous-titres', 'offset', 0, 'Décalage', offLabel());
-    add('Sous-titres', 'subpanel', 0, 'Style et aperçu', 'taille, police, couleur, fond');
+    // Audio and subtitles have their own panel (openSubs); a live channel keeps its audio tracks here and has no subtitles.
+    if (live) audio.forEach(function (t, i) { add('Audio', 'AUDIO', t.index, audioName(t, i), audioSub(t), t.on || audio.length === 1); });
     if (S.osKey && !live && !replay) {
       var OS = 'Sous-titres en ligne';
       add(OS, 'osfind', 0, osList === 'busy' ? 'Recherche…' : osList ? 'Chercher à nouveau' : 'Chercher sur OpenSubtitles',
@@ -636,16 +621,18 @@ KP.screens.watch = function (arg) {
     var groups = [], by = {};
     out.forEach(function (r) { var c = CATS[r.sec] || r.sec; if (!by[c]) { by[c] = []; groups.push(c); } by[c].push(r); });
     if (cat && !by[cat]) cat = null;
-    rows = cat ? by[cat] : groups.map(function (c) {
+    // The online subtitles are reached from Audio et sous-titres only.
+    rows = cat ? by[cat] : groups.filter(function (c) { return c !== 'Sous-titres en ligne'; }).map(function (c) {
       if (c === 'Infos') return by[c][0];
       var on = by[c].filter(function (r) { return r.on; })[0];
       return { sec: '', kind: 'cat', value: c, text: c, sub: on ? on.text : '' };
     });
-    return { audio: audio, text: text };
+    return rows;
   }
   function renderPanel() {
     if (mode === 'subs') { renderSubs(); return; }
-    var t = buildRows(), html = '<h2>' + esc(cat || 'Options') + '</h2>', last = '';
+    buildRows();
+    var html = '<h2>' + esc(cat || 'Options') + '</h2>', last = '';
     // Section titles only where a category holds several (Sous-titres and Sous-titres en ligne, Épisode and Version).
     var multi = !!cat && rows.some(function (r) { return r.sec !== rows[0].sec; });
     rows.forEach(function (r) {
@@ -653,14 +640,12 @@ KP.screens.watch = function (arg) {
         if (multi) html += '<span class="sec">' + esc(r.sec) + '</span>';
         last = r.sec;
       }
-      html += '<button class="row' + (r.on ? ' picked' : '') + (r.on === undefined ? ' act' : '') + (r.kind === 'offset' ? ' off' : '') + '">' + (r.on === undefined ? '' : '<span class="dot"></span>') +
+      html += '<button class="row' + (r.on ? ' picked' : '') + (r.on === undefined ? ' act' : '') + '">' + (r.on === undefined ? '' : '<span class="dot"></span>') +
         (r.kind === 'os' ? '<span class="svc-rt">' + esc(r.text) + '</span>' : esc(r.text)) + (r.sub ? '<span class="sub">' + esc(r.sub) + '</span>' : '') +
-        (r.kind === 'offset' ? '<span class="kp-slider center"></span>' : '') + (r.kind === 'cat' ? '<span class="chev">›</span>' : '') + '</button>';
+        (r.kind === 'cat' ? '<span class="chev">›</span>' : '') + '</button>';
     });
     if (cat === 'Image') html += '<p class="c3 pnote">Retenu pour ' + (arg.kind === 'episode' ? 'cette série' : replay ? 'le replay' : live ? 'le direct' : 'ce film') + '. Par défaut : Réglages › Lecture.</p>';
-    if (!cat && !t.audio.length && !t.text.length) html += '<p class="c3 pnote">Ce flux n’annonce pas d’autre piste audio ni de sous-titres.</p>';
     $('.pin').innerHTML = html;
-    paintOffset();
     rIdx = Math.min(rIdx, rows.length - 1);
     paintPanel();
   }
@@ -683,49 +668,68 @@ KP.screens.watch = function (arg) {
     if (!A.setSetting('subStyle', st)) A.toast('La mémoire du téléviseur est pleine.', { title: 'Réglage non enregistré' });
     restyle();
   }
+  function audioName(t, i) { return KP.lang.ofTrack(t.lang) || 'Piste ' + (i + 1); }
+  function audioSub(t) { return t.channels > 2 ? (t.channels === 6 ? '5.1' : t.channels + ' canaux') : t.channels ? 'stéréo' : ''; }
+  // The player reports a new track a moment after it is chosen: the panel shows the pick meanwhile.
+  var pickAudio = null, pickText = null;
   function trackChoices() {
     var text = P.getTracks().filter(function (t) { return t.type === 'TEXT'; });
     var list = [['off', 'Désactivés']].concat(text.map(function (t, i) { return [t.index, KP.lang.ofTrack(t.lang) || 'Sous-titres ' + (i + 1)]; }));
     if (extSub) list.push(['ext', 'En ligne (OpenSubtitles)']);
     var on = text.filter(function (t) { return t.on; })[0];
-    var cur = !subsOn ? 'off' : extSub && !on ? 'ext' : on ? on.index : text.length ? text[0].index : 'off';
+    var cur = !subsOn ? 'off' : pickText != null ? pickText : extSub && !on ? 'ext' : on ? on.index : text.length ? text[0].index : 'off';
     return { list: list, cur: cur };
   }
   function setTrack(v) {
+    pickText = v;
     if (v === 'off') { subsOn = false; P.subtitles(false); clearCue(); return; }
     subsOn = true;
     if (v !== 'ext') P.selectTrack('TEXT', v);
     P.subtitles(true);
   }
   function subRowsBuild() {
-    var out = [], tc = trackChoices();
-    out.push({ k: 'track', label: 'Piste', list: tc.list, cur: tc.cur });
+    var out = [], audio = P.getTracks().filter(function (t) { return t.type === 'AUDIO'; }), tc = trackChoices();
+    if (audio.length) {
+      var on = audio.filter(function (t) { return t.on; })[0];
+      out.push({ sec: 'Audio', k: 'audio', label: 'Piste', cur: pickAudio != null ? pickAudio : on ? on.index : audio[0].index,
+        list: audio.map(function (t, i) { var s = audioSub(t); return [t.index, audioName(t, i) + (s ? ' · ' + s : '')]; }) });
+    }
+    out.push({ sec: 'Sous-titres', k: 'track', label: 'Piste', list: tc.list, cur: tc.cur });
+    out.push({ sec: 'Sous-titres', k: 'offset', label: 'Synchronisation', text: L.offsetText(subOffset()) });
+    if (S.osKey && !replay) out.push({ sec: 'Sous-titres', k: 'online', label: 'Chercher en ligne', text: 'OpenSubtitles' });
     SS.FIELDS.forEach(function (f) {
       var list = f[0] === 'font' ? SS.fonts() : f[2];
       if (list.length < 2 || (f[0] === 'bgA' && st.bg === 'none')) return;
-      out.push({ k: f[0], label: f[1], list: list, cur: st[f[0]] });
+      out.push({ sec: 'Apparence', k: f[0], label: f[1], list: list, cur: st[f[0]] });
     });
-    if (!live) out.push({ k: 'offset', label: 'Synchronisation', text: L.offsetText(subOffset()) });
-    out.push({ k: 'more', label: 'Sous-titres en ligne et autres options' });
-    out.push({ k: 'reset', label: 'Rétablir le style par défaut' });
+    out.push({ sec: 'Apparence', k: 'reset', label: 'Rétablir l’apparence par défaut' });
     return out;
   }
   function valueText(r) {
     if (r.k === 'offset') return '‹ ' + r.text + ' ›';
+    if (r.k === 'online') return r.text + ' ›';
     if (!r.list) return '';
     var o = r.list.filter(function (x) { return x[0] === r.cur; })[0];
     return r.list.length < 2 ? (o ? o[1] : '') : '‹ ' + (o ? o[1] : '') + ' ›';
   }
   function renderSubs() {
     xrows = subRowsBuild();
-    var html = '<h2>Sous-titres</h2><p class="c3 pnote sx-tip">◀ ▶ : modifier · l’aperçu s’affiche sur l’image</p>';
+    var html = '<h2>Audio et sous-titres</h2><p class="c3 pnote sx-tip">◀ ▶ : modifier · l’aperçu s’affiche sur l’image</p>', last = '';
     xrows.forEach(function (r) {
+      if (r.sec !== last) { html += '<span class="sec">' + esc(r.sec) + '</span>'; last = r.sec; }
       var v = valueText(r);
       html += '<button class="row act sx">' + esc(r.label) + (v ? '<span class="sub">' + esc(v) + '</span>' : '') + '</button>';
     });
     $('.pin').innerHTML = html;
     rIdx = Math.min(rIdx, xrows.length - 1);
+    paintSubs();
+  }
+  // The sample line shows while a subtitle row has the focus, not on the audio track.
+  function paintSubs() {
     paintPanel();
+    var r = xrows[rIdx];
+    if (r && r.sec !== 'Audio') showSample();
+    else if (!cueOn) subs.textContent = '';
   }
   // dir ±1; wrap: OK goes from the last choice back to the first.
   function changeSub(r, dir, wrap) {
@@ -738,18 +742,26 @@ KP.screens.watch = function (arg) {
     n = Math.max(0, Math.min(r.list.length - 1, n));
     if (n === i) return;
     var v = r.list[n][0];
-    if (r.k === 'track') setTrack(v);
+    if (r.k === 'audio') {
+      if (!P.selectTrack('AUDIO', v)) { A.toast('Cette piste ne peut pas être choisie.'); return; }
+      pickAudio = v;
+    } else if (r.k === 'track') setTrack(v);
     else { st[r.k] = v; saveStyle(); }
     renderSubs();
   }
-  function openSubs() {
+  // Audio et sous-titres (OSD button): the audio track, the subtitle track and timing, the look, each changed with
+  // ◀ ▶ and seen at once on the picture. Opens on the subtitle track, or on the row given (back from the online list).
+  function openSubs(at) {
     mode = 'subs';
-    rIdx = 0;
+    cat = null;
+    pickAudio = pickText = null;
     editing = true;
     el.classList.add('subedit');
     panel.hidden = false;
+    xrows = subRowsBuild();
+    rIdx = 0;
+    xrows.forEach(function (r, i) { if (r.k === (at || 'track')) rIdx = i; });
     renderSubs();
-    showSample();
     showOsd();
   }
   function endEdit() {
@@ -760,12 +772,20 @@ KP.screens.watch = function (arg) {
   function subsKey(act) {
     var r = xrows[rIdx];
     if (act === 'back') closePanel();
-    else if (act === 'up') { rIdx = Math.max(0, rIdx - 1); paintPanel(); }
-    else if (act === 'down') { rIdx = Math.min(xrows.length - 1, rIdx + 1); paintPanel(); }
+    else if (act === 'up') { rIdx = Math.max(0, rIdx - 1); paintSubs(); }
+    else if (act === 'down') { rIdx = Math.min(xrows.length - 1, rIdx + 1); paintSubs(); }
+    else if (r && r.k === 'online' && (act === 'enter' || act === 'right')) {
+      // The online list (Options rows of 'Sous-titres en ligne'), searched at once the first time.
+      endEdit();
+      mode = 'opts';
+      cat = 'Sous-titres en ligne';
+      rIdx = 0;
+      if (osList == null) osSearch();
+      renderPanel();
+    }
     else if (r && (act === 'left' || act === 'right')) changeSub(r, act === 'left' ? -1 : 1);
     else if (r && act === 'enter') {
-      if (r.k === 'more') { endEdit(); mode = 'opts'; cat = 'Sous-titres'; rIdx = 0; renderPanel(); }
-      else if (r.k === 'reset') { st = SS.norm({}); saveStyle(); renderSubs(); A.toast('Style des sous-titres rétabli.'); }
+      if (r.k === 'reset') { st = SS.norm({}); saveStyle(); renderSubs(); A.toast('Apparence des sous-titres rétablie.'); }
       else changeSub(r, 1, true);
     }
     return true;
@@ -806,19 +826,13 @@ KP.screens.watch = function (arg) {
       P.setFit(r.value);
     } else if (r.kind === 'AUDIO') {
       if (!P.selectTrack('AUDIO', r.value)) { A.toast('Cette piste ne peut pas être choisie.'); return; }
-    } else if (r.kind === 'TEXT') {
-      subsOn = r.value >= 0;
-      if (subsOn) P.selectTrack('TEXT', r.value);
-      P.subtitles(subsOn);
-      if (!subsOn) clearCue();
     } else if (r.kind === 'sleep') {
       setSleep(r.value);
       A.toast(r.value ? 'La lecture s’arrêtera dans ' + r.value + ' min.' : 'Minuterie de veille désactivée.');
     } else if (r.kind === 'info') toggleInfo();
-    else if (r.kind === 'offset' || r.kind === 'osnone' || (r.kind === 'osfind' && osList === 'busy')) return;
+    else if (r.kind === 'osnone' || (r.kind === 'osfind' && osList === 'busy')) return;
     else if (r.kind === 'osfind') { osSearch(); renderPanel(); return; }
     else if (r.kind === 'osoff') { subsOn = false; P.subtitles(false); clearCue(); renderPanel(); return; }
-    else if (r.kind === 'subpanel') { openSubs(); return; }
     // The live stream stops while the replay list shows (Back reopens it): no sound behind another screen.
     else if (r.kind === 'replays') { arg.keep = null; A.push('replay', { ch: arg.list[arg.index] }); return; }
     else if (r.kind === 'os') { panel.hidden = true; showOsd(); osLoad(r.value); return; }
@@ -854,7 +868,7 @@ KP.screens.watch = function (arg) {
     if (!panel.hidden) {
       if (mode === 'subs') return subsKey(act);
       var r = rows[rIdx];
-      if (r && r.kind === 'offset' && (act === 'left' || act === 'right')) { stepSub(act === 'left' ? -SUB_STEP : SUB_STEP); paintOffset(); }
+      if ((act === 'back' || act === 'left') && cat === 'Sous-titres en ligne') openSubs('online');
       else if ((act === 'back' || act === 'left') && cat) {
         var from = cat;
         cat = null;
@@ -999,8 +1013,7 @@ KP.screens.watch = function (arg) {
           imageToast = true;
           return;
         }
-        // HTML tags (<i>) and ASS override tags ({\an8}) are dropped; line breaks are kept.
-        var t = s.text.replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim();
+        var t = L.cueText(s.text);
         clearTimeout(subTimer);
         if (!t) { clearCue(); return; }
         cueOn = true;

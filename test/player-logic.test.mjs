@@ -5,6 +5,13 @@ import { load, plain } from './load.mjs';
 const KP = load(['xtream.js', 'lang.js', 'player-logic.js']);
 const L = KP.playerLogic;
 
+test('cueText: tags dropped, no empty line nor stray spaces around a break', () => {
+  assert.equal(L.cueText('Woher soll ich das wissen?\n\nIch bin in Bora Bora.'), 'Woher soll ich das wissen?\nIch bin in Bora Bora.');
+  assert.equal(L.cueText('<i>Une ligne</i> \n <i></i>\n{\\an8}Deux'), 'Une ligne\nDeux');
+  assert.equal(L.cueText('  seule  '), 'seule');
+  assert.equal(L.cueText(null), '');
+});
+
 test('end time: now + what is left, nothing while the duration is unknown', () => {
   const now = new Date(2026, 10, 24, 21, 0, 0).getTime();
   assert.equal(L.endsAt(now, 30 * 60000, 30 * 60000 + 101 * 60000), '22:41');
