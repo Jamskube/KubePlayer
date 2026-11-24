@@ -25,6 +25,7 @@ Never run a bare `node --test` at the root: its default glob also matches the th
 | `omdb.test.mjs` | OMDb parsing ("N/A", Ratings, Metascore), French labels, IMDb id order (panel, then TMDB's when the panel's has no rating), memory and stored caches (7 days, 300 ids, corrupt entries ignored), "not found" and "Incorrect IMDb ID" cached, key check outcomes (ok, refused, quota, network), quota stop until the next UTC day even with full storage, no call without a key |
 | `catalog-lib.test.mjs` | Sort and letter jump, watched rules (up to here skips specials), hidden titles and categories, best rated and decade rows, versions by TMDB id, similar and saga kept to the catalogue, age rating BE then FR then US |
 | `catalog-watched.test.mjs` | A resume saved at 95 % or more marks the film or episode watched (in-memory IndexedDB) |
+| `synopsis.test.mjs` | Episode summaries: the panel's first, else TMDB's season by episode number; no key asks nothing, one request per season, a failure asked again |
 | `live-epg.test.mjs` | Guide offset, memoised requests and late failures, programme search ranking, grid slicing, replay arguments |
 | `live-custom.test.mjs` | Channel order with groups, pinned, hidden and renamed channels |
 | `live-reminders.test.mjs` | Reminder scheduling, toast and OK, 50-reminder limit, failed save |

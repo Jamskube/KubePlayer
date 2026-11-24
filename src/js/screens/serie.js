@@ -25,7 +25,9 @@ KP.screens.serie = function (it) {
   // One picture, not the poster then the backdrop: the poster waits for the info (paintInfo) that brings the backdrop.
   KP.catlib.setArt($('.art'), it.icon, false, KP.catlib.POSTER_WAIT_UP);
   var inf = {}, seasons = [], byS = {}, sIdx = 0, sFocus = 0, epIdx = 0, eps = [], resumes = {}, last = null, trailer = '', tmdbId = '', fav = false;
-  var zone = 'acts', actIdx = 0, acts = [], stopClock = null, menu = null;
+  var zone = 'acts', actIdx = 0, acts = [], stopClock = null, menu = null, reader = null;
+  // TMDB summaries by season, for the episodes the panel leaves without one (KP.synopsis.season).
+  var tmBy = {};
   var extras = KP.sheetExtras('series', el), tm = null, versions = [], hidden = C.isHidden('series', it.id), seen = {};
 
   // "3  La Nuit", or just "Épisode 3" when the panel gives no title of its own.
@@ -64,9 +66,36 @@ KP.screens.serie = function (it) {
         (r && r.dur ? '<span class="pbar">' + C.prog(r.pos, r.dur) + '</span>' : '') + (vu ? C.TICK : '') + '</span>' +
         '<span class="ept">' + epTitle(e) + '</span>' +
         '<span class="epm">' + [dur ? F.duration(dur) : '', state].filter(Boolean).join(' · ') + '</span>' +
-        '<p class="c2 epp">' + esc(ei.plot || '') + '</p></div>';
+        '<p class="c2 epp">' + esc(KP.synopsis.plotOf(e, tmBy[String(seasons[sIdx])])) + '</p></div>';
     }).join('');
     epIdx = Math.min(epIdx, Math.max(0, eps.length - 1));
+    epPlots();
+  }
+  // Summaries missing from the panel come from TMDB once per season; they fill the cards in place (no rebuild).
+  function epPlots() {
+    var s = String(seasons[sIdx]);
+    if (tmBy[s] || !eps.some(function (e) { return !String((e.info || {}).plot || '').trim(); })) return;
+    KP.synopsis.season(tmdbId, s).then(function (map) {
+      tmBy[s] = map;
+      if (String(seasons[sIdx]) !== s) return;
+      var cards = $('.eprow').children;
+      eps.forEach(function (e, i) {
+        var p = cards[i] && cards[i].querySelector('.epp');
+        if (p && !p.textContent) p.textContent = KP.synopsis.plotOf(e, map);
+      });
+      paint();
+    });
+  }
+  function epCut() {
+    var c = $('.eprow').children[epIdx];
+    return KP.synopsis.cut(c && c.querySelector('.epp'));
+  }
+  function openEp() {
+    var e = eps[epIdx], t = e && (tmBy[String(seasons[sIdx])] || {})[String(e.episode_num)];
+    if (!e) return;
+    var dur = F.infoSeconds(e.info || {});
+    reader = KP.synopsis.open(el, [epLabel(e), dur ? F.duration(dur) : ''].filter(Boolean).join(' · '),
+      F.episodeTitle(e, n.title) || (t && t.name) || 'Épisode ' + e.episode_num, KP.synopsis.plotOf(e, tmBy[String(seasons[sIdx])]));
   }
 
   function paint() {
@@ -81,10 +110,16 @@ KP.screens.serie = function (it) {
       var end = c.offsetLeft - row.offsetLeft + c.offsetWidth + 48;
       row.style.transform = 'translateX(' + -Math.max(0, Math.min(row.scrollWidth - view, end - view)) + 'px)';
     }
-    A.focus($('.eprow').children, zone === 'eps' ? epIdx : -1);
+    // A cut summary is a focus stop: the series' (▲ from the buttons) and the focused episode's (▼ from it).
+    var cards = $('.eprow').children;
+    A.focus(cards, zone === 'eps' || zone === 'epsum' ? epIdx : -1);
+    for (var k = 0; k < cards.length; k++) cards[k].classList.toggle('sum', zone === 'epsum' && k === epIdx);
+    $('.plot').classList.toggle('focus', zone === 'plot');
     $('.eprow').style.transform = 'translateX(' + -Math.max(0, epIdx - 2) * EP_W + 'px)';
     var a = zone === 'acts' && acts[actIdx];
-    $('.shint').textContent = a && a.label ? a.label : zone === 'eps' || zone === 'seasons' ? 'Info : marquer comme vu' : '';
+    $('.shint').textContent = zone === 'plot' || zone === 'epsum' ? 'OK : lire tout le résumé' : a && a.label ? a.label :
+      zone === 'acts' ? (KP.synopsis.cut($('.plot')) ? '▲ : lire tout le résumé' : '') :
+      zone === 'eps' && epCut() ? '▼ : lire tout le résumé' : zone === 'eps' || zone === 'seasons' ? 'Info : marquer comme vu' : '';
   }
 
   function play(e, from) {
@@ -194,20 +229,39 @@ KP.screens.serie = function (it) {
       if (!loaded) { loaded = true; load(); return; }
       loadResumes().then(function () { buildActs(); buildEps(); paint(); });
     },
-    leave: function () { clearTimeout(epsTimer); epsTimer = null; if (stopClock) stopClock(); if (menu) { menu.close(); menu = null; } },
+    leave: function () {
+      clearTimeout(epsTimer);
+      epsTimer = null;
+      if (stopClock) stopClock();
+      if (menu) { menu.close(); menu = null; }
+      if (reader) { reader.close(); reader = null; }
+    },
     key: function (act) {
       if (menu) { if (!menu.key(act)) menu = null; return true; }
+      if (reader) { if (!reader.key(act)) reader = null; return true; }
       if (zone === 'below') {
         if (!extras.rows().key(act)) { zone = 'eps'; paint(); }
         return true;
       }
       if (act === 'back') { if (zone !== 'acts') { zone = 'acts'; paint(); return true; } return false; }
       if (act === 'info' && (zone === 'eps' || zone === 'seasons') && seasons.length) { openMenu(); return true; }
-      if (zone === 'acts') {
+      if (zone === 'plot') {
+        if (act === 'enter') reader = KP.synopsis.open(el, 'Résumé', n.title, $('.plot').textContent);
+        else if (act === 'down') zone = 'acts';
+      } else if (zone === 'acts') {
         if (act === 'left') actIdx = Math.max(0, actIdx - 1);
         else if (act === 'right') actIdx = Math.min(acts.length - 1, actIdx + 1);
+        else if (act === 'up' && KP.synopsis.cut($('.plot'))) zone = 'plot';
         else if (act === 'down' && seasons.length) { zone = 'seasons'; sFocus = sIdx; }
         else if (act === 'enter' && acts[actIdx]) acts[actIdx].run();
+      } else if (zone === 'epsum') {
+        // ◀ ▶ read on through the episodes while their summary is cut; one that shows whole hands back the card.
+        if (act === 'left' || act === 'right') {
+          epIdx = act === 'left' ? Math.max(0, epIdx - 1) : Math.min(eps.length - 1, epIdx + 1);
+          if (!epCut()) zone = 'eps';
+        } else if (act === 'up') zone = 'eps';
+        else if (act === 'down' && extras.has()) { zone = 'below'; paint(); extras.rows().enter(); return true; }
+        else if (act === 'enter') openEp();
       } else if (zone === 'seasons') {
         if (act === 'left') sFocus = Math.max(0, sFocus - 1);
         else if (act === 'right') sFocus = Math.min(seasons.length - 1, sFocus + 1);
@@ -224,6 +278,7 @@ KP.screens.serie = function (it) {
         if (act === 'left') epIdx = Math.max(0, epIdx - 1);
         else if (act === 'right') epIdx = Math.min(eps.length - 1, epIdx + 1);
         else if (act === 'up') { zone = 'seasons'; sFocus = sIdx; }
+        else if (act === 'down' && epCut()) zone = 'epsum';
         else if (act === 'down' && extras.has()) { zone = 'below'; paint(); extras.rows().enter(); return true; }
         else if (act === 'enter' && eps[epIdx]) { var r = resumes[eps[epIdx].id]; play(eps[epIdx], r ? r.pos : 0); }
       }

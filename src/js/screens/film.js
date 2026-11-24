@@ -14,7 +14,7 @@ KP.screens.film = function (it) {
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
   KP.glassCat.tint(el, it.icon);
-  var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = false, stopClock = null, zone = 'acts';
+  var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = false, stopClock = null, zone = 'acts', reader = null;
   var extras = KP.sheetExtras('vod', el), tm = null, versions = [], seen = C.isWatched('vod', it.id), hidden = C.isHidden('vod', it.id);
   // One picture, not the poster then the backdrop: the poster waits for the info (paintInfo) that brings the backdrop.
   KP.catlib.setArt($('.art'), it.icon, false, KP.catlib.POSTER_WAIT_UP);
@@ -74,10 +74,13 @@ KP.screens.film = function (it) {
     KP.fiche.peek(el);
   }
 
-  // An icon button says what it does under the row while it has the focus.
+  // An icon button says what it does under the row while it has the focus. A cut synopsis is a focus stop above
+  // the buttons (zone 'plot'): the row says so while its button has nothing else to say.
   function focusActs(i) {
     A.focus($('.acts').children, i);
-    $('.ahint').textContent = i >= 0 && acts[i] && acts[i].label || '';
+    $('.plot').classList.toggle('focus', zone === 'plot');
+    $('.ahint').textContent = zone === 'plot' ? 'OK : lire tout le résumé' :
+      i >= 0 && acts[i] && acts[i].label || (i >= 0 && KP.synopsis.cut($('.plot')) ? '▲ : lire tout le résumé' : '');
   }
 
   function play(from) {
@@ -122,13 +125,21 @@ KP.screens.film = function (it) {
       });
       buildActs();
     },
-    leave: function () { if (stopClock) stopClock(); },
+    leave: function () { if (stopClock) stopClock(); if (reader) { reader.close(); reader = null; } },
     key: function (act) {
+      if (reader) { if (!reader.key(act)) reader = null; return true; }
       if (zone === 'below') {
         if (!extras.rows().key(act)) { zone = 'acts'; focusActs(cur); }
         return true;
       }
+      if (zone === 'plot') {
+        if (act === 'enter') reader = KP.synopsis.open(el, 'Résumé', n.title, $('.plot').textContent);
+        else if (act === 'down' || act === 'back') zone = 'acts';
+        focusActs(zone === 'acts' ? cur : -1);
+        return true;
+      }
       if (act === 'back') return false;
+      if (act === 'up' && KP.synopsis.cut($('.plot'))) { zone = 'plot'; focusActs(-1); return true; }
       if (act === 'down' && extras.has()) { zone = 'below'; focusActs(-1); extras.rows().enter(); return true; }
       if (act === 'left') cur = Math.max(0, cur - 1);
       else if (act === 'right') cur = Math.min(acts.length - 1, cur + 1);

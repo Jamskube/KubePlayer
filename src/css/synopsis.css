@@ -1,0 +1,20 @@
+/* Whole synopses (synopsis.js): the cut synopsis of a fiche and the summary of a focused episode are focus stops,
+   and OK opens the whole text in a centred window; ▲ ▼ scroll a long one. */
+/* One translucent tint inside and around the text (background + spread), a thin ring beyond it. */
+.sheet .plot.focus,.ep.sum .epp{border-radius:8px;color:#f6f6fa;background-color:rgba(255,255,255,.1);box-shadow:0 0 0 14px rgba(255,255,255,.1);outline:3px solid #f4f4f8;outline-offset:14px}
+/* Three lines under the focused card, an ellipsis when it says more; its ring stays inside the row's clip. */
+.ep .epp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.ep.sum .epp{box-shadow:0 0 0 10px rgba(255,255,255,.1);outline-offset:10px}
+.ep.focus.sum .thumb{box-shadow:0 30px 56px -12px rgba(0,0,0,.7),0 10px 20px -6px rgba(0,0,0,.4)}
+
+.sread{position:absolute;top:0;left:0;width:1920px;height:1080px;z-index:9;display:flex;align-items:center;justify-content:center;background:rgba(8,9,12,.84);animation:kp-in var(--t-mid) var(--ease)}
+.sread-box{width:1120px;box-sizing:border-box;padding:56px 72px 44px;border-radius:44px;display:flex;flex-direction:column;background:#14151b;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 30px 80px rgba(0,0,0,.6);animation:kp-pop var(--t-mid) var(--spring)}
+.sread-k{font-size:24px;line-height:32px}
+.sread-box h2{margin-top:8px;max-height:120px;overflow:hidden;font-size:52px;line-height:60px;font-weight:400;letter-spacing:-.02em;color:#f6f6fa}
+.sread-clip{position:relative;margin-top:28px;max-height:576px;overflow:hidden}
+/* More below: the last visible line fades into the window. */
+.sread-clip.more::after{content:'';position:absolute;left:0;right:0;bottom:0;height:72px;background:linear-gradient(rgba(20,21,27,0),#14151b)}
+.sread-txt{transition:transform .25s cubic-bezier(.2,0,0,1)}
+.sread-txt p{font-size:32px;line-height:48px;color:#e4e5ec}
+.sread-txt p+p{margin-top:24px}
+.sread-h{margin-top:28px;font-size:24px;line-height:32px}

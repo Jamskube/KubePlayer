@@ -31,6 +31,16 @@ const CAT_NAMES = {
 // A quarter of titles carry a prefix; "4K" is not a language and defers to the category.
 const TITLE_PREFIXES = ['FR - ', 'EN - ', 'DE - ', '4K - '];
 const EXTS = ['mp4', 'mkv', 'avi'];
+// A synopsis longer than a fiche shows, for the « lire tout le résumé » window (two paragraphs, accents).
+const LONG_PLOT = 'Dans un village côtier battu par les vents, une archiviste découvre qu’un carnet oublié raconte, jour après jour, ' +
+  'des événements qui ne se sont pas encore produits. D’abord incrédule, elle suit les indices jusqu’au phare désaffecté, ' +
+  'où l’attend un inconnu qui prétend la connaître depuis toujours. Entre souvenirs qui se dérobent et promesses ' +
+  'qu’elle n’a jamais faites, elle doit choisir : protéger ceux qu’elle aime ou laisser le carnet s’accomplir.\n' +
+  'Une histoire de mémoire, de fidélité et de marées, portée par une galerie de personnages attachants, où chaque ' +
+  'chapitre ajoute une pièce au puzzle et où la dernière page n’est peut-être pas celle que l’on croit. ' +
+  'Le passé, ici, ne reste jamais tout à fait à sa place, et l’avenir a la fâcheuse habitude de frapper à la porte avant l’heure.';
+// Episode summaries: long (cut under the card), short, or none (the app then asks TMDB's season).
+const epPlot = (e) => (e % 4 === 0 ? '' : e % 3 === 1 ? LONG_PLOT.slice(0, 420) + '…' : `Épisode ${e}.`);
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 function serverTime(ms) {
@@ -98,7 +108,7 @@ export function buildCatalog({ live = 5000, vod = 30000, series = 3000, seed = 4
   }
   for (let i = 1; i <= series; i++) {
     c.series.push({
-      num: i, name: title(i), series_id: maybeStr(i), cover: icon('series', i), plot: `Résumé de la série ${i}.`,
+      num: i, name: title(i), series_id: maybeStr(i), cover: icon('series', i), plot: i % 2 ? LONG_PLOT : `Résumé de la série ${i}.`,
       cast: 'Acteur Un, Actrice Deux', director: 'Réalisateur', genre: pick(WORDS), releaseDate: '2020-01-01',
       last_modified: String(now - i * 120), rating: maybeStr(Math.round(r() * 100) / 10), rating_5based: 3,
       backdrop_path: [], youtube_trailer: '', episode_run_time: '42', category_id: catFor(seriesCatN), tmdb: String(500000 + i)
@@ -143,7 +153,7 @@ function seriesInfo(s) {
       episodes[String(sn)].push({
         id: String(1000000 + id * 100 + sn * 20 + e), episode_num: e, season: sn, title: `${s.name} - S${pad2(sn)}E${pad2(e)}`,
         container_extension: EXTS[(id + sn + e) % 3],
-        info: { duration_secs: 2520, duration: '00:42:00', plot: `Épisode ${e}.`, movie_image: s.cover || '' }
+        info: { duration_secs: 2520, duration: '00:42:00', plot: epPlot(e), movie_image: s.cover || '' }
       });
     }
   }
@@ -197,7 +207,7 @@ export function createMockServer(opts = {}) {
         const v = vodById.get(String(q.get('vod_id')));
         if (!v) return JSON.stringify({ info: [], movie_data: [] });
         return JSON.stringify({
-          info: { name: v.name, movie_image: v.stream_icon || '', plot: 'Un film de démonstration, avec des accents : été, ça, cœur.', duration_secs: 5400, duration: '01:30:00', genre: 'Drame', releasedate: '2021-06-21', cast: 'Acteur Un, Actrice Deux', director: 'Réalisatrice', rating: v.rating, youtube_trailer: v.stream_id % 2 ? 'M7lc1UVf-VE' : '', tmdb_id: String(1000 + Number(v.stream_id)) },
+          info: { name: v.name, movie_image: v.stream_icon || '', plot: v.stream_id % 2 ? LONG_PLOT : 'Un film de démonstration, avec des accents : été, ça, cœur.', duration_secs: 5400, duration: '01:30:00', genre: 'Drame', releasedate: '2021-06-21', cast: 'Acteur Un, Actrice Deux', director: 'Réalisatrice', rating: v.rating, youtube_trailer: v.stream_id % 2 ? 'M7lc1UVf-VE' : '', tmdb_id: String(1000 + Number(v.stream_id)) },
           movie_data: { stream_id: v.stream_id, name: v.name, container_extension: v.container_extension, category_id: v.category_id }
         });
       }
