@@ -66,7 +66,7 @@ KP.posterRow = function (title) {
     if (heading) el.querySelector('.h2').innerHTML = heading;
     strip.innerHTML = list.map(function (x) {
       return '<div class="slot' + (x.logo ? ' chl' : '') + '"><span class="poster kp-sheen' + (x.img ? ' kp-skel' : '') + '"><span class="pt">' + esc(x.title) + '</span>' +
-        (x.img ? '<img src="' + esc(x.img) + '" alt="">' : '') + (x.lang ? '<span class="lchip">' + esc(x.lang) + '</span>' : '') + (x.tick ? KP.catlib.TICK : '') + '</span>' +
+        (x.img ? '<img src="' + esc(x.img) + '" alt="">' : '') + (x.lang ? '<span class="lchip">' + esc(x.lang) + '</span>' : '') + KP.catlib.rateChip(x.rate) + (x.tick ? KP.catlib.TICK : '') + '</span>' +
         '<span class="pn kp-marquee"><span>' + esc(x.title) + '</span></span>' + (x.sub ? '<span class="c3 pr">' + esc(x.sub) + '</span>' : '') + '</div>';
     }).join('');
     cards = Array.prototype.slice.call(strip.children);

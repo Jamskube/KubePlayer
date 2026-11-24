@@ -103,7 +103,7 @@ KP.screens.home = function () {
 
   function card(type, it, w) {
     var y = C.year(it);
-    return { title: F.title(it.name).title, lang: KP.catlib.langTag(it.name), sub: [y || '', F.rating(it.rating)].filter(Boolean).join(' · '), img: it.icon,
+    return { title: F.title(it.name).title, lang: KP.catlib.langTag(it.name), sub: y || '', rate: it.rating, img: it.icon,
       tick: type === 'vod' && C.isWatched('vod', it.id, w), run: function () { A.push(type === 'vod' ? 'film' : 'serie', it); } };
   }
   // What the active profile may see (profiles.js: a child profile loses the locked categories).
@@ -150,7 +150,7 @@ KP.screens.home = function () {
     strip.innerHTML = items.map(function (it) {
       var t = F.title(it.name).title;
       return '<div class="slot"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(t) + '</span>' +
-        (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + KP.catlib.langChip(it.name) +
+        (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) +
         (F.ago(it.added) === 'Nouveau' ? '<span class="age">Nouveau</span>' : '') + '</span><span class="mark"></span></div>';
     }).join('');
     slots = Array.prototype.slice.call(strip.children);

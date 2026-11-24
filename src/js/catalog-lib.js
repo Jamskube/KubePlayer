@@ -299,6 +299,11 @@ KP.catlib = (function () {
     return !c ? '' : c === 'fr' ? 'VF' : c.toUpperCase();
   }
   function langChip(name) { var t = langTag(name); return t ? '<span class="lchip">' + t + '</span>' : ''; }
+  // The panel's rating as a badge in the poster's top right corner; none for a missing one or a fake 10 (TOP_MAX).
+  function rateChip(r) {
+    r = Number(r) || 0;
+    return r > 0 && r < TOP_MAX ? '<span class="rchip">' + String(Math.round(r * 10) / 10).replace('.', ',') + '</span>' : '';
+  }
   // The tick drawn on a watched poster or episode.
   var TICK = '<span class="tick" aria-label="Vu">' + ico.check + '</span>';
 
@@ -308,6 +313,6 @@ KP.catlib = (function () {
     hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
-    langTag: langTag, langChip: langChip, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    langTag: langTag, langChip: langChip, rateChip: rateChip, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();
