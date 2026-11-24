@@ -1,0 +1,86 @@
+# Orchestration: feature parity with AquaPlay and APL-TV
+
+Base commit: `be7b305` on `main`, plus the scaffold commit that adds this contract, the zone CSS files and the zone markers in `src/index.html`.
+Owner's request (2026-11-24): implement every missing feature from the AquaPlay/APL-TV gap list, the PRD's unbuilt FR-5/10/11/13/14, and the v2 items when they are feasible on Tizen.
+
+## Goal
+Each feature below works in Chrome against `tools/mock-xtream.mjs`, with remote keys only, French UI text, within the AGENTS.md constraints. Anything that turns out infeasible on Tizen is reported with the reason instead of being faked.
+
+## Non-goals
+- M3U/Stalker/Plex/Jellyfin/Stremio, multiple playlists, multi-view (one connection only), auto-update or any remote code (NFR-8), phone QR pairing, Alexa, the sports tab.
+- Bypassing YouTube ads or extracting raw video streams.
+- Testing on the TV (the owner has no access today): browser proof only, TV checks listed for later.
+
+## Wave 1 builders and zones
+Zones are disjoint. A builder edits ONLY its allowed paths; everything else is FORBIDDEN, including `src/css/app.css`, `src/README.md`, `NOTICE.md`, `test/README.md`, `docs/`. Each builder:
+- writes its CSS in its own zone file, which may override `app.css` rules;
+- adds its new `<script>` tags only between its own markers in `src/index.html`;
+- lists the README/NOTICE rows it wants added in its evidence bundle.
+
+| Builder | Allowed paths | Features |
+|---|---|---|
+| player | `src/js/screens/watch.js`, `src/js/player.js`, new `src/js/player-*.js`, `src/css/player.css`, its zone in `src/index.html`, new `test/player-*.test.mjs`, `test/player.test.mjs` | 1 sleep timer + "still watching?"; 4 end time in the bar; 5 previous episode; 6 obey `autoNext`; 7 apply `audioLang` at start; 10 clock while watching (`clockOSD`); 11 stream info; 14 audio boost (or infeasible); 15 auto-reconnect with resume at position (`reconnect`, supersedes FR-5's single retry); 17 skip intro/recap (TheIntroDB if a free public API exists, else a manual skip button); 18 subtitle style (`subStyle`) and per-title subtitle offset; 19 "also in VF/VO, switch at the same time?" through the TMDB id (index row cell 3); live `prevCh` while watching full screen; record `recentLive`; play `kind: 'replay'`; live "Recommencer" (start over) through `KP.xtream.timeshiftUrl` when the channel has archive |
+| live | `src/js/screens/live.js`, `src/js/screens/search.js`, `src/js/xtream.js`, new `src/js/live-*.js`, new `src/js/screens/guide.js`, `src/css/live.css`, its zone in `src/index.html`, new `test/live-*.test.mjs`, `test/xtream.test.mjs` | 2 previous channel (`prevCh`) in the Direct list; FR-10 replay of past programmes (archive channels) by pushing `watch` with `kind: 'replay'`; 22 programme reminders (`KP.reminders.start()`, toast when it starts, OK opens the channel); 23 search in programmes too (current/next guide of loaded channels); 24 personal channel groups, pin, hide, rename a channel; guide time offset (`epgOffsetMin`); multi-day guide grid (v2) as a `guide` screen; 12 recent searches; FR-14 obey `hiddenCats.live` |
+| catalog | `src/js/screens/catalog.js`, `src/js/screens/film.js`, `src/js/screens/serie.js`, `src/js/screens/home.js`, `src/js/screens/actor.js`, `src/js/cast.js`, `src/js/tmdb.js`, `src/js/db.js`, `src/js/fmt.js`, new `src/js/catalog-*.js`, `src/css/catalog.css`, its zone in `src/index.html`, new `test/catalog-*.test.mjs`, `test/db.test.mjs`, `test/tmdb.test.mjs`, `test/fmt.test.mjs` | 8 sort a category (récents, A-Z, année, note) + jump to a letter; 9 watched / unwatched marks (episode, up to here, season) with ticks; 13 remove a title from Reprendre; 3 "Chaînes récentes" home row read from `recentLive`; 20 similar titles and the saga, kept to the catalog; 21 home rows "Mieux notés" and by decade from Xtream ratings/years; 25 hide a title (`hiddenTitles`); 28 age rating from TMDB (release_dates / content_ratings, country BE then FR); TMDB vote shown where IMDb is not available; FR-16 version choice when a TMDB id has several catalog versions; FR-14 obey `hiddenCats.vod` / `hiddenCats.series` |
+| system | `src/js/screens/settings.js`, `src/js/app.js`, `src/js/keys.js`, `src/js/screens/login.js`, `src/js/screens/langs.js`, `src/config.xml`, new `src/js/sys-*.js`, `src/css/system.css`, its zone in `src/index.html`, new `test/sys-*.test.mjs` | Réglages UI for every setting key below; FR-14 hide categories (Réglages > Accueil or a new section); FR-11 expiry alert (7 days before, toast at start); FR-13 offer the last channel at start ("Reprendre {chaîne} ?"); 26 screensaver after N idle minutes on a still screen; 27 backup and restore of settings, favourites, resume and the zone keys (to a file through the Tizen filesystem, plus a JSON shown for copying if the file API is missing); crash and error log in À propos; register `PreviousChannel` in `keys.js` mapped to action `prevCh`; call `KP.reminders && KP.reminders.start()` at boot; colour-button shortcuts (rouge = favoris, vert = recherche, jaune = Direct, bleu = Réglages) |
+
+## Shared contract (keys every builder can rely on)
+Settings, in `A.settings()` / `A.setSetting(k, v)` (the system builder exposes each in Réglages):
+| Key | Type, default | Read by |
+|---|---|---|
+| `autoNext` | bool, true | player |
+| `audioLang` | 'fr' / 'en' / '' (keep the stream's), '' | player |
+| `clockOSD` | bool, false | player |
+| `reconnect` | bool, true | player |
+| `skipIntro` | 'ask' / 'auto' / 'off', 'ask' | player |
+| `subStyle` | { size: 'S'/'M'/'L', bg: 'none'/'box', pos: 'bottom'/'raised' }, { M, box, bottom } | player |
+| `audioBoost` | bool, false | player |
+| `epgOffsetMin` | number, 0 | live |
+| `hiddenCats` | { live: [ids], vod: [ids], series: [ids] }, {} | live, catalog |
+| `startLast` | 'ask' / 'never', 'ask' | system |
+| `screensaverMin` | 0 / 5 / 10 / 20, 10 | system |
+| `tmdbKey` | string (exists) | catalog, player |
+
+Local data, in `A.load(k)` / `A.save(k, v)` (localStorage `kp.<k>`; keep each small):
+| Key | Shape | Writer → readers |
+|---|---|---|
+| `recentLive` | [{ id, name, icon, num, at }] newest first, 12 max | player → catalog (home row), live |
+| `prevLive` | channel id before the current one | player, live |
+| `reminders` | [{ chId, chName, title, start (ms), end }] | live |
+| `liveCustom` | { groups: [{ name, ids }], pinned: [ids], hidden: [ids], names: { id: name } } | live |
+| `recentSearches` | [string] newest first, 8 max | live (search screen) |
+| `hiddenTitles` | { vod: [ids], series: [ids] } | catalog |
+| `watched` | { 'episode:<id>': 1, 'vod:<id>': 1 } | catalog, player may set on finish |
+| `subOffset` | { '<kind>:<id>': ms } | player |
+| `errors` | [{ at, msg }] 30 max | system |
+
+Watch screen arg for replay: `{ kind: 'replay', id: <stream id>, name, icon, startMs: <programme start, ms>, durMin, title }`. The URL comes from `KP.xtream.timeshiftUrl(A.account(), id, startMs, durMin, account tz offset)`.
+Remote action added by system: `prevCh` (Samsung `PreviousChannel`, desktop stand-in: key `p`).
+
+## Acceptance
+- Every feature reachable with arrow keys, OK, Back and colour keys; visible focus; French text.
+- `node --test "test/*.test.mjs"` passes, with at least one new test per non-trivial piece of logic.
+- ES2017 only, classic scripts exposing `KP.<name>`, no `import`; CSS floor M85 (no `inset`, `aspect-ratio`, `linear()` easing, SVG filters); animate transform/opacity only.
+- One stream at a time (single `player` module).
+- No secret, server URL or credential written to the repo.
+
+## Evidence required per builder
+Branch name and commit list; `git diff main..<branch> --stat`; the test run output; Playwright screenshots of each new screen or panel (isolated context, own port); the setting and data keys actually used; README/NOTICE rows to add; what was NOT done and why; TV checks to run later; `lesson_candidates`.
+
+## Applicable knowledge
+- LES-20260827-004: content with backticks, backslashes or `$(` goes through a `.mjs` script written with Write, never a bash heredoc or `node -e`.
+- LES-20260921-001: after Write, check the file does not end with a stray `</content>` line.
+- LES-20261123-007: each builder drives Playwright in its own isolated context (`isolatedContext: <builder>`), marks its tab and checks the mark before keys and screenshots.
+- LES-20261123-008: `text-overflow: ellipsis` on a block element, not on a flex container.
+- LES-20260924-002: memoise the promise, not a boolean, for async loads.
+
+## Merge order
+system (keys, settings, boot hooks) → catalog (db.js, home) → live → player. Tests run between each merge.
+
+## Wave 2 (after wave 1 is merged)
+profiles ("Qui regarde ?") and parental PIN; OpenSubtitles; DVB subtitles; pause of live TV; data saver / quality cap and delay warning; Simkl. Each first checked for Tizen feasibility.
+
+## Risks
+- Four builders share one Playwright server: isolated contexts are mandatory.
+- `watch.js` carries many features in one builder: largest diff, review it hardest.
+- Features read keys other builders write: each must work when the key is missing.
