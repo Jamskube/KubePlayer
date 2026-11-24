@@ -16,15 +16,24 @@ KP.screens.catalog = function (arg) {
     '<div class="backdrop" aria-hidden="true"><div class="art"></div></div>' +
     '<div class="shade-l" aria-hidden="true"></div><div class="shade-c" aria-hidden="true"></div>' +
     '<h1 class="page">' + (type === 'vod' ? 'Films' : 'Séries') + ' <span class="c3 sub"></span></h1><div class="clock glass"></div>' +
-    '<div class="sortbar"><span class="az" hidden><b></b><span class="c3">CH+ CH− : lettre</span></span><button class="chip sortchip"></button></div>' +
+    '<div class="sortbar"><span class="az" hidden><b></b><span class="c3">CH+ CH− : lettre</span></span>' +
+    '<div class="kp-seg sortseg" aria-label="Tri"><span class="kp-seg-thumb"></span>' +
+    C.sorts.map(function (s) { return '<span class="kp-seg-item">' + s[1] + '</span>'; }).join('') + '</div></div>' +
     '<section class="peek"><div class="c2 meta"></div><h2></h2><p class="c2 plot"></p></section>' +
     '<div class="chips"><div class="chiprow"></div></div>' +
-    '<div class="grid"><div class="cells"></div></div><p class="c2 none" hidden></p>' + rail.html;
+    '<div class="grid"><div class="cells">' + skelCells() + '</div></div><div class="none" hidden></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
-  var chipRow = $('.chiprow'), cells = $('.cells'), art = $('.art');
+  var chipRow = $('.chiprow'), cells = $('.cells'), art = $('.art'), seg = $('.sortseg');
+  KP.glassCat.skel(el);
   var catTimer = null, catGen = 0;
   var cats = [], catIdx = 0, chipIdx = 0, items = [], idx = 0, zone = 'grid', windowKey = '', infoTimer = null, gen = 0, stopClock = null;
 
+  // Two rows of grey posters until the first category is read.
+  function skelCells() {
+    var h = '';
+    for (var i = 0; i < COLS * 2; i++) h += '<div class="cell" style="transform:translate(' + i % COLS * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)"><span class="poster big kp-skel"></span></div>';
+    return h;
+  }
   function chips() { return chipRow.children; }
   function paintChips() {
     for (var i = 0; i < chips().length; i++) chips()[i].classList.toggle('on', i === catIdx);
@@ -42,7 +51,7 @@ KP.screens.catalog = function (arg) {
       for (var i = from; i < to; i++) {
         var it = items[i];
         html += '<div class="cell" data-i="' + i + '" style="transform:translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)">' +
-          '<span class="poster big"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
+          '<span class="poster big kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
           (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + (type === 'vod' && seen['vod:' + it.id] ? C.TICK : '') + '</span></div>';
       }
       cells.innerHTML = html;
@@ -84,9 +93,8 @@ KP.screens.catalog = function (arg) {
     rail.paint(el, zone === 'rail');
     paintChips();
     renderWindow();
-    var sc = $('.sortchip');
-    sc.innerHTML = C.ico.sort + 'Tri : ' + C.sortLabel(sort);
-    sc.classList.toggle('focus', zone === 'sort');
+    KP.ui.seg(seg, sortIndex());
+    seg.classList.toggle('focus', zone === 'sort');
     $('.az').hidden = sort !== 'az' || !items.length;
     if (items[idx]) $('.az b').textContent = C.initial(items[idx].name);
   }
@@ -102,8 +110,10 @@ KP.screens.catalog = function (arg) {
     idx = keep ? Math.max(0, items.indexOf(keep)) : 0;
     windowKey = '';
   }
-  function cycleSort() {
-    sort = C.nextSort(sort);
+  function sortIndex() { return Math.max(0, C.sorts.map(function (s) { return s[0]; }).indexOf(sort)); }
+  // Left and right on the segmented control apply the sort at once.
+  function setSort(i) {
+    sort = C.sorts[i][0];
     var all = A.load('catSort') || {};
     all[type] = sort;
     A.save('catSort', all);
@@ -132,7 +142,8 @@ KP.screens.catalog = function (arg) {
       arrange();
       $('.sub').textContent = c.name;
       $('.none').hidden = items.length > 0;
-      $('.none').textContent = c === FAV ? 'Aucun favori pour l’instant : le cœur d’une fiche en ajoute un.' : 'Rien dans cette catégorie pour l’instant. Choisissez-en une autre au-dessus.';
+      $('.none').innerHTML = c === FAV ? KP.glassCat.empty(I.heart, 'Aucun favori pour l’instant', 'Le cœur d’une fiche en ajoute un.') :
+        KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien dans cette catégorie', 'Choisissez-en une autre au-dessus.');
       peek();
       paint();
     });
@@ -149,9 +160,11 @@ KP.screens.catalog = function (arg) {
       if (r === 'leave') zone = items.length ? 'grid' : 'chips';
       if (act === 'back') { zone = 'grid'; }
     } else if (zone === 'sort') {
-      if (act === 'enter') cycleSort();
+      var si = sortIndex();
+      if (act === 'enter') setSort((si + 1) % C.sorts.length);
+      else if (act === 'right') { if (si < C.sorts.length - 1) setSort(si + 1); }
       else if (act === 'down') zone = 'chips';
-      else if (act === 'left') zone = 'rail';
+      else if (act === 'left') { if (si === 0) zone = 'rail'; else setSort(si - 1); }
       else if (act === 'back') return false;
     } else if (zone === 'chips') {
       if (act === 'left') { if (chipIdx === 0) zone = 'rail'; else { chipIdx--; browseCat(); } }

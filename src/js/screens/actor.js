@@ -10,9 +10,11 @@ KP.screens.actor = function (who) {
     '<div class="clock glass"></div>' +
     '<header class="who-head"><span class="face big">' + (who.photo ? '<img src="' + esc(who.photo) + '" alt="">' : '') + '</span>' +
     '<span class="col"><span class="c2 kicker">Distribution</span><h1>' + esc(who.name) + '</h1><span class="c2 sub">Recherche dans votre abonnement…</span></span></header>' +
-    '<section class="latest works"><div class="strip"></div></section>';
+    '<section class="latest works"><div class="strip">' +
+    KP.glassCat.skelRow(10, '<div class="slot"><span class="poster kp-skel"></span></div>') + '</div></section>';
   var $ = function (s) { return el.querySelector(s); };
-  var strip = $('.strip'), works = [], cards = [], idx = 0, stopClock = null;
+  var strip = $('.strip'), works = [], cards = [], idx = 0, stopClock = null, mq = KP.glassCat.marquee();
+  KP.glassCat.skel(el);
 
   function load() {
     var C = KP.catlib;
@@ -27,13 +29,14 @@ KP.screens.actor = function (who) {
       $('.sub').textContent = works.length ? (works.length > 1 ? works.length + ' titres sur votre abonnement' : '1 titre sur votre abonnement') :
         'Aucun de ses films ou séries n’est sur votre abonnement.';
       strip.innerHTML = works.map(function (x) {
-        return '<div class="slot"><span class="poster"><span class="pt">' + esc(x.w.title) + '</span></span>' +
-          '<span class="pn">' + esc(x.w.title) + '</span><span class="c3 pr">' + (x.hit.type === 'vod' ? 'Film' : 'Série') + (x.w.year ? ' · ' + x.w.year : '') + '</span></div>';
+        // Grey until the panel's own item gives (or not) its poster.
+        return '<div class="slot"><span class="poster kp-sheen kp-skel"><span class="pt">' + esc(x.w.title) + '</span></span>' +
+          '<span class="pn kp-marquee"><span>' + esc(x.w.title) + '</span></span><span class="c3 pr">' + (x.hit.type === 'vod' ? 'Film' : 'Série') + (x.w.year ? ' · ' + x.w.year : '') + '</span></div>';
       }).join('');
       cards = Array.prototype.slice.call(strip.children);
       paint();
       works.forEach(function (x, i) { poster(x, cards[i]); });
-    }, function () { $('.sub').textContent = 'TMDB ne répond pas. Réessayez dans un instant.'; });
+    }, function () { strip.innerHTML = ''; $('.sub').textContent = 'TMDB ne répond pas. Réessayez dans un instant.'; });
   }
 
   // The panel's own item gives the poster and what the fiche needs (ext, rating…).
@@ -41,12 +44,15 @@ KP.screens.actor = function (who) {
   function poster(x, card) {
     item(x).then(function (it) {
       x.it = it;
-      if (it && it.icon) card.querySelector('.poster').insertAdjacentHTML('beforeend', '<img src="' + esc(it.icon) + '" alt="">');
+      var p = card.querySelector('.poster');
+      if (it && it.icon) p.insertAdjacentHTML('beforeend', '<img src="' + esc(it.icon) + '" alt="">');
+      else p.classList.remove('kp-skel');
     });
   }
 
   function paint() {
     A.focus(cards, idx);
+    mq(cards[idx] ? cards[idx].querySelector('.kp-marquee') : null);
     var shift = Math.max(0, Math.min(idx - 5, works.length - 10)) * CARD_W;
     strip.style.transform = 'translateX(' + -shift + 'px)';
   }

@@ -28,10 +28,56 @@ KP.catlib = (function () {
       .sort(function (a, b) { return b[0] - a[0]; })
       .map(function (p) { return p[1]; });
   }
-  function sortLabel(mode) { for (var i = 0; i < SORTS.length; i++) if (SORTS[i][0] === mode) return SORTS[i][1]; return SORTS[0][1]; }
-  function nextSort(mode) {
-    for (var i = 0; i < SORTS.length; i++) if (SORTS[i][0] === mode) return SORTS[(i + 1) % SORTS.length][0];
-    return SORTS[0][0];
+
+  // A .kp-prog bar (glass.css) already filled to pos/dur, for markup built as a string.
+  function prog(pos, dur) {
+    var r = dur > 0 ? Math.max(0, Math.min(1, pos / dur)) : 0;
+    return '<span class="kp-prog"><i style="transform:scaleX(' + Math.round(r * 1000) / 1000 + ')"></i></span>';
+  }
+
+  // Ambient tint of a fiche from its poster: the RGBA pixels of a tiny copy give one colour, weighted towards
+  // saturated mid-tones, then set to a fixed lightness so every tint is equally discreet. null for a grey,
+  // blank or transparent poster: the fiche keeps its usual look.
+  function tintOf(px) {
+    var r = 0, g = 0, b = 0, wsum = 0;
+    for (var i = 0; i + 3 < px.length; i += 4) {
+      if (px[i + 3] < 128) continue;
+      var mx = Math.max(px[i], px[i + 1], px[i + 2]), mn = Math.min(px[i], px[i + 1], px[i + 2]);
+      if (mx < 24) continue;
+      var s = (mx - mn) / mx, w = s * s * (1 - Math.abs(mx / 255 - 0.6));
+      r += px[i] * w; g += px[i + 1] * w; b += px[i + 2] * w; wsum += w;
+    }
+    if (wsum < 0.5) return null;
+    r /= wsum; g /= wsum; b /= wsum;
+    // HSL hue and saturation of the mean, then back to RGB at lightness 0.5.
+    var max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 510;
+    var sat = d / 255 / (1 - Math.abs(2 * l - 1));
+    if (!(sat >= 0.15)) return null;
+    var h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    sat = Math.min(0.7, Math.max(0.4, sat));
+    var x = sat * (1 - Math.abs(h % 2 - 1)), m = 0.5 - sat / 2, rgb = h < 1 ? [sat, x, 0] : h < 2 ? [x, sat, 0] : h < 3 ? [0, sat, x] : h < 4 ? [0, x, sat] : h < 5 ? [x, 0, sat] : [sat, 0, x];
+    return rgb.map(function (c) { return Math.round((c + m) * 255); });
+  }
+  // One sample per poster URL for the app's lifetime (the promise is kept, so two fiches asking at once share
+  // it). Never rejects: a poster host without CORS fails the crossOrigin load, a tainted canvas throws, both
+  // give null. ponytail: the memo grows by one small entry per fiche opened, fine for a TV session.
+  var tints = {};
+  function posterTint(url) {
+    if (!url) return Promise.resolve(null);
+    return tints[url] || (tints[url] = new Promise(function (done) {
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        try {
+          var c = document.createElement('canvas'), x = c.getContext('2d');
+          c.width = 12; c.height = 18;
+          x.drawImage(img, 0, 0, 12, 18);
+          done(tintOf(x.getImageData(0, 0, 12, 18).data));
+        } catch (e) { done(null); }
+      };
+      img.onerror = function () { done(null); };
+      img.src = url;
+    }));
   }
 
   // In an A-Z list: dir > 0 goes to the first title of the next letter; dir < 0 to the start of the current
@@ -239,18 +285,17 @@ KP.catlib = (function () {
   var ico = {
     check: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"></path></svg>',
     hide: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="2.8"></circle><path d="M4 20 20 4"></path></svg>',
-    version: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"></path></svg>',
-    sort: '<svg class="ico" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"></path></svg>'
+    version: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"></path></svg>'
   };
   // The tick drawn on a watched poster or episode.
   var TICK = '<span class="tick" aria-label="Vu">' + ico.check + '</span>';
 
   return {
-    sortItems: sortItems, sortLabel: sortLabel, nextSort: nextSort, initial: initial, letterJump: letterJump, year: year,
+    sortItems: sortItems, initial: initial, letterJump: letterJump, year: year,
     watched: watched, isWatched: isWatched, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
-    ico: ico, TICK: TICK
+    ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

@@ -8,13 +8,16 @@ KP.screens.serie = function (it) {
   el.className = 'scr serie';
   el.innerHTML =
     '<div class="backdrop" aria-hidden="true"><div class="art poster-art"></div></div>' +
-    '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div>' +
-    '<div class="clock glass"></div>' +
+    '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer tint" aria-hidden="true"></div>' +
     '<section class="sheet"><span class="c2 kicker">Série</span><h1>' + esc(n.title) + '</h1><div class="c2 meta"></div>' +
     '<p class="c2 plot"></p><div class="acts"></div></section>' +
     '<div class="seasons"><div class="chiprow"></div><span class="c3 shint">Info : marquer comme vu</span></div>' +
-    '<div class="eps"><div class="eprow"></div></div><p class="c2 none">Chargement des épisodes…</p>';
+    // Grey episodes until get_series_info answers.
+    '<div class="eps"><div class="eprow">' + KP.glassCat.skelRow(4, '<div class="ep"><span class="thumb kp-skel"></span></div>') + '</div></div>' +
+    '<p class="c2 none" hidden></p><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>';
   var $ = function (s) { return el.querySelector(s); };
+  KP.glassCat.skel(el);
+  KP.glassCat.tint(el, it.icon);
   if (it.icon) $('.art').style.backgroundImage = 'url("' + encodeURI(it.icon) + '")';
   var inf = {}, seasons = [], byS = {}, sIdx = 0, sFocus = 0, epIdx = 0, eps = [], resumes = {}, last = null, trailer = '', tmdbId = '', fav = false;
   var zone = 'acts', actIdx = 0, acts = [], stopClock = null, menu = null;
@@ -54,8 +57,8 @@ KP.screens.serie = function (it) {
     $('.eprow').innerHTML = eps.map(function (e) {
       var ei = e.info || {}, r = resumes[e.id], dur = Number(ei.duration_secs) || F.seconds(ei.duration), vu = !!seen[C.epKey(e)];
       var state = r ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : vu ? 'Vu' : '';
-      return '<div class="ep"><span class="thumb">' + (ei.movie_image ? '<img src="' + esc(ei.movie_image) + '" alt="">' : '') +
-        (r && r.dur ? '<span class="pbar"><span style="width:' + Math.round(r.pos / r.dur * 100) + '%"></span></span>' : '') + (vu ? C.TICK : '') + '</span>' +
+      return '<div class="ep"><span class="thumb kp-sheen' + (ei.movie_image ? ' kp-skel"><img src="' + esc(ei.movie_image) + '" alt="">' : '">') +
+        (r && r.dur ? '<span class="pbar">' + C.prog(r.pos, r.dur) + '</span>' : '') + (vu ? C.TICK : '') + '</span>' +
         '<span class="ept">' + epTitle(e) + '</span>' +
         '<span class="epm">' + [dur ? F.duration(dur) : '', state].filter(Boolean).join(' · ') + '</span>' +
         '<p class="c2 epp">' + esc(ei.plot || '') + '</p></div>';
@@ -135,8 +138,8 @@ KP.screens.serie = function (it) {
     // As on the film fiche: the TMDB vote only when IMDb's is missing.
     var votes = (tm && tm.omdb ? KP.omdb.labels(tm.omdb) : []);
     if (tm && tm.votes && !(tm.omdb && tm.omdb.imdb)) votes.unshift('TMDB ' + F.rating(tm.vote));
-    $('.meta').innerHTML = [year, seasons.length ? seasons.length + (seasons.length > 1 ? ' saisons' : ' saison') : '', r ? I.star + F.rating(r) : '']
-      .concat(votes.map(esc)).filter(Boolean).join(' · ') + (cert ? '<span class="cert">' + esc(cert) + '</span>' : '');
+    $('.meta').innerHTML = '<span>' + [year, seasons.length ? seasons.length + (seasons.length > 1 ? ' saisons' : ' saison') : '', r ? I.star + F.rating(r) : '']
+      .filter(Boolean).join(' · ') + '</span>' + votes.map(KP.glassCat.rating).join('') + (cert ? '<span class="cert">' + esc(cert) + '</span>' : '');
     $('.plot').textContent = inf.plot || '';
     var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
     if (bd) { $('.art').style.backgroundImage = 'url("' + encodeURI(bd) + '")'; $('.art').className = 'art'; }

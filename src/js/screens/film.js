@@ -7,12 +7,13 @@ KP.screens.film = function (it) {
   el.className = 'scr film';
   el.innerHTML =
     '<div class="backdrop" aria-hidden="true"><div class="art poster-art"></div></div>' +
-    '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
-    '<div class="clock glass"></div>' +
+    '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer tint" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
     '<section class="sheet"><span class="c2 kicker">Film</span><h1>' + esc(n.title) + '</h1><div class="c2 meta"></div>' +
     '<p class="c2 plot"></p><div class="who"></div><div class="acts"></div><p class="c3 ahint"></p>' +
-    '<div class="progress" hidden><div class="track"><span></span></div><span class="c3 left"></span></div></section>';
+    '<div class="progress" hidden><span class="kp-prog"><i></i></span><span class="c3 left"></span></div></section><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>';
   var $ = function (s) { return el.querySelector(s); };
+  KP.glassCat.skel(el);
+  KP.glassCat.tint(el, it.icon);
   var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = false, stopClock = null, zone = 'acts';
   var extras = KP.sheetExtras('vod', el), tm = null, versions = [], seen = C.isWatched('vod', it.id), hidden = C.isHidden('vod', it.id);
   if (it.icon) $('.art').style.backgroundImage = 'url("' + encodeURI(it.icon) + '")';
@@ -29,7 +30,7 @@ KP.screens.film = function (it) {
     if (tm && tm.votes && !(tm.omdb && tm.omdb.imdb)) votes.unshift('TMDB ' + F.rating(tm.vote));
     $('.meta').innerHTML = '<span>' + [year, dur ? F.duration(dur) : ''].filter(Boolean).join(' · ') + '</span>' +
       (r ? (year || dur ? '<span class="sep">·</span>' : '') + I.star + '<span>' + F.rating(r) + '</span>' : '') +
-      votes.map(function (v) { return '<span class="sep">·</span><span>' + esc(v) + '</span>'; }).join('') +
+      votes.map(KP.glassCat.rating).join('') +
       (cert ? '<span class="cert">' + esc(cert) + '</span>' : '') +
       (seen ? '<span class="cert">' + I.check + 'Vu</span>' : '');
     $('.plot').textContent = inf.plot || inf.description || '';
@@ -66,7 +67,7 @@ KP.screens.film = function (it) {
     focusActs(zone === 'acts' ? cur : -1);
     $('.progress').hidden = !resume;
     if (resume) {
-      $('.progress .track span').style.width = (resume.dur ? Math.round(resume.pos / resume.dur * 100) : 0) + '%';
+      KP.ui.prog($('.progress .kp-prog'), resume.dur ? resume.pos / resume.dur : 0);
       $('.left').textContent = resume.dur ? 'reste ' + F.duration((resume.dur - resume.pos) / 1000) : '';
     }
   }

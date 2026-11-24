@@ -10,18 +10,19 @@ KP.screens.home = function () {
   el.innerHTML =
     '<div class="backdrop" aria-hidden="true"><div class="art"></div></div>' +
     '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
-    '<div class="clock glass"></div>' +
     '<section class="hero" aria-label="À la une"><span class="c2 kicker"></span><h1></h1><div class="c2 meta"></div><p class="c2 plot"></p>' +
     '<div class="acts"><button class="btn">' + I.play + 'Regarder</button><button class="btn">Détails</button>' +
     '<button class="btn icon" aria-label="Ajouter aux favoris">' + I.heart + '</button></div></section>' +
-    '<section class="latest" aria-label="Derniers arrivés"><h2 class="h2"></h2><div class="strip"></div></section>' +
+    '<section class="latest" aria-label="Derniers arrivés"><h2 class="h2"></h2><div class="strip">' +
+    KP.glassCat.skelRow(10, '<div class="slot"><span class="poster kp-skel"></span><span class="mark"></span></div>') + '</div></section>' +
     '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre <span class="c3">· Info : retirer</span></h2><div class="cards"></div></section>' +
-    '<div class="more"></div>' + rail.html +
-    '<p class="empty c2" hidden></p>';
+    '<div class="more"></div><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>' + rail.html +
+    '<div class="empty" hidden></div>';
 
   var $ = function (s) { return el.querySelector(s); };
   var hero = $('.hero'), art = $('.art'), acts = el.querySelectorAll('.acts .btn'), strip = $('.strip');
   var cardsBox = $('.cards');
+  KP.glassCat.skel(el);
   var cat = null, type = 'vod', items = [], slots = [], resumes = [], cards = [];
   var zone = 'acts', idx = { acts: 0, row: 0, resume: 0 }, featured = 0;
   var rotate = true, timer = null, stopClock = null, heroGen = 0, F = KP.fmt, C = KP.catlib, menu = null;
@@ -96,6 +97,7 @@ KP.screens.home = function () {
     shown.forEach(function (r, i) { r.paint(zone === 'more' && i === mIdx); });
     var y = zone === 'more' ? 'translateY(' + -(MORE_TOP + mIdx * MORE_H - MORE_AT) + 'px)' : '';
     Array.prototype.forEach.call(el.querySelectorAll(MOVED), function (e) { e.style.transform = y; });
+    el.classList.toggle('scrolled', zone === 'more');
   }
   function moreShown() { return more.filter(function (r) { return r.has(); }); }
 
@@ -147,7 +149,7 @@ KP.screens.home = function () {
     $('.latest .h2').innerHTML = 'Derniers arrivés <span class="c3">· ' + esc(cat.name) + '</span>';
     strip.innerHTML = items.map(function (it) {
       var t = F.title(it.name).title;
-      return '<div class="slot"><span class="poster"><span class="pt">' + esc(t) + '</span>' +
+      return '<div class="slot"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(t) + '</span>' +
         (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') +
         (F.ago(it.added) === 'Nouveau' ? '<span class="age">Nouveau</span>' : '') + '</span><span class="mark"></span></div>';
     }).join('');
@@ -176,7 +178,7 @@ KP.screens.home = function () {
         var sub = r.type === 'vod' ? 'Film' + (left ? ' · ' + left : '') : ep + (next ? ' · à suivre' : left ? ' · ' + left : '');
         return '<button class="ct"><span class="thumb">' + (r.icon ? '<img src="' + esc(r.icon) + '" alt="">' : '') + '</span>' +
           '<span class="ctx"><span class="ctt">' + esc(title) + '</span><span class="cts">' + esc(sub) + '</span>' +
-          (next ? '' : '<span class="track"><span style="width:' + (r.dur ? Math.round(r.pos / r.dur * 100) : 0) + '%"></span></span>') + '</span></button>';
+          (next ? '' : C.prog(r.pos, r.dur)) + '</span></button>';
       }).join('');
       cards = Array.prototype.slice.call(cardsBox.children);
     });
@@ -199,12 +201,15 @@ KP.screens.home = function () {
       items = allowed(type, C.without(list || [], C.hiddenTitles(type))).sort(function (a, b) { return (b.added || 0) - (a.added || 0); }).slice(0, ROW_N);
       if (!items.length) {
         $('.empty').hidden = false;
-        $('.empty').textContent = 'Le catalogue est vide. Relancez la synchronisation depuis Réglages.';
+        $('.empty').innerHTML = KP.glassCat.empty(I.films, 'Le catalogue est vide', 'Relancez la synchronisation depuis Réglages.');
+        $('.latest').hidden = true;
         hero.hidden = true;
         zone = 'rail';
         paint();
         return;
       }
+      hero.hidden = $('.latest').hidden = false;
+      $('.empty').hidden = true;
       buildRow();
       paintHero(0, false);
       paint();
