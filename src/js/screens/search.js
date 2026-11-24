@@ -57,7 +57,10 @@ KP.screens.search = function () {
     Promise.all(TYPES.map(function (t) {
       return index(t.type).then(function (all) {
         var off = (hid[t.type] || []).map(String);
-        var rows = all.filter(function (r) { return off.indexOf(String(r[2])) < 0 && !(t.type === 'live' && C.has(cust.hidden, r[1])); });
+        var rows = all.filter(function (r) {
+          return off.indexOf(String(r[2])) < 0 && !(t.type === 'live' && C.has(cust.hidden, r[1])) &&
+            (!KP.profiles || KP.profiles.allowed(t.type, { id: r[1], cat: r[2] }));
+        });
         // A renamed channel is found by its own name too: its row goes first, find() keeps one hit per id.
         if (t.type === 'live') {
           rows = rows.filter(function (r) { return cust.names[r[1]]; }).map(function (r) { return [S.normalize(cust.names[r[1]]), r[1], r[2]]; }).concat(rows);
@@ -76,7 +79,7 @@ KP.screens.search = function () {
       });
     })).then(function (res) {
       if (my !== gen) return;
-      var progs = E.find(E.pool().filter(function (p) { return !C.has(cust.hidden, p.ch.id); }), query, Date.now(), 50);
+      var progs = E.find(E.pool().filter(function (p) { return !C.has(cust.hidden, p.ch.id) && (!KP.profiles || KP.profiles.allowed('live', p.ch)); }), query, Date.now(), 50);
       res.push({ type: 'prog', title: 'Programmes', total: progs.length, list: progs.slice(0, PROG_ROWS) });
       found = res.filter(function (r) { return r.list.length; });
       render();

@@ -96,6 +96,8 @@ KP.screens.catalog = function (arg) {
     var keep = items[idx], c = cats[catIdx];
     seen = C.watched();
     items = C.without(raw, C.hiddenTitles(type));
+    // A child profile also loses the titles listed in a locked category (profiles.js).
+    if (KP.profiles) items = KP.profiles.filter(type, items);
     if (!(c === FAV && sort === 'recent')) items = C.sortItems(items, sort);
     idx = keep ? Math.max(0, items.indexOf(keep)) : 0;
     windowKey = '';

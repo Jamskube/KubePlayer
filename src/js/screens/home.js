@@ -104,11 +104,13 @@ KP.screens.home = function () {
     return { title: F.title(it.name).title, sub: [y || '', F.rating(it.rating)].filter(Boolean).join(' · '), img: it.icon,
       tick: type === 'vod' && C.isWatched('vod', it.id, w), run: function () { A.push(type === 'vod' ? 'film' : 'serie', it); } };
   }
+  // What the active profile may see (profiles.js: a child profile loses the locked categories).
+  function allowed(kind, list) { return KP.profiles ? KP.profiles.filter(kind, list) : list; }
   function shownItems(type, list) {
-    return C.without(C.without(list, C.hiddenTitles(type)), C.hiddenCats(type), 'cat').slice(0, ROW_N);
+    return allowed(type, C.without(C.without(list, C.hiddenTitles(type)), C.hiddenCats(type), 'cat')).slice(0, ROW_N);
   }
   function buildMore() {
-    var recent = (A.load('recentLive') || []).filter(function (c) { return c && c.id != null; }).slice(0, ROW_N);
+    var recent = allowed('live', (A.load('recentLive') || []).filter(function (c) { return c && c.id != null; })).slice(0, ROW_N);
     chRow.set(recent.map(function (c, i) {
       return { title: c.name || '', img: c.icon, logo: true, run: function () { A.push('watch', { kind: 'live', list: recent, index: i, id: c.id, name: c.name, icon: c.icon }); } };
     }));
@@ -157,6 +159,7 @@ KP.screens.home = function () {
       // One card per series: its newest entry, an episode in progress or the next one to watch.
       var seen = {};
       var list = all.filter(function (r) {
+        if (KP.profiles && !KP.profiles.allowed(r.type === 'vod' ? 'vod' : 'episode', r)) return false;
         if (r.seriesId == null) return true;
         if (seen[r.seriesId]) return false;
         return (seen[r.seriesId] = true);
@@ -188,12 +191,12 @@ KP.screens.home = function () {
       cats = cats || [];
       // The fallback skips the categories hidden in Réglages (FR-14).
       var shown = C.without(cats, C.hiddenCats(type));
-      cat = cats.filter(function (c) { return c.id === pref.cat; })[0] ||
+      cat = shown.filter(function (c) { return c.id === pref.cat; })[0] ||
         shown.filter(function (c) { return /nouveaut/i.test(c.name); })[0] || shown[0];
       if (!cat) return [];
       return KP.db.getItems(type, cat.id);
     }).then(function (list) {
-      items = C.without(list || [], C.hiddenTitles(type)).sort(function (a, b) { return (b.added || 0) - (a.added || 0); }).slice(0, ROW_N);
+      items = allowed(type, C.without(list || [], C.hiddenTitles(type))).sort(function (a, b) { return (b.added || 0) - (a.added || 0); }).slice(0, ROW_N);
       if (!items.length) {
         $('.empty').hidden = false;
         $('.empty').textContent = 'Le catalogue est vide. Relancez la synchronisation depuis Réglages.';
@@ -281,7 +284,8 @@ KP.screens.home = function () {
     el: el,
     enter: function () {
       stopClock = A.clock(el);
-      buildResume().then(function () {
+      // After a sync (langs.js shows Accueil) the locked ids are read again before anything is filtered with them.
+      (KP.profiles ? KP.profiles.prepare() : Promise.resolve()).then(buildResume).then(function () {
         // First visit, or the home category, rotation or hidden titles changed since.
         var s = A.settings(), sig = JSON.stringify([s.home, s.rotate, s.hiddenCats, A.load('hiddenTitles')]);
         if (sig !== loadedFor) { loadedFor = sig; return load(); }

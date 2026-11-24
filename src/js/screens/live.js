@@ -184,6 +184,8 @@ KP.screens.live = function () {
     return chansOf(c).then(function (list) {
       if (my !== catGen) return;
       chans = C.view(list || [], cust, { showHidden: showHidden, pinTop: isCat(c) });
+      // A child profile also loses the channels listed in a locked category (profiles.js).
+      if (KP.profiles) chans = KP.profiles.filter('live', chans);
       idx = 0;
       chans.forEach(function (ch, k) { if (same(ch.id, focusId)) idx = k; });
       $('.sub').textContent = c.name;
@@ -249,7 +251,9 @@ KP.screens.live = function () {
     if (here >= 0) { zone = 'list'; idx = here; enterChannel(); guide(); paint(); return; }
     Promise.all(cats.map(function (c) { return isCat(c) ? KP.db.getItems('live', c.id) : []; })).then(function (all) {
       for (var i = 0; i < all.length; i++) {
-        var v = C.view(all[i], cust, {}), k = posOf(v, match);
+        var v = C.view(all[i], cust, {}), k;
+        if (KP.profiles) v = KP.profiles.filter('live', v);
+        k = posOf(v, match);
         if (k < 0) continue;
         zone = 'list';
         chipIdx = i;

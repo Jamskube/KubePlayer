@@ -46,6 +46,12 @@ KP.db = (function () {
   }
 
   function key(type, id) { return type + ':' + id; }
+  // favs and resume belong to the active profile: profile n > 1 puts `p<n>.` before its keys (profiles.js).
+  var OTHER = /^p\d+\./;
+  function pre() { return KP.profiles ? KP.profiles.dbPrefix() : ''; }
+  function ukey(type, id) { return pre() + key(type, id); }
+  // The profile's part of a store key, or null when the key belongs to another profile.
+  function own(k, p) { return p ? (k.indexOf(p) === 0 ? k.slice(p.length) : null) : (OTHER.test(k) ? null : k); }
 
   function writeCatalog(c) {
     return tx(CATALOG, 'readwrite', function (t) {
@@ -79,7 +85,7 @@ KP.db = (function () {
   }
 
   function byPrefix(store, type) {
-    var range = type ? IDBKeyRange.bound(type + ':', type + ':￿') : undefined;
+    var p = pre() + type + ':', range = IDBKeyRange.bound(p, p + '￿');
     return tx([store], 'readonly', function (t) { return t.objectStore(store).getAll(range); })
       .then(function (r) { return r.result || []; });
   }
@@ -87,7 +93,7 @@ KP.db = (function () {
   var favs = {
     // item: { type, id, name, icon }. Resolves true when the item is now a favourite.
     toggle: function (item) {
-      var k = key(item.type, item.id), now;
+      var k = ukey(item.type, item.id), now;
       return tx(['favs'], 'readwrite', function (t) {
         var s = t.objectStore('favs'), r = s.get(k);
         r.onsuccess = function () {
@@ -100,7 +106,7 @@ KP.db = (function () {
     list: function (type) {
       return byPrefix('favs', type).then(function (a) { return a.sort(function (x, y) { return x.at - y.at; }); });
     },
-    has: function (type, id) { return get('favs', key(type, id)).then(function (v) { return v !== undefined; }); }
+    has: function (type, id) { return get('favs', ukey(type, id)).then(function (v) { return v !== undefined; }); }
   };
 
   // pos and dur in ms. Under 2 min nothing is kept; past 95 % the content counts as watched and leaves the list.
@@ -119,29 +125,31 @@ KP.db = (function () {
       if (d === 'skip') return Promise.resolve(d);
       return tx(['resume'], 'readwrite', function (t) {
         var s = t.objectStore('resume'), series = type === 'episode' && rec.seriesId != null;
-        if (d === 'remove') s.delete(key(type, id));
-        else s.put({ pos: rec.pos, dur: rec.dur, at: Date.now(), name: rec.name, icon: rec.icon, ext: rec.ext, seriesId: rec.seriesId }, key(type, id));
+        if (d === 'remove') s.delete(ukey(type, id));
+        else s.put({ pos: rec.pos, dur: rec.dur, at: Date.now(), name: rec.name, icon: rec.icon, ext: rec.ext, seriesId: rec.seriesId }, ukey(type, id));
         if (!series) return;
-        if (d === 'remove' && rec.next) s.put({ pos: 0, dur: 0, at: Date.now(), name: rec.next.name, icon: rec.icon, ext: rec.next.ext, seriesId: rec.seriesId, ep: rec.next.id }, key('next', rec.seriesId));
-        else s.delete(key('next', rec.seriesId));
+        if (d === 'remove' && rec.next) s.put({ pos: 0, dur: 0, at: Date.now(), name: rec.next.name, icon: rec.icon, ext: rec.next.ext, seriesId: rec.seriesId, ep: rec.next.id }, ukey('next', rec.seriesId));
+        else s.delete(ukey('next', rec.seriesId));
       }).then(function () {
         // Finished counts as watched (data key `watched`, catalog-lib.js).
         if (d === 'remove' && KP.catlib) KP.catlib.setWatched([key(type, id)], true);
         return d;
       });
     },
-    get: function (type, id) { return get('resume', key(type, id)); },
+    get: function (type, id) { return get('resume', ukey(type, id)); },
     remove: function (type, id) {
-      return tx(['resume'], 'readwrite', function (t) { t.objectStore('resume').delete(key(type, id)); });
+      return tx(['resume'], 'readwrite', function (t) { t.objectStore('resume').delete(ukey(type, id)); });
     },
     // Newest first; each entry carries its key fields so the UI can relaunch it.
     recent: function (n) {
       return tx(['resume'], 'readonly', function (t) {
-        var out = [], c = t.objectStore('resume').openCursor();
+        var out = [], c = t.objectStore('resume').openCursor(), p = pre();
         c.onsuccess = function () {
           var cur = c.result;
           if (!cur) return;
-          var k = String(cur.key), i = k.indexOf(':'), v = cur.value, id = k.slice(i + 1);
+          var k = own(String(cur.key), p);
+          if (k === null) { cur.continue(); return; }
+          var i = k.indexOf(':'), v = cur.value, id = k.slice(i + 1);
           v.type = k.slice(0, i);
           v.id = id !== '' && isFinite(Number(id)) ? Number(id) : id;
           out.push(v);
@@ -175,13 +183,22 @@ KP.db = (function () {
         c.onsuccess = function () {
           var cur = c.result;
           if (!cur) return;
-          var k = String(cur.key), i = k.indexOf(':'), type = k.slice(0, i), id = k.slice(i + 1), v = cur.value;
+          var k = String(cur.key).replace(OTHER, ''), i = k.indexOf(':'), type = k.slice(0, i), id = k.slice(i + 1), v = cur.value;
           if (v && v.seriesId != null) { type = 'series'; id = String(v.seriesId); }
           if (known[type] && !known[type][id]) { cur.delete(); removed++; }
           cur.continue();
         };
       }
     }).then(function () { return removed; });
+  }
+
+  // A deleted profile's favourites and resume entries.
+  function dropPrefix(p) {
+    return tx(['favs', 'resume'], 'readwrite', function (t) {
+      var r = IDBKeyRange.bound(p, p + '￿');
+      t.objectStore('favs').delete(r);
+      t.objectStore('resume').delete(r);
+    });
   }
 
   function clearAll() {
@@ -200,6 +217,7 @@ KP.db = (function () {
     resume: resume,
     resumeDecision: resumeDecision,
     pruneOrphans: pruneOrphans,
+    dropPrefix: dropPrefix,
     clearAll: clearAll
   };
 })();
