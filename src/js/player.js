@@ -11,7 +11,10 @@ KP.player = (function () {
   var fit = 'auto';
 
   var av = null, gen = 0, url = null, opts = {}, state = 'idle';
-  var listeners = {}, zapTimer = null, watch = null, lastPos = -1, stillMs = 0, retried = false, suspended = false;
+  // tries: reconnections spent since the stream last played GOOD_MS in a row; lastGood: the last position reported.
+  var GOOD_MS = 10000;
+  var listeners = {}, zapTimer = null, watch = null, lastPos = -1, stillMs = 0, goodMs = 0, tries = 0, suspended = false;
+  var retryTimer = null, lastGood = 0, buffered = -1, holdPaused = false;
 
   function on(event, fn) {
     (listeners[event] || (listeners[event] = [])).push(fn);
@@ -78,7 +81,18 @@ KP.player = (function () {
       getTotalTrackInfo: function () { return []; },
       setSelectTrack: function () {},
       setSilentSubtitle: function () {},
-      getCurrentStreamInfo: function () { return []; }
+      setSubtitlePosition: function () {},
+      // What a <video> exposes: the picture size and how far ahead it has loaded; no codec, no bitrate.
+      getCurrentStreamInfo: function () {
+        return v.videoWidth ? [{ type: 'VIDEO', index: 0, extra_info: JSON.stringify({ Width: v.videoWidth, Height: v.videoHeight }) }] : [];
+      },
+      getStreamingProperty: function () { return ''; },
+      bufferedMs: function () {
+        for (var i = 0; i < v.buffered.length; i++) {
+          if (v.buffered.start(i) <= v.currentTime && v.currentTime <= v.buffered.end(i)) return Math.round((v.buffered.end(i) - v.currentTime) * 1000);
+        }
+        return 0;
+      }
     };
   }
 
@@ -99,9 +113,26 @@ KP.player = (function () {
 
   function stopWatch() { if (watch) { clearInterval(watch); watch = null; } }
 
+  function maxTries() { return typeof opts.retries === 'number' ? opts.retries : 1; }
+
+  // A network failure or a frozen picture reopens the same URL at once, then after 1 s, 2 s…, VOD at the last position seen.
+  function reconnect(my) {
+    stopWatch();
+    gen++;
+    closeCurrent();
+    tries++;
+    // Cut while paused: the reopened stream waits paused at the position instead of playing on its own.
+    if (state === 'paused') holdPaused = true;
+    setState('opening');
+    emit('reconnect', { n: tries, max: maxTries() });
+    if (opts.seekable && lastGood > 0) opts.start = lastGood;
+    retryTimer = setTimeout(function () { retryTimer = null; start(); }, 1000 * (tries - 1));
+  }
+
   function fail(my, err) {
     if (my !== gen) return;
     var code = String((err && (err.name || err.message)) || err || 'PLAYER_ERROR');
+    if (/CONNECTION|NETWORK|TIMEOUT|STALL/i.test(code) && tries < maxTries()) { reconnect(my); return; }
     stopWatch();
     gen++;
     closeCurrent();
@@ -109,23 +140,27 @@ KP.player = (function () {
     emit('error', { code: code, message: messageFor(code) });
   }
 
-  // Frozen picture: the playhead stands still for STALL_MS while nobody paused. Reopen once, then give up.
+  // Frozen picture: the playhead stands still for STALL_MS while nobody paused. Reconnects (opts.retries), then gives up.
   function startWatch(my) {
     stopWatch();
     lastPos = -1;
     stillMs = 0;
+    goodMs = 0;
     watch = setInterval(function () {
       if (my !== gen) { stopWatch(); return; }
       if (state === 'paused' || suspended) { stillMs = 0; return; }
       var pos = -1;
       try { pos = av.getCurrentTime(); } catch (e) { /* treated as unchanged */ }
-      if (pos !== lastPos) { lastPos = pos; stillMs = 0; return; }
+      if (pos !== lastPos) {
+        if (lastPos >= 0 && (goodMs += TICK_MS) >= GOOD_MS) tries = 0;
+        lastPos = pos;
+        if (pos > 0) lastGood = pos;
+        stillMs = 0;
+        return;
+      }
+      goodMs = 0;
       stillMs += TICK_MS;
-      if (stillMs < STALL_MS) return;
-      if (retried) { fail(my, 'PLAYER_ERROR_STALL'); return; }
-      retried = true;
-      if (pos > 0 && opts.seekable) opts.start = pos;
-      start();
+      if (stillMs >= STALL_MS) fail(my, 'PLAYER_ERROR_STALL');
     }, TICK_MS);
   }
 
@@ -135,6 +170,7 @@ KP.player = (function () {
     stopWatch();
     closeCurrent();
     suspended = false;
+    buffered = -1;
     setState('opening');
     try {
       if (self.webapis && p === self.webapis.avplay) ensureSurface();
@@ -145,7 +181,8 @@ KP.player = (function () {
       p.setListener({
         onbufferingstart: guard(function () { if (state === 'playing') setState('buffering'); }),
         onbufferingcomplete: guard(function () { if (state === 'buffering') setState('playing'); }),
-        oncurrentplaytime: guard(function (ms) { emit('time', Number(ms) || 0); }),
+        oncurrentplaytime: guard(function (ms) { ms = Number(ms) || 0; if (ms > 0) lastGood = ms; emit('time', ms); }),
+        onbufferingprogress: guard(function (pct) { buffered = Number(pct); }),
         onstreamcompleted: guard(function () { stopWatch(); gen++; closeCurrent(); setState('idle'); emit('ended'); }),
         onerror: guard(function (e) { fail(my, e); }),
         // avplay hands subtitle text to the app, which draws it: nothing shows on screen by itself.
@@ -154,8 +191,13 @@ KP.player = (function () {
       p.prepareAsync(guard(function () {
         try {
           if (opts.start > 0) p.seekTo(opts.start, function () {}, function () {});
-          p.play();
-          setState('playing');
+          if (holdPaused) {
+            holdPaused = false;
+            setState('paused');
+          } else {
+            p.play();
+            setState('playing');
+          }
           startWatch(my);
         } catch (e) { fail(my, e); }
       }), guard(function (e) { fail(my, e); }));
@@ -168,9 +210,12 @@ KP.player = (function () {
   function open(u, o) {
     clearTimeout(zapTimer);
     zapTimer = null;
+    clearTimeout(retryTimer);
     url = u;
     opts = o || {};
-    retried = false;
+    tries = 0;
+    holdPaused = false;
+    lastGood = opts.start || 0;
     start();
   }
 
@@ -189,6 +234,8 @@ KP.player = (function () {
   function stop() {
     clearTimeout(zapTimer);
     zapTimer = null;
+    clearTimeout(retryTimer);
+    retryTimer = null;
     stopWatch();
     gen++;
     closeCurrent();
@@ -261,6 +308,30 @@ KP.player = (function () {
   function subtitles(on) {
     try { backend().setSilentSubtitle(!on); return true; } catch (e) { return false; }
   }
+  // avplay setSubtitlePosition: ms, positive shows the text later; allowed while PLAYING or PAUSED only.
+  function subtitleOffset(ms) {
+    try { backend().setSubtitlePosition(ms); return true; } catch (e) { return false; }
+  }
+
+  // { w, h, codec, bitrate (bit/s), bandwidth, buffer: { ms } or { pct } }; each field 0/'' when the backend does not say.
+  function streamInfo() {
+    var p = backend(), out = { w: 0, h: 0, codec: '', bitrate: 0, audio: '', bandwidth: '', buffer: null };
+    try {
+      (p.getCurrentStreamInfo() || []).forEach(function (t) {
+        var x = extra(t.extra_info);
+        if (t.type === 'VIDEO') {
+          out.w = Number(x.Width) || 0;
+          out.h = Number(x.Height) || 0;
+          out.codec = String(x.fourCC || '').trim();
+          out.bitrate = Number(String(x.Bit_rate || '').trim()) || 0;
+        } else if (t.type === 'AUDIO') out.audio = String(x.fourCC || '').trim();
+      });
+    } catch (e) { /* no stream */ }
+    try { out.bandwidth = String(p.getStreamingProperty('CURRENT_BANDWIDTH') || ''); } catch (e) { /* not a streaming source */ }
+    if (p.bufferedMs) out.buffer = { ms: p.bufferedMs() };
+    else if (buffered >= 0) out.buffer = { pct: buffered };
+    return out;
+  }
 
   return {
     on: on,
@@ -278,6 +349,8 @@ KP.player = (function () {
     getTracks: getTracks,
     selectTrack: selectTrack,
     subtitles: subtitles,
+    subtitleOffset: subtitleOffset,
+    streamInfo: streamInfo,
     setFit: setFit,
     setRect: setRect,
     state: function () { return state; }

@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { load, plain } from './load.mjs';
+
+const KP = load(['xtream.js', 'lang.js', 'player-logic.js']);
+const L = KP.playerLogic;
+
+test('end time: now + what is left, nothing while the duration is unknown', () => {
+  const now = new Date(2026, 10, 24, 21, 0, 0).getTime();
+  assert.equal(L.endsAt(now, 30 * 60000, 30 * 60000 + 101 * 60000), '22:41');
+  assert.equal(L.endsAt(now, 5000, 0), '');
+  assert.equal(L.endsAt(now, 9e9, 1000), '21:00', 'past the end: ends now');
+});
+
+test('sleep timer: minutes left round up, zero once over', () => {
+  assert.equal(L.sleepLeftMin(60000 * 30, 0), 30);
+  assert.equal(L.sleepLeftMin(60000 * 30, 60000 * 29 + 1), 1);
+  assert.equal(L.sleepLeftMin(1000, 2000), 0);
+});
+
+test('recentLive: newest first, one entry per channel, 12 max, tolerant of a missing key', () => {
+  let list = L.addRecent(null, { id: 1, name: 'A' }, 10);
+  for (let i = 2; i <= 14; i++) list = L.addRecent(list, { id: i, name: 'C' + i, icon: 'x', num: i }, 10 + i);
+  assert.equal(list.length, 12);
+  assert.equal(list[0].id, 14);
+  assert.equal(list[11].id, 3);
+  list = L.addRecent(list, { id: '10', name: 'C10' }, 99);
+  assert.deepEqual(plain(list.slice(0, 2)), [{ id: '10', name: 'C10', icon: '', num: 0, at: 99 }, { id: 14, name: 'C14', icon: 'x', num: 14, at: 24 }]);
+  assert.equal(list.filter((r) => String(r.id) === '10').length, 1, 'string and number ids are the same channel');
+});
+
+test('subtitle offset: steps add up, clamp to ±10 s, zero leaves the map, input not mutated', () => {
+  const m0 = { 'vod:1': 500 };
+  const m1 = L.stepOffset(m0, 'vod:1', 500);
+  assert.deepEqual(plain(m1), { 'vod:1': 1000 });
+  assert.deepEqual(m0, { 'vod:1': 500 });
+  assert.deepEqual(plain(L.stepOffset(m1, 'vod:1', -1000)), {});
+  assert.deepEqual(plain(L.stepOffset(null, 'episode:7', -500)), { 'episode:7': -500 });
+  let m = {};
+  for (let i = 0; i < 30; i++) m = L.stepOffset(m, 'vod:2', 500);
+  assert.equal(m['vod:2'], 10000);
+  assert.equal(L.offsetText(-1500), '−1,5 s');
+  assert.equal(L.offsetText(500), '+0,5 s');
+  assert.equal(L.offsetText(0), '0 s');
+});
+
+test('replay: timeshift URL of the programme, a seek reopens at the whole minute, never past the end', () => {
+  const acc = { server: 'http://s', user: 'u', pass: 'p' };
+  const startMs = Date.UTC(2026, 10, 24, 20, 0);
+  const arg = { id: 42, startMs, durMin: 60 };
+  assert.deepEqual(plain(L.replayAt(arg, acc, 0, 0)), { url: 'http://s/timeshift/u/p/60/2026-11-24:20-00/42.ts', base: 0 });
+  assert.deepEqual(plain(L.replayAt(arg, acc, 3600000, 25 * 60000 + 59000)), { url: 'http://s/timeshift/u/p/35/2026-11-24:21-25/42.ts', base: 25 * 60000 });
+  assert.equal(L.replayAt(arg, acc, 0, 999 * 60000).base, 59 * 60000);
+});
+
+test('episodes: previous and next across seasons', () => {
+  const s = KP.xtream.seasons({ episodes: { 1: [{ id: 'a', episode_num: 1 }, { id: 'b', episode_num: 2 }], 2: [{ id: 'c', episode_num: 1 }] } });
+  const n = L.neighbours(s, 'c');
+  assert.equal(n.prev.id, 'b');
+  assert.equal(n.next, null);
+  assert.equal(L.neighbours(s, 'a').prev, null);
+  assert.equal(L.neighbours(s, 'b').next.id, 'c');
+  assert.equal(L.neighbours(s, 'zz').cur, null);
+});
+
+test('versions: same TMDB id, other entry; labelled VF/VO from the title prefix', () => {
+  const index = [['fr - dune', 1, 'c1', 438631], ['en - dune', 2, 'c2', 438631], ['dune 4k', 3, 'c3', 438631], ['autre', 4, 'c1', 7], ['sans tmdb', 5, 'c1']];
+  assert.deepEqual(plain(L.otherVersions(index, 1)).map((r) => r[1]), [2, 3]);
+  assert.deepEqual(plain(L.otherVersions(index, '5')), []);
+  assert.deepEqual(plain(L.otherVersions(index, 99)), []);
+  const code = (r) => KP.lang.ofTitle(r[0].toUpperCase());
+  assert.equal(L.versionLabel(code(index[1]), code(index[0])), 'VO');
+  assert.equal(L.versionLabel(code(index[0]), code(index[1])), 'VF');
+  assert.equal(L.versionLabel(code(index[2]), code(index[0])), '', 'no stated language');
+  assert.equal(L.versionLabel('fr', 'fr'), '', 'same language');
+});
+
+test('skip intro: TheIntroDB segments, open ends dropped; manual +85 s only in the first 5 min without data', () => {
+  const segs = L.segments({ intro: [{ start_ms: 228665, end_ms: 246498 }], recap: [{ start_ms: 0, end_ms: 30000 }], credits: [{ start_ms: 3e6, end_ms: null }] });
+  assert.deepEqual(plain(segs), [{ kind: 'recap', start: 0, end: 30000 }, { kind: 'intro', start: 228665, end: 246498 }]);
+  assert.equal(L.skipAt(segs, 10000).kind, 'recap');
+  assert.equal(L.skipAt(segs, 100000), null);
+  assert.equal(L.skipAt(segs, 230000).end, 246498);
+  assert.equal(L.skipAt(segs, 246000), null, 'not offered in the last second');
+  assert.equal(L.segments(null), null, 'no answer: manual button');
+  assert.equal(L.segments({}), null, 'unexpected 200: manual button');
+  assert.equal(L.segments({ intro: [], credits: [{ start_ms: 3e6, end_ms: null }] }), null, 'empty intro: manual button');
+  assert.deepEqual(plain(L.skipAt(null, 60000)), { kind: 'manual', start: 0, end: 145000 });
+  assert.equal(L.skipAt(null, 300000), null);
+});
+
+test('audio language: the track in the wanted language, -1 when absent or not wanted', () => {
+  const tracks = [{ type: 'AUDIO', index: 1, lang: 'eng' }, { type: 'AUDIO', index: 2, lang: 'fre' }, { type: 'TEXT', index: 3, lang: 'fra' }];
+  assert.equal(L.audioFor(tracks, 'fr'), 2);
+  assert.equal(L.audioFor(tracks, 'en'), 1);
+  assert.equal(L.audioFor(tracks, ''), -1);
+  assert.equal(L.audioFor([{ type: 'TEXT', index: 3, lang: 'fra' }], 'fr'), -1);
+});

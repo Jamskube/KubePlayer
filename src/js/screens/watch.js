@@ -1,18 +1,23 @@
 // Full-screen playback, after docs/design/maquettes Lecteur and LecteurOptions.
-// arg: { kind: 'vod' | 'episode' | 'live', id, ext, name, icon, start (ms), seriesId }.
+// arg: { kind: 'vod' | 'episode' | 'live' | 'replay', id, ext, name, icon, start (ms), seriesId }.
 // Live also takes list + index (CH+/CH− zap through them) and keep: the preview rect of an already open stream,
 // which goes full screen without reopening and returns there on Back.
-// VOD: the bar (◀ ▶ 30 s), the buttons (Depuis le début, −10 s, pause, +10 s, Audio et sous-titres), Back saves the position.
+// Replay (docs/sprints/orchestration-parity.md): { kind: 'replay', id, name, icon, startMs, durMin, title, fromLive }.
+// VOD: the bar (◀ ▶ 30 s), the buttons (Depuis le début, −10 s, pause, +10 s, Options), Back saves the position.
 KP.screens.watch = function (arg) {
   'use strict';
-  var A = KP.app, P = KP.player, F = KP.fmt, I = KP.icons, esc = A.esc;
-  var BAR_STEP = 30000, BTN_STEP = 10000, OSD_MS = 5000, BAR_W = 1728;
+  var A = KP.app, P = KP.player, F = KP.fmt, I = KP.icons, L = KP.playerLogic, esc = A.esc;
+  var BAR_STEP = 30000, BTN_STEP = 10000, OSD_MS = 5000, BAR_W = 1728, ASK_S = 60, KEY_P = 80, SUB_STEP = 500;
   var FULL = { x: 0, y: 0, w: 1920, h: 1080 };
   var PATH = { vod: 'movie', episode: 'series', live: 'live' };
   var FITS = [['auto', 'Automatique', 'forme d’origine'], ['bars', 'Bandes noires', 'image entière'], ['fill', 'Plein écran étiré', 'peut déformer']];
-  var live = arg.kind === 'live';
-  // The format chosen here is kept for this film, or for every episode of this series (architecture §5).
-  var fitKey = arg.kind === 'episode' ? 'series:' + arg.seriesId : arg.kind + ':' + arg.id;
+  var SLEEPS = [0, 30, 60, 90, 120];
+  var INTRODB = 'https://api.theintrodb.org/v2/media';
+  // Setting audioBoost is ignored: avplay has no gain control and tvaudiocontrol.setVolume caps at 100
+  // (developer.samsung.com avplay-api and tvaudiocontrol-api references).
+  var S = A.settings();
+  var live = arg.kind === 'live', replay = arg.kind === 'replay', series = arg.kind === 'episode' && arg.seriesId != null;
+  var st = S.subStyle || {};
 
   var el = document.createElement('div');
   el.className = 'scr watch' + (live ? ' is-live' : '');
@@ -22,28 +27,50 @@ KP.screens.watch = function (arg) {
     '<div class="whead"><span class="c2 kick"></span><h1 class="ttl"></h1></div><div class="clock"></div>' +
     (live
       ? '<div class="epg"><div class="ep-now"><span class="c2 ep-t"></span><span class="ep-n"></span></div>' +
-        '<div class="ep-bar"><span></span></div><div class="ep-next c2"></div><div class="c3 hint">CH+ CH− ou ▲ ▼ : chaîne · Retour : liste</div></div>'
+        '<div class="ep-bar"><span></span></div><div class="ep-next c2"></div><div class="c3 hint">CH+ CH− ou ▲ ▼ : chaîne · OK : options · Retour : liste</div></div>'
       : '<div class="seek"><span class="bg"></span><span class="fill"></span><span class="knob"></span></div>' +
         '<span class="t-now"></span><span class="t-left c2"></span>' +
         '<div class="ctl"><button class="btn glassy b-start">' + I.restart + 'Depuis le début</button>' +
         '<div class="mid"><button class="btn glassy icon b-rew">' + I.rew + '</button><button class="pp"></button>' +
         '<button class="btn glassy icon b-fwd">' + I.fwd + '</button></div>' +
-        '<button class="btn glassy b-opts">' + I.tracks + 'Audio et sous-titres</button></div>') +
-    '</div><div class="subs"></div><aside class="panel" hidden><div class="pin"></div></aside>' +
+        '<button class="btn glassy b-opts">' + I.tracks + 'Options</button></div>') +
+    '</div>' +
+    '<div class="subs sz-' + esc(st.size || 'M') + (st.bg === 'none' ? '' : ' boxed') + (st.pos === 'raised' ? ' raised' : '') + '"></div>' +
+    '<div class="aclock"' + (S.clockOSD ? '' : ' hidden') + '><div class="clock"></div></div>' +
+    '<button class="skip btn glassy" hidden></button>' +
+    '<div class="sinfo" hidden></div>' +
+    '<aside class="panel" hidden><div class="pin"></div></aside>' +
     '<div class="upnext" hidden><span class="un-img"></span><div class="unx"><span class="c2 un-k"></span><span class="un-t"></span>' +
-    '<button class="btn focus">' + I.play + 'Lancer maintenant</button></div></div>';
+    '<button class="btn focus">' + I.play + 'Lancer maintenant</button></div></div>' +
+    '<div class="ask" hidden><h2>Toujours là ?</h2><p class="c2 ask-k"></p><button class="btn focus">Je suis là</button></div>';
   var $ = function (s) { return el.querySelector(s); };
-  var osd = $('.osd'), wait = $('.wait'), subs = $('.subs'), panel = $('.panel'), up = $('.upnext');
+  var osd = $('.osd'), wait = $('.wait'), subs = $('.subs'), panel = $('.panel'), up = $('.upnext'), skipEl = $('.skip'), ask = $('.ask'), sinfo = $('.sinfo');
   var btns = live ? [] : [$('.b-start'), $('.b-rew'), $('.pp'), $('.b-fwd'), $('.b-opts')];
-  var osdTimer = null, subTimer = null, offs = [], target = -1, ended = false, zone = 'ctl', bIdx = 2, rows = [], rIdx = 0, stopClock = null, epgGen = 0, epgFor = null, subsOn = false;
+  var osdTimer = null, subTimer = null, offs = [], target = -1, ended = false, zone = 'ctl', bIdx = 2, rows = [], rIdx = 0, stopClocks = [], epgGen = 0, epgFor = null, epgNow = null, subsOn = false;
   // Next episode (FR-4): upState is '' until the card shows, 'on' while it counts down, 'off' once dismissed.
-  var UP_S = 10, series = arg.kind === 'episode' && arg.seriesId != null, nextEp = null, upState = '', upLeft = 0, upTimer = null;
+  var UP_S = 10, nextEp = null, prevEp = null, curEp = null, upState = '', upLeft = 0, upTimer = null;
+  // Sleep timer { min, end, quit }: one object shared by the live screen and its Recommencer replay (arg.sleep).
+  var sl = arg.sleep || (arg.sleep = { min: 0, end: 0, quit: false }), sleepTimer = null, askTimer = null, askLeft = 0;
+  // left: the screen is gone; an async path must not open a stream behind it (one connection).
+  // recTimer: a live channel counts as watched (recentLive, prevLive) after REC_MS of playback.
+  var left = false, recTimer = null, REC_MS = 3000;
+  // Replay: the stream starts rBase ms into the programme; a seek reopens it (see KP.playerLogic.replayAt).
+  var rBase = 0, rTimer = null, tzOff;
+  // Intro segments: undefined while unknown (no button), null when TheIntroDB has nothing (manual +85 s), else a list.
+  var segs, skipSeg = null, skipped = {}, versions = [], infoTimer = null, langDone = false;
+
+  function fitKey() { return arg.kind === 'episode' ? 'series:' + arg.seriesId : (replay ? 'live' : arg.kind) + ':' + arg.id; }
+  function popts(o) { o.rect = FULL; o.retries = S.reconnect === false ? 0 : 3; return o; }
+  function pos() { return (replay ? rBase : 0) + P.position(); }
+  // An ongoing programme (Recommencer) can only be played up to now.
+  function dur() { return replay ? Math.min(arg.durMin * 60000, Date.now() - arg.startMs) : P.duration(); }
 
   function names() {
     if (live) {
       var ch = arg.list[arg.index];
       return { kick: 'Direct' + (ch.num ? ' · ' + ch.num : ''), title: F.title(ch.name).title };
     }
+    if (replay) return { kick: 'Replay · ' + (arg.name ? F.title(arg.name).title + ' · ' : '') + L.hhmm(arg.startMs), title: arg.title || arg.name };
     if (arg.kind === 'episode') {
       // Episode names are "Series · S1 · É3" (serie.js), also when they come back from Reprendre.
       var parts = String(arg.name).split(' · ');
@@ -60,8 +87,8 @@ KP.screens.watch = function (arg) {
   }
 
   function showOsd() {
-    // The next-episode card holds the only focus while it counts down.
-    if (upState === 'on') return;
+    // The next-episode card and the sleep question hold the only focus while they count down.
+    if (upState === 'on' || !ask.hidden) return;
     head();
     osd.classList.add('on');
     clearTimeout(osdTimer);
@@ -72,13 +99,14 @@ KP.screens.watch = function (arg) {
   }
 
   function paint() {
-    var pos = target >= 0 ? target : P.position(), dur = P.duration(), r = dur > 0 ? Math.min(1, pos / dur) : 0;
-    $('.t-now').textContent = F.clock(pos);
-    $('.t-left').textContent = dur > 0 ? '−' + F.clock(Math.max(0, dur - pos)) : '';
+    var p = target >= 0 ? target : pos(), d = dur(), r = d > 0 ? Math.min(1, p / d) : 0;
+    $('.t-now').textContent = F.clock(p);
+    $('.t-left').textContent = d > 0 ? '−' + F.clock(Math.max(0, d - p)) + (replay ? '' : ' · se termine à ' + L.endsAt(Date.now(), p, d)) : '';
     $('.fill').style.transform = 'scaleX(' + r + ')';
     $('.knob').style.transform = 'translateX(' + Math.round(r * BAR_W) + 'px)';
     $('.pp').innerHTML = P.state() === 'paused' ? I.bigPlay : I.pause;
     $('.seek').classList.toggle('focus', zone === 'bar' && panel.hidden);
+    skipEl.classList.toggle('focus', zone === 'skip' && panel.hidden);
     A.focus(btns, zone === 'ctl' && panel.hidden ? bIdx : -1);
   }
 
@@ -89,6 +117,7 @@ KP.screens.watch = function (arg) {
     var ch = arg.list[arg.index];
     if (ch.id === epgFor) return;
     epgFor = ch.id;
+    epgNow = null;
     var my = ++epgGen;
     $('.ep-t').textContent = '';
     $('.ep-n').textContent = '';
@@ -100,70 +129,165 @@ KP.screens.watch = function (arg) {
       var list = ((r && r.epg_listings) || []).map(KP.xtream.epgEntry).filter(function (e) { return e.end > Date.now(); });
       var cur = list[0], next = list[1];
       if (!cur) { $('.ep-n').textContent = 'Pas de programme annoncé'; return; }
-      $('.ep-t').textContent = hhmm(cur.start) + ' – ' + hhmm(cur.end);
+      epgNow = cur;
+      $('.ep-t').textContent = L.hhmm(cur.start) + ' – ' + L.hhmm(cur.end);
       $('.ep-n').textContent = cur.title;
       $('.ep-bar').hidden = false;
       $('.ep-bar span').style.transform = 'scaleX(' + Math.max(0, Math.min(1, (Date.now() - cur.start) / (cur.end - cur.start))) + ')';
-      if (next) $('.ep-next').textContent = 'Ensuite · ' + hhmm(next.start) + '  ' + next.title;
+      if (next) $('.ep-next').textContent = 'Ensuite · ' + L.hhmm(next.start) + '  ' + next.title;
     }, function () { epgFor = null; });
   }
-  function hhmm(ms) { var d = new Date(ms); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
 
-  function zap(step) {
-    arg.index = (arg.index + step + arg.list.length) % arg.list.length;
-    var ch = arg.list[arg.index];
+  // A channel watched REC_MS goes first in recentLive; the one watched before it becomes prevLive (the prevCh key).
+  // Channels only zapped through are not recorded.
+  function onChannel(ch) {
     A.setSetting('lastLive', ch.id);
-    P.zap(url(ch.id, 'ts'), { rect: FULL });
+    var rec = A.load('recentLive') || [];
+    if (rec[0] && String(rec[0].id) !== String(ch.id)) A.save('prevLive', rec[0].id);
+    A.save('recentLive', L.addRecent(rec, ch, Date.now()));
+  }
+  function recordSoon() {
+    clearTimeout(recTimer);
+    var ch = arg.list[arg.index];
+    recTimer = setTimeout(function () { if (!left && arg.list[arg.index] === ch && P.state() === 'playing') onChannel(ch); }, REC_MS);
+  }
+  // Every new stream: the loading label again, and the audio language applied again at its first frame.
+  function opening() {
+    wait.textContent = 'Chargement…';
+    langDone = false;
+  }
+  function openStream(u, o) {
+    if (left) return;
+    opening();
+    P.open(u, popts(o));
+  }
+  function tune(i) {
+    arg.index = (i + arg.list.length) % arg.list.length;
+    var ch = arg.list[arg.index];
+    clearTimeout(recTimer);
+    opening();
+    P.zap(url(ch.id, 'ts'), popts({}));
     showOsd();
   }
-
-  // Repeated presses add up from the last target, not from a position the player has not reached yet.
-  function seekBy(ms) {
-    var from = target >= 0 ? target : P.position(), dur = P.duration();
-    target = Math.max(0, from + ms);
-    if (dur > 0) target = Math.min(target, dur - 5000);
-    P.seek(target);
+  function prevIndex() {
+    var id = A.load('prevLive');
+    for (var i = 0; id != null && i < arg.list.length; i++) if (String(arg.list[i].id) === String(id) && i !== arg.index) return i;
+    return -1;
   }
+  function prevChannel() {
+    var i = prevIndex();
+    if (i < 0) { A.toast('Pas de chaîne précédente dans cette liste.'); return; }
+    tune(i);
+  }
+  // Recommencer: the programme on air from its start, through the archive; Back (or Retour au direct) comes back here.
+  function startOver() {
+    var ch = arg.list[arg.index], e = epgNow;
+    A.push('watch', { kind: 'replay', id: ch.id, name: ch.name, icon: ch.icon, startMs: e.start, durMin: Math.ceil((e.end - e.start) / 60000), title: e.title, fromLive: true, sleep: sl });
+  }
+
+  function openReplay(ms) {
+    var r = L.replayAt(arg, A.account(), tzOff, ms);
+    rBase = r.base;
+    // The seconds past the minute are sought inside the stream; a server that cannot seek a .ts starts at the minute.
+    openStream(r.url, { seekable: true, start: ms - r.base });
+  }
+  // Repeated presses add up from the last target, not from a position the player has not reached yet.
+  function seekTo(ms) {
+    var d = dur();
+    target = Math.max(0, ms);
+    if (d > 0) target = Math.min(target, d - 5000);
+    if (!replay) { P.seek(target); return; }
+    clearTimeout(rTimer);
+    rTimer = setTimeout(function () { openReplay(target); }, 600);
+  }
+  function seekBy(ms) { seekTo((target >= 0 ? target : pos()) + ms); }
   function toggle() { if (P.state() === 'paused') P.resume(); else P.pause(); }
 
-  function record(pos, dur) {
-    return KP.db.resume.save(arg.kind, arg.id, { pos: pos, dur: dur, name: arg.name, icon: arg.icon, ext: arg.ext, seriesId: arg.seriesId, next: nextEp });
+  function record(p, d) {
+    return KP.db.resume.save(arg.kind, arg.id, { pos: p, dur: d, name: arg.name, icon: arg.icon, ext: arg.ext, seriesId: arg.seriesId, next: nextEp });
   }
   function saveResume() {
-    if (live || ended) return;
-    var pos = P.position(), dur = P.duration();
-    if (pos > 0) record(pos, dur);
+    if (live || replay || ended) return;
+    var p = P.position(), d = P.duration();
+    if (p > 0) record(p, d);
   }
   // Watched to the end (pos = dur counts as watched): it leaves Reprendre, and its series points at the next episode.
   function finish() {
     ended = true;
+    if (live || replay) return;
     record(1, 1);
+    var w = A.load('watched') || {};
+    w[arg.kind + ':' + arg.id] = 1;
+    A.save('watched', w);
   }
 
-  function findNext() {
-    nextEp = null;
+  function epObj(e, show) {
+    var label = 'S' + e.season + ' · É' + e.episode_num;
+    return { id: e.id, ext: e.container_extension, name: show + ' · ' + label, label: label, title: F.episodeTitle(e, show), img: (e.info || {}).movie_image, season: e.season, num: e.episode_num };
+  }
+  function loadEpisodes() {
+    nextEp = prevEp = curEp = null;
+    segs = undefined;
+    skipped = {};
     if (!series) return;
     var my = arg.id, show = names().title;
     A.info('series', arg.seriesId).then(function (r) {
-      var e = my === arg.id && KP.xtream.nextEpisode(KP.xtream.seasons(r), arg.id);
-      if (!e) return;
-      var label = 'S' + e.season + ' · É' + e.episode_num;
-      nextEp = { id: e.id, ext: e.container_extension, name: show + ' · ' + label, label: label, title: F.episodeTitle(e, show), img: (e.info || {}).movie_image };
+      if (my !== arg.id) return;
+      var n = L.neighbours(KP.xtream.seasons(r), arg.id);
+      if (n.next) nextEp = epObj(n.next, show);
+      if (n.prev) prevEp = epObj(n.prev, show);
+      if (n.cur) curEp = epObj(n.cur, show);
+      loadIntro(my);
     });
   }
+  // TheIntroDB (free, no key needed, by TMDB id + season + episode). No answer means the manual +85 s button.
+  function loadIntro(my) {
+    if (S.skipIntro === 'off') return;
+    KP.db.getIndex('series').then(function (index) {
+      var row = index.filter(function (r) { return String(r[1]) === String(arg.seriesId); })[0];
+      if (!row || !row[3] || !curEp) throw new Error('no tmdb');
+      return fetch(INTRODB + '?tmdb_id=' + encodeURIComponent(row[3]) + '&season=' + encodeURIComponent(curEp.season) + '&episode=' + encodeURIComponent(curEp.num));
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (r) { if (my === arg.id) segs = L.segments(r); }, function () { if (my === arg.id) segs = null; });  }
+  function checkSkip(p) {
+    var seg = series && segs !== undefined && S.skipIntro !== 'off' && !ended ? L.skipAt(segs, p) : null;
+    if (seg && skipped[seg.kind + seg.start]) seg = null;
+    if (seg && S.skipIntro === 'auto' && seg.kind !== 'manual') {
+      skipped[seg.kind + seg.start] = 1;
+      seekTo(seg.end);
+      A.toast(seg.kind === 'recap' ? 'Récapitulatif passé.' : 'Générique passé.');
+      seg = null;
+    }
+    skipSeg = seg;
+    skipEl.hidden = !seg || upState === 'on';
+    if (seg) skipEl.textContent = seg.kind === 'recap' ? 'Passer le récap' : seg.kind === 'manual' ? 'Passer l’intro (+85 s)' : 'Passer l’intro';
+    else if (zone === 'skip') { zone = 'bar'; if (osd.classList.contains('on')) paint(); }
+  }
+  // The skip button is a focus stop above the bar (▲ from the bar, OK on it); OK elsewhere keeps its usual meaning.
+  function doSkip() {
+    skipped[skipSeg.kind + skipSeg.start] = 1;
+    seekTo(skipSeg.end);
+    skipSeg = null;
+    skipEl.hidden = true;
+    zone = 'bar';
+  }
+
   function showUpNext() {
     upState = 'on';
     upLeft = UP_S;
     $('.un-t').textContent = nextEp.label + (nextEp.title ? ' · ' + nextEp.title : '');
     $('.un-img').innerHTML = nextEp.img ? '<img src="' + esc(nextEp.img) + '" alt="">' : '';
     up.hidden = false;
+    skipEl.hidden = true;
     osd.classList.remove('on');
     clearInterval(upTimer);
     upTimer = setInterval(tick, 1000);
     tick();
   }
   function tick() {
-    if (upLeft <= 0) { playNext(); return; }
+    if (upLeft <= 0) { playEpisode(nextEp); return; }
     $('.un-k').textContent = 'Épisode suivant dans ' + upLeft + ' s';
     upLeft--;
   }
@@ -171,11 +295,12 @@ KP.screens.watch = function (arg) {
     clearInterval(upTimer);
     up.hidden = true;
   }
-  // Same screen, next stream: P.open closes the current one first (one connection).
-  function playNext() {
-    var e = nextEp;
+  // Same screen, another stream: P.open closes the current one first (one connection).
+  function playEpisode(e) {
     hideUpNext();
-    if (!ended) finish();
+    // Left before its end (CH+, the panel): kept in Reprendre unless past the watched threshold, as on Back.
+    if (e === nextEp && !ended && KP.db.resumeDecision(P.position(), P.duration()) === 'remove') finish();
+    else saveResume();
     arg.id = e.id;
     arg.ext = e.ext;
     arg.name = e.name;
@@ -183,45 +308,181 @@ KP.screens.watch = function (arg) {
     ended = false;
     upState = '';
     target = -1;
-    P.open(url(e.id, e.ext), { seekable: true, start: 0, rect: FULL });
-    findNext();
+    openStream(url(e.id, e.ext), { seekable: true, start: 0 });
+    loadEpisodes();
     showOsd();
   }
 
-  // Options panel: picture format, audio tracks, subtitles. Rows: { kind, value, text, sub, on }.
-  function openPanel() {
-    var tracks = P.getTracks(), fit = (A.load('fits') || {})[fitKey] || A.settings().fit || 'auto';
+  // Another catalogue entry with the same TMDB id (index cell 3), offered as "Existe aussi en VF/VO".
+  function loadVersions() {
+    versions = [];
+    if (live || replay) return;
+    var id = series ? arg.seriesId : arg.id;
+    KP.db.getIndex(series ? 'series' : 'vod').then(function (index) {
+      var me = index.filter(function (r) { return String(r[1]) === String(id); })[0];
+      var mine = me ? KP.lang.ofTitle(me[0].toUpperCase()) : '';
+      versions = L.otherVersions(index, id).slice(0, 3).map(function (r) {
+        var code = KP.lang.ofTitle(r[0].toUpperCase()), lab = L.versionLabel(code, mine);
+        return { row: r, text: lab ? 'Existe aussi en ' + lab + ' : y passer au même moment ?' : 'Autre version : y passer au même moment ?', sub: code ? KP.lang.label(code) : '' };
+      });
+    });
+  }
+  function switchVersion(v) {
+    var at = P.position(), type = series ? 'series' : 'vod', ep = curEp;
+    KP.db.getItems(type, v.row[2]).then(function (items) {
+      var it = items.filter(function (x) { return String(x.id) === String(v.row[1]); })[0];
+      if (!it) throw new Error('absent');
+      if (!series) return { id: it.id, ext: it.ext, name: it.name, icon: it.icon };
+      if (!ep) throw new Error('absent');
+      return A.info('series', it.id).then(function (r) {
+        var e = (KP.xtream.seasons(r).byS[String(ep.season)] || []).filter(function (x) { return String(x.episode_num) === String(ep.num); })[0];
+        if (!e) throw new Error('absent');
+        return { id: e.id, ext: e.container_extension, name: F.title(it.name).title + ' · ' + ep.label, icon: it.icon, seriesId: it.id };
+      });
+    }).then(function (t) {
+      if (left) return;
+      saveResume();
+      arg.id = t.id;
+      arg.ext = t.ext;
+      arg.name = t.name;
+      arg.icon = t.icon;
+      if (t.seriesId != null) arg.seriesId = t.seriesId;
+      target = -1;
+      openStream(url(t.id, t.ext), { seekable: true, start: at });
+      loadEpisodes();
+      loadVersions();
+      showOsd();
+    }, function () { if (!left) A.toast(series ? 'Cet épisode n’existe pas dans l’autre version.' : 'Cette version n’est plus au catalogue.'); });
+  }
+
+  // Sleep timer: at the end, "Toujours là ?" for 60 s; no answer stops playback and leaves the player.
+  function setSleep(min) {
+    sl.min = min;
+    sl.end = min ? Date.now() + min * 60000 : 0;
+    armSleep();
+  }
+  function armSleep() {
+    clearTimeout(sleepTimer);
+    if (sl.end) sleepTimer = setTimeout(askStill, Math.max(0, sl.end - Date.now()));
+  }
+  function askStill() {
+    askLeft = ASK_S;
+    panel.hidden = true;
+    osd.classList.remove('on');
+    ask.hidden = false;
+    clearInterval(askTimer);
+    askTimer = setInterval(tickAsk, 1000);
+    tickAsk();
+  }
+  function tickAsk() {
+    if (askLeft <= 0) {
+      clearInterval(askTimer);
+      arg.keep = null;
+      sl.min = sl.end = 0;
+      // A Recommencer replay also closes the live screen under it, which must not reopen its channel.
+      sl.quit = !!arg.fromLive;
+      A.toast('Lecture arrêtée par la minuterie de veille.');
+      A.back();
+      return;
+    }
+    $('.ask-k').textContent = 'La lecture s’arrête dans ' + askLeft + ' s.';
+    askLeft--;
+  }
+  function stillHere() {
+    clearInterval(askTimer);
+    ask.hidden = true;
+    setSleep(sl.min);
+    showOsd();
+  }
+
+  function offKey() { return arg.kind + ':' + arg.id; }
+  function subOffset() { return Number((A.load('subOffset') || {})[offKey()]) || 0; }
+  function stepSub(delta) {
+    A.save('subOffset', L.stepOffset(A.load('subOffset'), offKey(), delta));
+    if (!P.subtitleOffset(subOffset())) A.toast('Ce flux ne permet pas de décaler les sous-titres.');
+  }
+
+  function infoText() {
+    var i = P.streamInfo(), no = 'non indiqué';
+    var lines = [
+      ['Image', i.w ? i.w + ' × ' + i.h : no],
+      ['Codec', i.codec ? i.codec + (i.audio ? ' · ' + i.audio : '') : no],
+      ['Débit', i.bitrate ? String(Math.round(i.bitrate / 100000) / 10).replace('.', ',') + ' Mbit/s' : no],
+      ['Bande passante', i.bandwidth || no],
+      ['Mémoire tampon', !i.buffer ? no : i.buffer.ms != null ? String(Math.round(i.buffer.ms / 100) / 10).replace('.', ',') + ' s' : i.buffer.pct + ' %']
+    ];
+    return '<h3>Infos du flux</h3>' + lines.map(function (l) { return '<p><span class="c3">' + l[0] + '</span><span>' + esc(l[1]) + '</span></p>'; }).join('');
+  }
+  function toggleInfo() {
+    clearInterval(infoTimer);
+    sinfo.hidden = !sinfo.hidden;
+    if (sinfo.hidden) return;
+    sinfo.innerHTML = infoText();
+    infoTimer = setInterval(function () { sinfo.innerHTML = infoText(); }, 1000);
+  }
+
+  // Options panel. Rows: { sec, kind, value, text, sub, on }; on undefined = an action row (no radio dot).
+  function buildRows() {
+    var tracks = P.getTracks(), fit = (A.load('fits') || {})[fitKey()] || S.fit || 'auto';
     var audio = tracks.filter(function (t) { return t.type === 'AUDIO'; }), text = tracks.filter(function (t) { return t.type === 'TEXT'; });
-    rows = FITS.map(function (f) { return { kind: 'fit', value: f[0], text: f[1], sub: f[2], on: f[0] === fit }; });
+    var out = [];
+    function add(sec, kind, value, txt, sub, on) { out.push({ sec: sec, kind: kind, value: value, text: txt, sub: sub || '', on: on }); }
+    if (live) {
+      var ch = arg.list[arg.index], pi = prevIndex();
+      if (ch.arch && epgNow && epgNow.start < Date.now()) add('Programme', 'restart', 0, 'Recommencer depuis le début', L.hhmm(epgNow.start));
+      if (pi >= 0) add('Chaîne', 'prevch', pi, 'Chaîne précédente', F.title(arg.list[pi].name).title);
+    }
+    if (replay && arg.fromLive) add('Programme', 'golive', 0, 'Retour au direct');
+    if (prevEp) add('Épisode', 'ep', prevEp, 'Épisode précédent', prevEp.label);
+    if (nextEp) add('Épisode', 'ep', nextEp, 'Épisode suivant', nextEp.label);
+    versions.forEach(function (v) { add('Version', 'ver', v, v.text, v.sub); });
+    FITS.forEach(function (f) { add('Format d’image', 'fit', f[0], f[1], f[2], f[0] === fit); });
     audio.forEach(function (t, i) {
-      rows.push({ kind: 'AUDIO', value: t.index, text: KP.lang.ofTrack(t.lang) || 'Piste ' + (i + 1), sub: t.channels > 2 ? (t.channels === 6 ? '5.1' : t.channels + ' canaux') : t.channels ? 'stéréo' : '', on: t.on || audio.length === 1 });
+      add('Audio', 'AUDIO', t.index, KP.lang.ofTrack(t.lang) || 'Piste ' + (i + 1), t.channels > 2 ? (t.channels === 6 ? '5.1' : t.channels + ' canaux') : t.channels ? 'stéréo' : '', t.on || audio.length === 1);
     });
     if (text.length) {
-      rows.push({ kind: 'TEXT', value: -1, text: 'Désactivés', on: !subsOn });
-      text.forEach(function (t, i) { rows.push({ kind: 'TEXT', value: t.index, text: KP.lang.ofTrack(t.lang) || 'Sous-titres ' + (i + 1), on: subsOn && t.on }); });
+      add('Sous-titres', 'TEXT', -1, 'Désactivés', '', !subsOn);
+      text.forEach(function (t, i) { add('Sous-titres', 'TEXT', t.index, KP.lang.ofTrack(t.lang) || 'Sous-titres ' + (i + 1), '', subsOn && t.on); });
     }
-    var html = '<h2>Options</h2>', last = '';
-    var HEAD = { fit: 'Format d’image', AUDIO: 'Audio', TEXT: 'Sous-titres' };
-    rows.forEach(function (r) {
-      if (r.kind !== last) {
-        if (last === 'fit') html += '<p class="c3 pnote">Retenu pour ' + (arg.kind === 'episode' ? 'cette série' : 'ce film') + '. Par défaut : Réglages › Lecture.</p>';
-        html += '<span class="sec">' + HEAD[r.kind] + '</span>';
-        last = r.kind;
-      }
-      html += '<button class="row' + (r.on ? ' picked' : '') + '"><span class="dot"></span>' + esc(r.text) + (r.sub ? '<span class="sub">' + esc(r.sub) + '</span>' : '') + '</button>';
+    if (!live) add('Sous-titres', 'offset', 0, 'Décalage', '◀ ' + L.offsetText(subOffset()) + ' ▶');
+    SLEEPS.forEach(function (m) {
+      add('Minuterie de veille', 'sleep', m, m ? m + ' min' : 'Désactivée', m && m === sl.min ? 'reste ' + L.sleepLeftMin(sl.end, Date.now()) + ' min' : '', m === sl.min);
     });
-    if (!audio.length && !text.length) html += '<p class="c3 pnote">Ce fichier n’annonce pas d’autre piste audio ni de sous-titres.</p>';
+    add('Infos', 'info', 0, sinfo.hidden ? 'Afficher les infos du flux' : 'Masquer les infos du flux');
+    rows = out;
+    return { audio: audio, text: text };
+  }
+  function renderPanel() {
+    var t = buildRows(), html = '<h2>Options</h2>', last = '';
+    rows.forEach(function (r) {
+      if (r.sec !== last) {
+        if (last === 'Format d’image') {
+          html += '<p class="c3 pnote">Retenu pour ' + (arg.kind === 'episode' ? 'cette série' : replay ? 'le replay' : live ? 'le direct' : 'ce film') + '. Par défaut : Réglages › Lecture.</p>';
+          if (!t.audio.length && !t.text.length) html += '<p class="c3 pnote">Ce flux n’annonce pas d’autre piste audio ni de sous-titres.</p>';
+        }
+        html += '<span class="sec">' + esc(r.sec) + '</span>';
+        last = r.sec;
+      }
+      html += '<button class="row' + (r.on ? ' picked' : '') + (r.on === undefined ? ' act' : '') + '">' + (r.on === undefined ? '' : '<span class="dot"></span>') +
+        esc(r.text) + (r.sub ? '<span class="sub">' + esc(r.sub) + '</span>' : '') + '</button>';
+    });
     $('.pin').innerHTML = html;
+    rIdx = Math.min(rIdx, rows.length - 1);
+    paintPanel();
+  }
+  function openPanel() {
     rIdx = 0;
-    rows.forEach(function (r, i) { if (r.on && r.kind === 'fit') rIdx = i; });
     panel.hidden = false;
+    renderPanel();
+    // Opens on the picture format in use, as before the other sections existed.
+    rows.forEach(function (r, i) { if (r.kind === 'fit' && r.on) rIdx = i; });
     paintPanel();
     showOsd();
   }
+  function closePanel() { panel.hidden = true; showOsd(); }
   function paintPanel() {
     var list = $('.pin').querySelectorAll('.row');
     A.focus(list, rIdx);
-    for (var i = 0; i < list.length; i++) list[i].classList.toggle('picked', rows[i].on);
     // Keeps the focused row inside the panel (1000 px tall, 72 px of padding).
     var r = list[rIdx];
     $('.pin').style.transform = 'translateY(' + -(r ? Math.max(0, r.offsetTop + r.offsetHeight - 900) : 0) + 'px)';
@@ -230,32 +491,53 @@ KP.screens.watch = function (arg) {
     var r = rows[rIdx];
     if (r.kind === 'fit') {
       var fits = A.load('fits') || {};
-      fits[fitKey] = r.value;
+      fits[fitKey()] = r.value;
       A.save('fits', fits);
       P.setFit(r.value);
     } else if (r.kind === 'AUDIO') {
       if (!P.selectTrack('AUDIO', r.value)) { A.toast('Cette piste ne peut pas être choisie.'); return; }
-    } else {
+    } else if (r.kind === 'TEXT') {
       subsOn = r.value >= 0;
       if (subsOn) P.selectTrack('TEXT', r.value);
       P.subtitles(subsOn);
       if (!subsOn) subs.textContent = '';
+    } else if (r.kind === 'sleep') {
+      setSleep(r.value);
+      A.toast(r.value ? 'La lecture s’arrêtera dans ' + r.value + ' min.' : 'Minuterie de veille désactivée.');
+    } else if (r.kind === 'info') toggleInfo();
+    else if (r.kind === 'offset') return;
+    else {
+      panel.hidden = true;
+      if (r.kind === 'ep') playEpisode(r.value);
+      else if (r.kind === 'ver') switchVersion(r.value);
+      else if (r.kind === 'restart') startOver();
+      else if (r.kind === 'golive') A.back();
+      else if (r.kind === 'prevch') tune(r.value);
+      return;
     }
-    rows.forEach(function (o) { if (o.kind === r.kind) o.on = o === r; });
-    paintPanel();
+    // Tracks are read back from the player, which may lag the selection by a moment: the radio follows the pick.
+    var kind = r.kind, value = r.value;
+    renderPanel();
+    rows.forEach(function (o) { if (o.kind === kind && o.on !== undefined) o.on = o.value === value; });
+    var list = $('.pin').querySelectorAll('.row');
+    for (var i = 0; i < list.length; i++) list[i].classList.toggle('picked', !!rows[i].on);
   }
+
   function key(act) {
+    if (!ask.hidden) { stillHere(); return true; }
     if (act === 'stop') { A.back(); return true; }
     // The card answers OK; any other key dismisses it and, while the episode still plays, acts as usual.
     if (upState === 'on') {
-      if (act === 'enter') { playNext(); return true; }
+      if (act === 'enter') { playEpisode(nextEp); return true; }
       upState = 'off';
       hideUpNext();
       if (ended) { A.back(); return true; }
       if (act === 'back') return true;
     }
     if (!panel.hidden) {
-      if (act === 'back' || act === 'left') { panel.hidden = true; showOsd(); }
+      var r = rows[rIdx];
+      if (r && r.kind === 'offset' && (act === 'left' || act === 'right')) { stepSub(act === 'left' ? -SUB_STEP : SUB_STEP); renderPanel(); }
+      else if (act === 'back' || act === 'left') closePanel();
       else if (act === 'up') { rIdx = Math.max(0, rIdx - 1); paintPanel(); }
       else if (act === 'down') { rIdx = Math.min(rows.length - 1, rIdx + 1); paintPanel(); }
       else if (act === 'enter') pick();
@@ -263,8 +545,10 @@ KP.screens.watch = function (arg) {
     }
     if (act === 'back') { A.back(); return true; }
     if (live) {
-      if (act === 'chUp' || act === 'up') zap(1);
-      else if (act === 'chDown' || act === 'down') zap(-1);
+      if (act === 'chUp' || act === 'up') tune(arg.index + 1);
+      else if (act === 'chDown' || act === 'down') tune(arg.index - 1);
+      else if (act === 'prevCh') prevChannel();
+      else if (act === 'enter' && osd.classList.contains('on')) openPanel();
       else showOsd();
       return true;
     }
@@ -273,20 +557,28 @@ KP.screens.watch = function (arg) {
     else if (act === 'play') P.resume();
     else if (act === 'pause') P.pause();
     else if (act === 'rewind' || act === 'fastForward') seekBy(act === 'rewind' ? -BAR_STEP : BAR_STEP);
+    else if (series && (act === 'chUp' || act === 'chDown')) {
+      var e = act === 'chUp' ? nextEp : prevEp;
+      if (e) { playEpisode(e); return true; }
+    }
     // Hidden banner: ◀ ▶ seek at once on the bar, OK pauses; any other key only brings the banner back.
     else if (!shown) {
       if (act === 'left' || act === 'right') { zone = 'bar'; seekBy(act === 'left' ? -BAR_STEP : BAR_STEP); }
       else if (act === 'enter') { zone = 'ctl'; bIdx = 2; toggle(); }
+    } else if (zone === 'skip') {
+      if (act === 'enter' && skipSeg) doSkip();
+      else if (act === 'down') zone = 'bar';
     } else if (zone === 'bar') {
       if (act === 'left' || act === 'right') seekBy(act === 'left' ? -BAR_STEP : BAR_STEP);
       else if (act === 'down') zone = 'ctl';
+      else if (act === 'up' && skipSeg) zone = 'skip';
       else if (act === 'enter') toggle();
     } else {
       if (act === 'left') bIdx = Math.max(0, bIdx - 1);
       else if (act === 'right') bIdx = Math.min(btns.length - 1, bIdx + 1);
       else if (act === 'up') zone = 'bar';
       else if (act === 'enter') {
-        if (bIdx === 0) { target = 0; P.seek(0); }
+        if (bIdx === 0) seekTo(0);
         else if (bIdx === 1 || bIdx === 3) seekBy(bIdx === 1 ? -BTN_STEP : BTN_STEP);
         else if (bIdx === 2) toggle();
         else { openPanel(); return true; }
@@ -296,58 +588,113 @@ KP.screens.watch = function (arg) {
     return true;
   }
 
+  // Chrome stand-in for the PreviousChannel key: 'p', only while keys.js gives it no action of its own.
+  function rawKey(e) {
+    if (live && e.keyCode === KEY_P && !KP.keys.action(e) && panel.hidden && ask.hidden) { e.preventDefault(); prevChannel(); }
+  }
+
+  // At the first frame of each stream: the preferred audio language (setting audioLang) and this title's subtitle offset.
+  function firstFrame() {
+    if (langDone) return;
+    langDone = true;
+    var tracks = P.getTracks(), idx = L.audioFor(tracks, S.audioLang);
+    if (idx >= 0 && !tracks.some(function (t) { return t.type === 'AUDIO' && t.index === idx && t.on; })) P.selectTrack('AUDIO', idx);
+    if (!live && subOffset()) P.subtitleOffset(subOffset());
+  }
+
   return {
     el: el,
     enter: function () {
       document.body.classList.add('video');
-      stopClock = A.clock(el);
+      stopClocks = [A.clock(osd), A.clock($('.aclock'))];
+      document.addEventListener('keydown', rawKey);
       offs.push(P.on('state', function (s) {
         wait.hidden = s !== 'opening' && s !== 'buffering';
-        if (s === 'playing') { target = -1; P.subtitles(subsOn); }
+        if (s === 'playing') {
+          target = -1;
+          wait.textContent = 'Chargement…';
+          P.subtitles(subsOn);
+          firstFrame();
+          if (live) recordSoon();
+        }
         showOsd();
       }));
+      // A reconnection keeps langDone: the audio track chosen by hand is not overridden by audioLang.
+      offs.push(P.on('reconnect', function (r) {
+        wait.textContent = 'Reconnexion… (' + r.n + '/' + r.max + ')';
+        wait.hidden = false;
+      }));
       offs.push(P.on('time', function (ms) {
-        if (target >= 0 && Math.abs(ms - target) < 3000) target = -1;
+        var p = (replay ? rBase : 0) + ms;
+        if (target >= 0 && Math.abs(p - target) < 3000) target = -1;
         if (!live && osd.classList.contains('on')) paint();
-        if (nextEp && upState === '' && KP.db.resumeDecision(ms, P.duration()) === 'remove') showUpNext();
+        checkSkip(p);
+        if (nextEp && upState === '' && S.autoNext !== false && KP.db.resumeDecision(ms, P.duration()) === 'remove') showUpNext();
       }));
       offs.push(P.on('subtitle', function (s) {
         if (!subsOn) return;
-        subs.textContent = s.text.replace(/<[^>]+>/g, '');
+        var t = s.text.replace(/<[^>]+>/g, '');
+        subs.innerHTML = t ? '<span>' + esc(t) + '</span>' : '';
         clearTimeout(subTimer);
         subTimer = setTimeout(function () { subs.textContent = ''; }, s.ms || 4000);
       }));
       offs.push(P.on('ended', function () {
         finish();
-        // A card already counting carries on over the black screen; one never shown starts now.
-        if (nextEp && upState !== 'off') { if (upState === '') showUpNext(); return; }
+        // A card already counting carries on over the black screen; one never shown starts now (unless autoNext is off).
+        if (nextEp && upState !== 'off' && S.autoNext !== false) { if (upState === '') showUpNext(); return; }
         A.back();
       }));
       offs.push(P.on('error', function (e) {
         A.toast(e.message);
         if (!live) A.back();
       }));
+      left = false;
+      // The sleep timer ran out during the Recommencer replay: this live screen goes too, without reopening.
+      if (sl.quit) {
+        sl.quit = false;
+        arg.keep = null;
+        setTimeout(function () { if (!left) A.back(); }, 0);
+        return;
+      }
       if (arg.keep && P.state() !== 'idle') {
         P.setRect(FULL);
         wait.hidden = P.state() !== 'opening' && P.state() !== 'buffering';
+        langDone = true;
+        if (live && P.state() === 'playing') recordSoon();
       } else {
-        P.setFit((A.load('fits') || {})[fitKey] || A.settings().fit || 'auto');
-        var id = live ? arg.list[arg.index].id : arg.id;
-        P.open(url(id, live ? 'ts' : arg.ext), { seekable: !live, start: arg.start || 0, rect: FULL });
+        P.setFit((A.load('fits') || {})[fitKey()] || S.fit || 'auto');
+        if (replay) {
+          wait.hidden = false;
+          KP.db.getMeta().then(function (m) { if (m && typeof m.tzOff === 'number') tzOff = m.tzOff; }, function () {}).then(function () { openReplay(0); });
+        } else {
+          var id = live ? arg.list[arg.index].id : arg.id;
+          openStream(url(id, live ? 'ts' : arg.ext), { seekable: !live, start: arg.start || 0 });
+        }
       }
-      findNext();
+      // Carried over from the live screen to its replay and back: the sleep timer runs on from where it was.
+      armSleep();
+      loadEpisodes();
+      loadVersions();
       showOsd();
     },
     leave: function () {
+      left = true;
+      clearTimeout(recTimer);
       saveResume();
       if (arg.keep) P.setRect(arg.keep); else P.stop();
       // The next stream takes the default format again unless it has its own.
       P.setFit(A.settings().fit || 'auto');
       offs.forEach(function (off) { off(); });
+      offs = [];
+      document.removeEventListener('keydown', rawKey);
       clearTimeout(osdTimer);
       clearTimeout(subTimer);
+      clearTimeout(rTimer);
+      clearTimeout(sleepTimer);
       clearInterval(upTimer);
-      if (stopClock) stopClock();
+      clearInterval(askTimer);
+      clearInterval(infoTimer);
+      stopClocks.forEach(function (stop) { stop(); });
       document.body.classList.remove('video');
     },
     key: key

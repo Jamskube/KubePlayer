@@ -1,0 +1,102 @@
+// Pure helpers of the watch screen, kept apart so they can be tested without a page.
+var KP = self.KP || (self.KP = {});
+KP.playerLogic = (function () {
+  'use strict';
+
+  var RECENT_MAX = 12, OFFSET_MAX = 10000, MANUAL_SKIP_MS = 85000, MANUAL_WINDOW_MS = 300000;
+
+  function hhmm(ms) { var d = new Date(ms); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  // Wall-clock time the title ends if it plays on from pos: "22:41", '' while the duration is unknown.
+  function endsAt(now, pos, dur) { return dur > 0 ? hhmm(now + Math.max(0, dur - pos)) : ''; }
+
+  // Whole minutes left on the sleep timer, rounded up so the last minute reads "1 min", not "0 min".
+  function sleepLeftMin(end, now) { return end > now ? Math.ceil((end - now) / 60000) : 0; }
+
+  // recentLive: newest first, one entry per channel, RECENT_MAX at most.
+  function addRecent(list, ch, now) {
+    var out = [{ id: ch.id, name: ch.name, icon: ch.icon || '', num: ch.num || 0, at: now }];
+    (Array.isArray(list) ? list : []).forEach(function (r) { if (r && String(r.id) !== String(ch.id) && out.length < RECENT_MAX) out.push(r); });
+    return out;
+  }
+
+  // subOffset map: the step is added and clamped to ±10 s; a zero offset leaves the map.
+  function stepOffset(map, key, delta) {
+    var out = {}, src = map && typeof map === 'object' ? map : {};
+    Object.keys(src).forEach(function (k) { out[k] = src[k]; });
+    var v = Math.max(-OFFSET_MAX, Math.min(OFFSET_MAX, (Number(out[key]) || 0) + delta));
+    if (v) out[key] = v; else delete out[key];
+    return out;
+  }
+  function offsetText(ms) { return ms ? (ms > 0 ? '+' : '−') + String(Math.abs(ms) / 1000).replace('.', ',') + ' s' : '0 s'; }
+
+  // Timeshift serves whole minutes from a start stamp, so a replay seeks by reopening at a later minute.
+  // Returns the URL and the offset (ms into the programme) the new stream starts at.
+  function replayAt(arg, account, tzOff, offsetMs) {
+    var total = Math.max(1, Math.round(Number(arg.durMin) || 0));
+    var min = Math.max(0, Math.min(total - 1, Math.floor((offsetMs || 0) / 60000)));
+    return {
+      url: KP.xtream.timeshiftUrl(account, arg.id, arg.startMs + min * 60000, total - min, typeof tzOff === 'number' ? tzOff : undefined),
+      base: min * 60000
+    };
+  }
+
+  // Previous and next episode across seasons, from KP.xtream.seasons(); null at either end.
+  function neighbours(s, epId) {
+    var flat = [];
+    s.list.forEach(function (k) { flat = flat.concat(s.byS[k]); });
+    for (var i = 0; i < flat.length; i++) {
+      if (String(flat[i].id) === String(epId)) return { prev: flat[i - 1] || null, cur: flat[i], next: flat[i + 1] || null };
+    }
+    return { prev: null, cur: null, next: null };
+  }
+
+  // Index rows are [name, id, catId, tmdb]: the other rows sharing this title's TMDB id.
+  function otherVersions(index, id) {
+    var self = null;
+    for (var i = 0; i < index.length; i++) if (String(index[i][1]) === String(id)) { self = index[i]; break; }
+    if (!self || !self[3]) return [];
+    return index.filter(function (r) { return r[3] === self[3] && String(r[1]) !== String(id); });
+  }
+
+  // "VF" for French, "VO" for another stated language, '' when neither title nor category says.
+  function versionLabel(code, mine) {
+    if (!code || code === mine) return '';
+    return code === 'fr' ? 'VF' : 'VO';
+  }
+
+  // TheIntroDB answer -> [{ kind, start, end }] in ms; an open end (credits) is dropped, recap and intro kept.
+  // null when nothing usable is left (empty or unexpected answer): the manual button is offered instead.
+  function segments(r) {
+    var out = [];
+    ['recap', 'intro'].forEach(function (kind) {
+      ((r && r[kind]) || []).forEach(function (s) {
+        var a = Number(s && s.start_ms), b = Number(s && s.end_ms);
+        if (isFinite(a) && b > a) out.push({ kind: kind, start: a, end: b });
+      });
+    });
+    return out.length ? out : null;
+  }
+  // The segment to offer at pos: a known one under the playhead, else (no data) the manual +85 s in the first 5 min.
+  function skipAt(segs, pos) {
+    if (segs) {
+      for (var i = 0; i < segs.length; i++) if (pos >= segs[i].start && pos < segs[i].end - 1000) return segs[i];
+      return null;
+    }
+    return pos < MANUAL_WINDOW_MS ? { kind: 'manual', start: 0, end: pos + MANUAL_SKIP_MS } : null;
+  }
+
+  // Index of the audio track in the wanted language ('fr', 'en'), -1 when none matches or none is wanted.
+  function audioFor(tracks, code) {
+    if (!code) return -1;
+    var want = KP.lang.label(code);
+    for (var i = 0; i < tracks.length; i++) if (tracks[i].type === 'AUDIO' && KP.lang.ofTrack(tracks[i].lang) === want) return tracks[i].index;
+    return -1;
+  }
+
+  return {
+    hhmm: hhmm, endsAt: endsAt, sleepLeftMin: sleepLeftMin, addRecent: addRecent, stepOffset: stepOffset, offsetText: offsetText,
+    replayAt: replayAt, neighbours: neighbours, otherVersions: otherVersions, versionLabel: versionLabel,
+    segments: segments, skipAt: skipAt, audioFor: audioFor
+  };
+})();
