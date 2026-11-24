@@ -96,3 +96,39 @@ test('audio language: the track in the wanted language, -1 when absent or not wa
   assert.equal(L.audioFor(tracks, ''), -1);
   assert.equal(L.audioFor([{ type: 'TEXT', index: 3, lang: 'fra' }], 'fr'), -1);
 });
+
+test('pause of live: archive channels resume by timeshift from the minute of the pause, others live', () => {
+  const at = Date.UTC(2026, 10, 24, 20, 4, 37), now = at + 5 * 60000;
+  assert.deepEqual(plain(L.pausePlan({ arch: false }, at, now, null)), { live: true });
+  assert.deepEqual(plain(L.pausePlan({ arch: true, archDays: 2 }, at, now, { end: at + 30 * 60000 })), { live: false, startMs: Date.UTC(2026, 10, 24, 20, 4), durMin: 60 });
+  assert.deepEqual(plain(L.pausePlan({ arch: true, archDays: 2 }, at, now, { end: at + 100 * 60000 })), { live: false, startMs: Date.UTC(2026, 10, 24, 20, 4), durMin: 101 });
+  assert.deepEqual(plain(L.pausePlan({ arch: true, archDays: 1 }, at, at + 86400001, null)), { live: true }, 'older than the archive');
+});
+
+test('quality cap: ADAPTIVE_INFO only for .m3u8 and a real cap', () => {
+  assert.equal(L.adaptiveInfo('http://x/live/u/p/1.m3u8', '720'), 'BITRATES=0~4000|STARTBITRATE=HIGHEST');
+  assert.equal(L.adaptiveInfo('http://x/movie/u/p/1.M3U8?t=1', '1080'), 'BITRATES=0~8000|STARTBITRATE=HIGHEST');
+  assert.equal(L.adaptiveInfo('http://x/live/u/p/1.ts', '720'), '');
+  assert.equal(L.adaptiveInfo('http://x/live/u/p/1.m3u8', 'auto'), '');
+  assert.equal(L.adaptiveInfo('http://x/live/u/p/1.m3u8', undefined), '');
+  assert.equal(L.adaptiveInfo('http://x/m3u8/u/p/1.mkv', '720'), '');
+});
+
+test('late live stream: 3 bufferings inside 2 min, older ones forgotten', () => {
+  assert.equal(L.lateBuffering([0, 50000], 100000).late, false);
+  assert.equal(L.lateBuffering([0, 50000, 100000], 110000).late, true);
+  const r = L.lateBuffering([0, 50000, 130000], 130000);
+  assert.equal(r.late, false);
+  assert.deepEqual(plain(r.stamps), [50000, 130000]);
+  assert.equal(L.lateBuffering(undefined, 1).late, false);
+});
+
+test('audio after a reopen: the track chosen by hand wins over audioLang, audioLang applies otherwise', () => {
+  const tracks = [{ type: 'AUDIO', index: 1, lang: 'fra', on: false }, { type: 'AUDIO', index: 2, lang: 'eng', on: true }, { type: 'TEXT', index: 3, lang: 'fra' }];
+  assert.equal(L.activeAudio(tracks), 2);
+  assert.equal(L.audioPick(tracks, 'fr', 2), 2, 'English kept by hand, not French again');
+  assert.equal(L.audioPick(tracks, 'fr', null), 1);
+  assert.equal(L.audioPick(tracks, 'fr', 9), 1, 'a kept index the new stream lacks falls back to audioLang');
+  assert.equal(L.audioPick(tracks, 'fr', 3), 1, 'a TEXT index is not an audio track');
+  assert.equal(L.activeAudio([{ type: 'AUDIO', index: 1, on: false }]), null);
+});

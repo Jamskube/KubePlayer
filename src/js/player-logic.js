@@ -94,9 +94,43 @@ KP.playerLogic = (function () {
     return -1;
   }
 
+  // Audio track at the first frame: the one chosen by hand before a reopen (kept) wins over the setting audioLang.
+  function audioPick(tracks, code, kept) {
+    for (var i = 0; kept != null && i < tracks.length; i++) if (tracks[i].type === 'AUDIO' && tracks[i].index === kept) return kept;
+    return audioFor(tracks, code);
+  }
+  function activeAudio(tracks) {
+    for (var i = 0; i < tracks.length; i++) if (tracks[i].type === 'AUDIO' && tracks[i].on) return tracks[i].index;
+    return null;
+  }
+
+  // Pause of live (avplay keeps no local buffer): a channel with archive resumes through /timeshift/ from the
+  // minute of the pause, for the rest of the programme (an hour at least); any other channel, or a pause older
+  // than the archive, resumes on the live stream.
+  function pausePlan(ch, at, now, prog) {
+    if (!ch || !ch.arch || now - at > Math.max(1, Number(ch.archDays) || 1) * 86400000) return { live: true };
+    var start = Math.floor(at / 60000) * 60000, end = prog && prog.end > now ? prog.end : now;
+    return { live: false, startMs: start, durMin: Math.max(60, Math.ceil((end - start) / 60000)) };
+  }
+
+  // Setting qualityCap -> avplay ADAPTIVE_INFO. Adaptive streams only (HLS .m3u8): a .ts has one bitrate.
+  // Bitrates in kbit/s, after the avplay reference example "BITRATES=5000~10000" (to confirm on the TV).
+  var CAP_KBPS = { '720': 4000, '1080': 8000 };
+  function adaptiveInfo(u, cap) {
+    if (!CAP_KBPS[cap] || !/\.m3u8($|\?)/i.test(String(u || ''))) return '';
+    return 'BITRATES=0~' + CAP_KBPS[cap] + '|STARTBITRATE=HIGHEST';
+  }
+
+  // "Flux en retard": LATE_N bufferings of a live stream inside LATE_MS. Returns the stamps still in the window.
+  var LATE_N = 3, LATE_MS = 120000;
+  function lateBuffering(stamps, now) {
+    var kept = (stamps || []).filter(function (t) { return now - t < LATE_MS; });
+    return { stamps: kept, late: kept.length >= LATE_N };
+  }
+
   return {
     hhmm: hhmm, endsAt: endsAt, sleepLeftMin: sleepLeftMin, addRecent: addRecent, stepOffset: stepOffset, offsetText: offsetText,
     replayAt: replayAt, neighbours: neighbours, otherVersions: otherVersions, versionLabel: versionLabel,
-    segments: segments, skipAt: skipAt, audioFor: audioFor
+    segments: segments, skipAt: skipAt, audioFor: audioFor, audioPick: audioPick, activeAudio: activeAudio, pausePlan: pausePlan, adaptiveInfo: adaptiveInfo, lateBuffering: lateBuffering
   };
 })();
