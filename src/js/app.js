@@ -24,7 +24,7 @@ KP.app = (function () {
     return a && a.user ? { server: a.resolved || KP.xtream.normalizeServer(a.server)[0], user: a.user, pass: a.pass } : null;
   }
   function settings() { return load('settings') || {}; }
-  function setSetting(k, v) { var s = settings(); s[k] = v; save('settings', s); }
+  function setSetting(k, v) { var s = settings(); s[k] = v; return save('settings', s); }
 
   function api(action, params) {
     var a = account();
@@ -53,6 +53,7 @@ KP.app = (function () {
   function push(name, arg) {
     unmountTop();
     var s = KP.screens[name](arg);
+    s.name = name;
     stack.push(s);
     mount(s);
   }
@@ -69,23 +70,30 @@ KP.app = (function () {
     stack.pop();
     mount(stack[stack.length - 1]);
   }
-  // Back on the bottom screen asks before closing the app. The focus starts on "Rester", so a stray OK is harmless,
-  // and Back again also stays.
-  var quit = null;
-  function askExit() {
-    quit = { el: document.createElement('div'), i: 0 };
+  // A modal question over the current screen. The focus starts on the first (harmless) button; Back answers -1.
+  // A second question while one is open waits for it.
+  var quit = null, asks = [];
+  function ask(title, sub, labels, done) {
+    if (quit) { asks.push([title, sub, labels, done]); return; }
+    quit = { el: document.createElement('div'), i: 0, n: labels.length, done: done };
     quit.el.className = 'quit';
-    quit.el.innerHTML = '<div class="quit-box"><h2>Quitter KubePlayer ?</h2><div class="quit-acts"><button class="btn">Rester</button><button class="btn">Quitter</button></div></div>';
+    quit.el.innerHTML = '<div class="quit-box"><h2>' + esc(title) + '</h2>' + (sub ? '<p class="c2 quit-sub">' + esc(sub) + '</p>' : '') +
+      '<div class="quit-acts">' + labels.map(function (l) { return '<button class="btn">' + esc(l) + '</button>'; }).join('') + '</div></div>';
     document.body.appendChild(quit.el);
     focus(quit.el.querySelectorAll('.btn'), 0);
   }
   function quitKey(act) {
-    if (act === 'left' || act === 'right') { quit.i = act === 'left' ? 0 : 1; focus(quit.el.querySelectorAll('.btn'), quit.i); return; }
+    if (act === 'left' || act === 'right') { quit.i = Math.max(0, Math.min(quit.n - 1, quit.i + (act === 'left' ? -1 : 1))); focus(quit.el.querySelectorAll('.btn'), quit.i); return; }
     if (act !== 'enter' && act !== 'back') return;
-    var leave = act === 'enter' && quit.i === 1;
-    document.body.removeChild(quit.el);
+    var q = quit;
+    document.body.removeChild(q.el);
     quit = null;
-    if (leave) exit();
+    if (q.done) q.done(act === 'enter' ? q.i : -1);
+    if (!quit && asks.length) ask.apply(null, asks.shift());
+  }
+  // Back on the bottom screen asks before closing the app; a stray OK or Back again stays.
+  function askExit() {
+    ask('Quitter KubePlayer ?', '', ['Rester', 'Quitter'], function (i) { if (i === 1) exit(); });
   }
   function exit() {
     try { tizen.application.getCurrentApplication().exit(); } catch (e) { /* Chrome: nothing to close */ }
@@ -162,8 +170,27 @@ KP.app = (function () {
     toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, 3000);
   }
 
+  // Colour buttons that open a section from anywhere (red, favourites, depends on the screen). Screens that use a
+  // colour key themselves list it in `colors` on their screen object; OWN covers the screens that predate that.
+  var COLOR_GO = {
+    green: function () { section('search'); },
+    yellow: function () { section('live'); },
+    blue: function () { push('settings'); }
+  };
+  var ALL = ['red', 'green', 'yellow', 'blue'];
+  var OWN = { login: ALL, langs: ALL, sync: ALL, watch: ALL, trailer: ALL, live: ['red', 'green'] };
+  function colorShortcut(top, act) {
+    if (!COLOR_GO[act] || !top) return false;
+    var own = top.colors || OWN[top.name] || [];
+    if (own.indexOf(act) >= 0) return false;
+    if (top.name === { green: 'search', yellow: 'live', blue: 'settings' }[act]) return true;
+    COLOR_GO[act]();
+    return true;
+  }
+
   function onKey(e) {
     var top = stack[stack.length - 1];
+    if (KP.sys && KP.sys.touch()) { e.preventDefault(); return; }
     var typing = document.activeElement && document.activeElement.tagName === 'INPUT';
     if (typing) {
       // The on-screen keyboard owns every key but these: they close it.
@@ -179,6 +206,7 @@ KP.app = (function () {
     if (!act || !top) return;
     e.preventDefault();
     if (quit) { quitKey(act); return; }
+    if (colorShortcut(top, act)) return;
     if (top.key(act, e) === false && act === 'back') back();
   }
 
@@ -196,12 +224,16 @@ KP.app = (function () {
     var a = load('account');
     KP.db.getMeta().then(function (meta) {
       show(a && meta ? 'home' : 'login');
-    }, function () { show('login'); });
+      return a && meta ? meta : null;
+    }, function () { show('login'); return null; }).then(function (meta) {
+      if (KP.sys) KP.sys.boot(meta);
+      if (KP.reminders) KP.reminders.start();
+    });
   }
 
   return {
     load: load, save: save, esc: esc, account: account, settings: settings, setSetting: setSetting, api: api,
-    show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, start: start
+    ask: ask, colorShortcut: colorShortcut, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, start: start
   };
 })();
 KP.screens = KP.screens || {};
