@@ -14,7 +14,7 @@ KP.player = (function () {
   // tries: reconnections spent since the stream last played GOOD_MS in a row; lastGood: the last position reported.
   var GOOD_MS = 10000;
   var listeners = {}, zapTimer = null, watch = null, lastPos = -1, stillMs = 0, goodMs = 0, tries = 0, suspended = false;
-  var retryTimer = null, lastGood = 0, buffered = -1;
+  var retryTimer = null, lastGood = 0, buffered = -1, holdPaused = false;
 
   function on(event, fn) {
     (listeners[event] || (listeners[event] = [])).push(fn);
@@ -121,6 +121,8 @@ KP.player = (function () {
     gen++;
     closeCurrent();
     tries++;
+    // Cut while paused: the reopened stream waits paused at the position instead of playing on its own.
+    if (state === 'paused') holdPaused = true;
     setState('opening');
     emit('reconnect', { n: tries, max: maxTries() });
     if (opts.seekable && lastGood > 0) opts.start = lastGood;
@@ -189,8 +191,13 @@ KP.player = (function () {
       p.prepareAsync(guard(function () {
         try {
           if (opts.start > 0) p.seekTo(opts.start, function () {}, function () {});
-          p.play();
-          setState('playing');
+          if (holdPaused) {
+            holdPaused = false;
+            setState('paused');
+          } else {
+            p.play();
+            setState('playing');
+          }
           startWatch(my);
         } catch (e) { fail(my, e); }
       }), guard(function (e) { fail(my, e); }));
@@ -207,6 +214,7 @@ KP.player = (function () {
     url = u;
     opts = o || {};
     tries = 0;
+    holdPaused = false;
     lastGood = opts.start || 0;
     start();
   }

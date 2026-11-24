@@ -212,6 +212,31 @@ test('reconnect: network errors reopen up to opts.retries times, VOD at the last
   assert.equal(av.live, 0);
 });
 
+test('reconnect: a cut while paused reopens at the position and stays paused until resume', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av } = setup();
+  const seeks = [];
+  av.seekTo = (ms) => seeks.push(ms);
+  player.open('V', { seekable: true, retries: 3 });
+  av.prepares[0].ok();
+  av.listener.oncurrentplaytime(61000);
+  player.pause();
+  const plays = av.playCalls;
+  av.listener.onerror('PLAYER_ERROR_NETWORK');
+  t.mock.timers.tick(0);
+  av.prepares[1].ok();
+  assert.deepEqual(seeks, [61000]);
+  assert.equal(av.playCalls, plays, 'not played by the reconnection');
+  assert.equal(player.state(), 'paused');
+  player.resume();
+  assert.equal(player.state(), 'playing');
+  assert.equal(av.playCalls, plays + 1);
+  player.open('W');
+  av.prepares[2].ok();
+  assert.equal(player.state(), 'playing', 'a new open never inherits the pause');
+  player.stop();
+});
+
 test('reconnect: off (retries 0) fails at once; a format error is never retried', () => {
   const { player, av, events } = setup();
   player.open('L', { retries: 0 });

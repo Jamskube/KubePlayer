@@ -13,6 +13,8 @@ KP.screens.watch = function (arg) {
   var FITS = [['auto', 'Automatique', 'forme d’origine'], ['bars', 'Bandes noires', 'image entière'], ['fill', 'Plein écran étiré', 'peut déformer']];
   var SLEEPS = [0, 30, 60, 90, 120];
   var INTRODB = 'https://api.theintrodb.org/v2/media';
+  // Setting audioBoost is ignored: avplay has no gain control and tvaudiocontrol.setVolume caps at 100
+  // (developer.samsung.com avplay-api and tvaudiocontrol-api references).
   var S = A.settings();
   var live = arg.kind === 'live', replay = arg.kind === 'replay', series = arg.kind === 'episode' && arg.seriesId != null;
   var st = S.subStyle || {};
@@ -35,7 +37,7 @@ KP.screens.watch = function (arg) {
     '</div>' +
     '<div class="subs sz-' + esc(st.size || 'M') + (st.bg === 'none' ? '' : ' boxed') + (st.pos === 'raised' ? ' raised' : '') + '"></div>' +
     '<div class="aclock"' + (S.clockOSD ? '' : ' hidden') + '><div class="clock"></div></div>' +
-    '<div class="skip btn focus" hidden></div>' +
+    '<button class="skip btn glassy" hidden></button>' +
     '<div class="sinfo" hidden></div>' +
     '<aside class="panel" hidden><div class="pin"></div></aside>' +
     '<div class="upnext" hidden><span class="un-img"></span><div class="unx"><span class="c2 un-k"></span><span class="un-t"></span>' +
@@ -47,7 +49,11 @@ KP.screens.watch = function (arg) {
   var osdTimer = null, subTimer = null, offs = [], target = -1, ended = false, zone = 'ctl', bIdx = 2, rows = [], rIdx = 0, stopClocks = [], epgGen = 0, epgFor = null, epgNow = null, subsOn = false;
   // Next episode (FR-4): upState is '' until the card shows, 'on' while it counts down, 'off' once dismissed.
   var UP_S = 10, nextEp = null, prevEp = null, curEp = null, upState = '', upLeft = 0, upTimer = null;
-  var sleepMin = 0, sleepEnd = 0, sleepTimer = null, askTimer = null, askLeft = 0;
+  // Sleep timer { min, end, quit }: one object shared by the live screen and its Recommencer replay (arg.sleep).
+  var sl = arg.sleep || (arg.sleep = { min: 0, end: 0, quit: false }), sleepTimer = null, askTimer = null, askLeft = 0;
+  // left: the screen is gone; an async path must not open a stream behind it (one connection).
+  // recTimer: a live channel counts as watched (recentLive, prevLive) after REC_MS of playback.
+  var left = false, recTimer = null, REC_MS = 3000;
   // Replay: the stream starts rBase ms into the programme; a seek reopens it (see KP.playerLogic.replayAt).
   var rBase = 0, rTimer = null, tzOff;
   // Intro segments: undefined while unknown (no button), null when TheIntroDB has nothing (manual +85 s), else a list.
@@ -100,6 +106,7 @@ KP.screens.watch = function (arg) {
     $('.knob').style.transform = 'translateX(' + Math.round(r * BAR_W) + 'px)';
     $('.pp').innerHTML = P.state() === 'paused' ? I.bigPlay : I.pause;
     $('.seek').classList.toggle('focus', zone === 'bar' && panel.hidden);
+    skipEl.classList.toggle('focus', zone === 'skip' && panel.hidden);
     A.focus(btns, zone === 'ctl' && panel.hidden ? bIdx : -1);
   }
 
@@ -131,17 +138,34 @@ KP.screens.watch = function (arg) {
     }, function () { epgFor = null; });
   }
 
-  // Each channel played goes first in recentLive; the one played before it becomes prevLive (the prevCh key).
+  // A channel watched REC_MS goes first in recentLive; the one watched before it becomes prevLive (the prevCh key).
+  // Channels only zapped through are not recorded.
   function onChannel(ch) {
     A.setSetting('lastLive', ch.id);
     var rec = A.load('recentLive') || [];
     if (rec[0] && String(rec[0].id) !== String(ch.id)) A.save('prevLive', rec[0].id);
     A.save('recentLive', L.addRecent(rec, ch, Date.now()));
   }
+  function recordSoon() {
+    clearTimeout(recTimer);
+    var ch = arg.list[arg.index];
+    recTimer = setTimeout(function () { if (!left && arg.list[arg.index] === ch && P.state() === 'playing') onChannel(ch); }, REC_MS);
+  }
+  // Every new stream: the loading label again, and the audio language applied again at its first frame.
+  function opening() {
+    wait.textContent = 'Chargement…';
+    langDone = false;
+  }
+  function openStream(u, o) {
+    if (left) return;
+    opening();
+    P.open(u, popts(o));
+  }
   function tune(i) {
     arg.index = (i + arg.list.length) % arg.list.length;
     var ch = arg.list[arg.index];
-    onChannel(ch);
+    clearTimeout(recTimer);
+    opening();
     P.zap(url(ch.id, 'ts'), popts({}));
     showOsd();
   }
@@ -158,14 +182,14 @@ KP.screens.watch = function (arg) {
   // Recommencer: the programme on air from its start, through the archive; Back (or Retour au direct) comes back here.
   function startOver() {
     var ch = arg.list[arg.index], e = epgNow;
-    A.push('watch', { kind: 'replay', id: ch.id, name: ch.name, icon: ch.icon, startMs: e.start, durMin: Math.ceil((e.end - e.start) / 60000), title: e.title, fromLive: true });
+    A.push('watch', { kind: 'replay', id: ch.id, name: ch.name, icon: ch.icon, startMs: e.start, durMin: Math.ceil((e.end - e.start) / 60000), title: e.title, fromLive: true, sleep: sl });
   }
 
   function openReplay(ms) {
     var r = L.replayAt(arg, A.account(), tzOff, ms);
     rBase = r.base;
     // The seconds past the minute are sought inside the stream; a server that cannot seek a .ts starts at the minute.
-    P.open(r.url, popts({ seekable: true, start: ms - r.base }));
+    openStream(r.url, { seekable: true, start: ms - r.base });
   }
   // Repeated presses add up from the last target, not from a position the player has not reached yet.
   function seekTo(ms) {
@@ -226,8 +250,7 @@ KP.screens.watch = function (arg) {
     }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
-    }).then(function (r) { if (my === arg.id) segs = L.segments(r); }, function () { if (my === arg.id) segs = null; });
-  }
+    }).then(function (r) { if (my === arg.id) segs = L.segments(r); }, function () { if (my === arg.id) segs = null; });  }
   function checkSkip(p) {
     var seg = series && segs !== undefined && S.skipIntro !== 'off' && !ended ? L.skipAt(segs, p) : null;
     if (seg && skipped[seg.kind + seg.start]) seg = null;
@@ -239,13 +262,16 @@ KP.screens.watch = function (arg) {
     }
     skipSeg = seg;
     skipEl.hidden = !seg || upState === 'on';
-    if (seg) skipEl.textContent = seg.kind === 'recap' ? 'Passer le récap · OK' : seg.kind === 'manual' ? 'Passer l’intro (+85 s) · OK' : 'Passer l’intro · OK';
+    if (seg) skipEl.textContent = seg.kind === 'recap' ? 'Passer le récap' : seg.kind === 'manual' ? 'Passer l’intro (+85 s)' : 'Passer l’intro';
+    else if (zone === 'skip') { zone = 'bar'; if (osd.classList.contains('on')) paint(); }
   }
+  // The skip button is a focus stop above the bar (▲ from the bar, OK on it); OK elsewhere keeps its usual meaning.
   function doSkip() {
     skipped[skipSeg.kind + skipSeg.start] = 1;
     seekTo(skipSeg.end);
     skipSeg = null;
     skipEl.hidden = true;
+    zone = 'bar';
   }
 
   function showUpNext() {
@@ -272,7 +298,8 @@ KP.screens.watch = function (arg) {
   // Same screen, another stream: P.open closes the current one first (one connection).
   function playEpisode(e) {
     hideUpNext();
-    if (e === nextEp && !ended) finish();
+    // Left before its end (CH+, the panel): kept in Reprendre unless past the watched threshold, as on Back.
+    if (e === nextEp && !ended && KP.db.resumeDecision(P.position(), P.duration()) === 'remove') finish();
     else saveResume();
     arg.id = e.id;
     arg.ext = e.ext;
@@ -281,8 +308,7 @@ KP.screens.watch = function (arg) {
     ended = false;
     upState = '';
     target = -1;
-    langDone = false;
-    P.open(url(e.id, e.ext), popts({ seekable: true, start: 0 }));
+    openStream(url(e.id, e.ext), { seekable: true, start: 0 });
     loadEpisodes();
     showOsd();
   }
@@ -314,6 +340,7 @@ KP.screens.watch = function (arg) {
         return { id: e.id, ext: e.container_extension, name: F.title(it.name).title + ' · ' + ep.label, icon: it.icon, seriesId: it.id };
       });
     }).then(function (t) {
+      if (left) return;
       saveResume();
       arg.id = t.id;
       arg.ext = t.ext;
@@ -321,20 +348,22 @@ KP.screens.watch = function (arg) {
       arg.icon = t.icon;
       if (t.seriesId != null) arg.seriesId = t.seriesId;
       target = -1;
-      langDone = false;
-      P.open(url(t.id, t.ext), popts({ seekable: true, start: at }));
+      openStream(url(t.id, t.ext), { seekable: true, start: at });
       loadEpisodes();
       loadVersions();
       showOsd();
-    }, function () { A.toast(series ? 'Cet épisode n’existe pas dans l’autre version.' : 'Cette version n’est plus au catalogue.'); });
+    }, function () { if (!left) A.toast(series ? 'Cet épisode n’existe pas dans l’autre version.' : 'Cette version n’est plus au catalogue.'); });
   }
 
   // Sleep timer: at the end, "Toujours là ?" for 60 s; no answer stops playback and leaves the player.
   function setSleep(min) {
-    sleepMin = min;
+    sl.min = min;
+    sl.end = min ? Date.now() + min * 60000 : 0;
+    armSleep();
+  }
+  function armSleep() {
     clearTimeout(sleepTimer);
-    sleepEnd = min ? Date.now() + min * 60000 : 0;
-    if (min) sleepTimer = setTimeout(askStill, min * 60000);
+    if (sl.end) sleepTimer = setTimeout(askStill, Math.max(0, sl.end - Date.now()));
   }
   function askStill() {
     askLeft = ASK_S;
@@ -349,6 +378,9 @@ KP.screens.watch = function (arg) {
     if (askLeft <= 0) {
       clearInterval(askTimer);
       arg.keep = null;
+      sl.min = sl.end = 0;
+      // A Recommencer replay also closes the live screen under it, which must not reopen its channel.
+      sl.quit = !!arg.fromLive;
       A.toast('Lecture arrêtée par la minuterie de veille.');
       A.back();
       return;
@@ -359,7 +391,7 @@ KP.screens.watch = function (arg) {
   function stillHere() {
     clearInterval(askTimer);
     ask.hidden = true;
-    setSleep(sleepMin);
+    setSleep(sl.min);
     showOsd();
   }
 
@@ -414,7 +446,7 @@ KP.screens.watch = function (arg) {
     }
     if (!live) add('Sous-titres', 'offset', 0, 'Décalage', '◀ ' + L.offsetText(subOffset()) + ' ▶');
     SLEEPS.forEach(function (m) {
-      add('Minuterie de veille', 'sleep', m, m ? m + ' min' : 'Désactivée', m && m === sleepMin ? 'reste ' + L.sleepLeftMin(sleepEnd, Date.now()) + ' min' : '', m === sleepMin);
+      add('Minuterie de veille', 'sleep', m, m ? m + ' min' : 'Désactivée', m && m === sl.min ? 'reste ' + L.sleepLeftMin(sl.end, Date.now()) + ' min' : '', m === sl.min);
     });
     add('Infos', 'info', 0, sinfo.hidden ? 'Afficher les infos du flux' : 'Masquer les infos du flux');
     rows = out;
@@ -442,6 +474,9 @@ KP.screens.watch = function (arg) {
     rIdx = 0;
     panel.hidden = false;
     renderPanel();
+    // Opens on the picture format in use, as before the other sections existed.
+    rows.forEach(function (r, i) { if (r.kind === 'fit' && r.on) rIdx = i; });
+    paintPanel();
     showOsd();
   }
   function closePanel() { panel.hidden = true; showOsd(); }
@@ -526,14 +561,17 @@ KP.screens.watch = function (arg) {
       var e = act === 'chUp' ? nextEp : prevEp;
       if (e) { playEpisode(e); return true; }
     }
-    // Hidden banner: ◀ ▶ seek at once on the bar, OK skips the intro when offered, else pauses; any other key only brings the banner back.
+    // Hidden banner: ◀ ▶ seek at once on the bar, OK pauses; any other key only brings the banner back.
     else if (!shown) {
       if (act === 'left' || act === 'right') { zone = 'bar'; seekBy(act === 'left' ? -BAR_STEP : BAR_STEP); }
-      else if (act === 'enter' && skipSeg) { doSkip(); }
       else if (act === 'enter') { zone = 'ctl'; bIdx = 2; toggle(); }
+    } else if (zone === 'skip') {
+      if (act === 'enter' && skipSeg) doSkip();
+      else if (act === 'down') zone = 'bar';
     } else if (zone === 'bar') {
       if (act === 'left' || act === 'right') seekBy(act === 'left' ? -BAR_STEP : BAR_STEP);
       else if (act === 'down') zone = 'ctl';
+      else if (act === 'up' && skipSeg) zone = 'skip';
       else if (act === 'enter') toggle();
     } else {
       if (act === 'left') bIdx = Math.max(0, bIdx - 1);
@@ -572,11 +610,17 @@ KP.screens.watch = function (arg) {
       document.addEventListener('keydown', rawKey);
       offs.push(P.on('state', function (s) {
         wait.hidden = s !== 'opening' && s !== 'buffering';
-        if (s === 'playing') { target = -1; wait.textContent = 'Chargement…'; P.subtitles(subsOn); firstFrame(); }
+        if (s === 'playing') {
+          target = -1;
+          wait.textContent = 'Chargement…';
+          P.subtitles(subsOn);
+          firstFrame();
+          if (live) recordSoon();
+        }
         showOsd();
       }));
+      // A reconnection keeps langDone: the audio track chosen by hand is not overridden by audioLang.
       offs.push(P.on('reconnect', function (r) {
-        langDone = false;
         wait.textContent = 'Reconnexion… (' + r.n + '/' + r.max + ')';
         wait.hidden = false;
       }));
@@ -604,10 +648,19 @@ KP.screens.watch = function (arg) {
         A.toast(e.message);
         if (!live) A.back();
       }));
+      left = false;
+      // The sleep timer ran out during the Recommencer replay: this live screen goes too, without reopening.
+      if (sl.quit) {
+        sl.quit = false;
+        arg.keep = null;
+        setTimeout(function () { if (!left) A.back(); }, 0);
+        return;
+      }
       if (arg.keep && P.state() !== 'idle') {
         P.setRect(FULL);
         wait.hidden = P.state() !== 'opening' && P.state() !== 'buffering';
         langDone = true;
+        if (live && P.state() === 'playing') recordSoon();
       } else {
         P.setFit((A.load('fits') || {})[fitKey()] || S.fit || 'auto');
         if (replay) {
@@ -615,17 +668,18 @@ KP.screens.watch = function (arg) {
           KP.db.getMeta().then(function (m) { if (m && typeof m.tzOff === 'number') tzOff = m.tzOff; }, function () {}).then(function () { openReplay(0); });
         } else {
           var id = live ? arg.list[arg.index].id : arg.id;
-          P.open(url(id, live ? 'ts' : arg.ext), popts({ seekable: !live, start: arg.start || 0 }));
+          openStream(url(id, live ? 'ts' : arg.ext), { seekable: !live, start: arg.start || 0 });
         }
       }
-      if (live) onChannel(arg.list[arg.index]);
-      // Back from Recommencer: the sleep timer runs on from where it was.
-      if (sleepEnd) sleepTimer = setTimeout(askStill, Math.max(0, sleepEnd - Date.now()));
+      // Carried over from the live screen to its replay and back: the sleep timer runs on from where it was.
+      armSleep();
       loadEpisodes();
       loadVersions();
       showOsd();
     },
     leave: function () {
+      left = true;
+      clearTimeout(recTimer);
       saveResume();
       if (arg.keep) P.setRect(arg.keep); else P.stop();
       // The next stream takes the default format again unless it has its own.

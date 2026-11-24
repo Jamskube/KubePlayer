@@ -82,8 +82,9 @@ test('skip intro: TheIntroDB segments, open ends dropped; manual +85 s only in t
   assert.equal(L.skipAt(segs, 100000), null);
   assert.equal(L.skipAt(segs, 230000).end, 246498);
   assert.equal(L.skipAt(segs, 246000), null, 'not offered in the last second');
-  assert.deepEqual(plain(L.segments(null)), []);
-  assert.deepEqual(plain(L.skipAt([], 1000)), null, 'data says no intro: nothing offered');
+  assert.equal(L.segments(null), null, 'no answer: manual button');
+  assert.equal(L.segments({}), null, 'unexpected 200: manual button');
+  assert.equal(L.segments({ intro: [], credits: [{ start_ms: 3e6, end_ms: null }] }), null, 'empty intro: manual button');
   assert.deepEqual(plain(L.skipAt(null, 60000)), { kind: 'manual', start: 0, end: 145000 });
   assert.equal(L.skipAt(null, 300000), null);
 });

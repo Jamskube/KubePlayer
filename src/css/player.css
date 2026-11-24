@@ -11,9 +11,8 @@
 .aclock{transition:opacity .25s cubic-bezier(.2,0,0,1)}
 .osd.on~.aclock{opacity:0}
 
-/* Skip intro / recap: opaque, never glass over video; OK presses it while the banner is hidden. */
-.skip{position:absolute;top:900px;right:96px;transition:opacity .25s cubic-bezier(.2,0,0,1)}
-.osd.on~.skip{opacity:0}
+/* Skip intro / recap: a focus stop above the seek bar (▲ from the bar), shown with or without the banner. */
+.skip{position:absolute;top:760px;right:96px}
 
 /* Stream info card. */
 .sinfo{position:absolute;top:180px;left:96px;width:560px;box-sizing:border-box;padding:28px 32px;border-radius:28px;background:rgba(13,14,18,.94);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 24px 60px rgba(0,0,0,.5)}

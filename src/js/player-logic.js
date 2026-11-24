@@ -66,6 +66,7 @@ KP.playerLogic = (function () {
   }
 
   // TheIntroDB answer -> [{ kind, start, end }] in ms; an open end (credits) is dropped, recap and intro kept.
+  // null when nothing usable is left (empty or unexpected answer): the manual button is offered instead.
   function segments(r) {
     var out = [];
     ['recap', 'intro'].forEach(function (kind) {
@@ -74,7 +75,7 @@ KP.playerLogic = (function () {
         if (isFinite(a) && b > a) out.push({ kind: kind, start: a, end: b });
       });
     });
-    return out;
+    return out.length ? out : null;
   }
   // The segment to offer at pos: a known one under the playhead, else (no data) the manual +85 s in the first 5 min.
   function skipAt(segs, pos) {
