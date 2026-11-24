@@ -161,5 +161,26 @@ KP.liveEpg = (function () {
     return DAYS[a.getDay()] + ' ' + a.getDate() + ' ' + MONTHS[a.getMonth()];
   }
 
-  return { short: short, full: full, peek: peek, pool: pool, entries: entries, kind: kind, replayArg: replayArg, find: find, cells: cells, at: at, step: step, frame: frame, hhmm: hhmm, dayLabel: dayLabel, DAY: DAY };
+  // Midnight `d` days after the day of t (local time; a DST day is 23 or 25 h long, so no fixed 24 h step).
+  function midnight(t, d) { var a = new Date(t); a.setHours(0, 0, 0, 0); a.setDate(a.getDate() + (d || 0)); return a.getTime(); }
+
+  // Replay days of a channel, oldest first and today last: as many days back as the archive keeps (7 when the
+  // panel does not say), never before the first programme the guide has. A channel without archive has today only.
+  function days(list, ch, now) {
+    var back = ch.arch ? (ch.archDays || 7) : 0, first = list.length ? list[0].start : now, out = [];
+    for (var d = 0; d <= back; d++) {
+      var s = midnight(now, -d);
+      if (d > 0 && midnight(now, -d + 1) <= first) break;
+      out.unshift(s);
+    }
+    return out;
+  }
+
+  // The programmes that start on the day beginning at dayStart.
+  function ofDay(list, dayStart) {
+    var end = midnight(dayStart, 1);
+    return list.filter(function (e) { return e.start >= dayStart && e.start < end; });
+  }
+
+  return { short: short, full: full, peek: peek, pool: pool, entries: entries, kind: kind, replayArg: replayArg, find: find, cells: cells, at: at, step: step, frame: frame, hhmm: hhmm, dayLabel: dayLabel, days: days, ofDay: ofDay, DAY: DAY };
 })();

@@ -13,6 +13,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `css/app.css` | Style E from `docs/design/maquettes`, 1920×1080, within the Tizen 6.5 CSS floor |
 | `css/glass.css` | Liquid Glass foundation, loaded right after `app.css`: motion tokens, `.glass` / `.glass-video` / `.glass-menu`, notification toast, rail puck, screen enter, and the `.kp-*` controls (switch, segments, progress, slider, skeleton, empty state, marquee, hold, PIN slots, live dot, sheen, scroll edge) |
 | `css/player.css`, `css/live.css`, `css/catalog.css`, `css/system.css` | Styles of each area added in the parity sprint (`docs/sprints/orchestration-parity.md`); they may override `app.css` |
+| `css/replay.css` | Styles of the Replay screen (`rp-` classes) |
 | `css/profiles.css`, `css/services.css` | Styles of the wave 2 areas: profiles and PIN pad, Lecture avancée et services |
 | `js/app.js` | `KP.app`: screen stack (only the top screen is in the DOM), remote keys and on-screen keyboard, toast, stored account and settings, API calls |
 | `js/ui.js` | `KP.ui`: helpers of the `glass.css` controls that need JS (`seg`, `prog`, `slider`, `marquee`, `hold`/`release`) and their pure maths; `busy`/`cancel`: a hold arms when full and runs on the OK release, blur disarms |
@@ -55,6 +56,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/live-custom.js` | `KP.liveCustom`: personal groups, pinned, hidden and renamed channels (`liveCustom`) |
 | `js/live-reminders.js` | `KP.reminders`: programme reminders, a « Rappel » notification card shown 15 s when the programme starts, OK opens the channel while the card shows it |
 | `js/screens/guide.js` | Guide TV grid: channels × hours over several days, replay of past programmes on archive channels, reminders on future ones |
+| `js/screens/replay.js` | Replay of a live channel: its programmes day by day as far back as the archive keeps, reached from Direct with the arrows alone (▶ then ◀) or the channel options |
 | `js/player-logic.js` | `KP.playerLogic`, pure: end time, sleep timer, `recentLive`, subtitle offset, timeshift replay, TMDB versions, intro segments (TheIntroDB), audio track by language |
 | `js/profiles.js` | `KP.profiles`: up to 5 profiles, per-profile storage (profile 1 keeps the old names, so nothing migrates), parental PIN (salted SHA-256, 3 tries then 30 s), locked categories, child profiles, `allowed(kind, item)` guard, `needsPin`, `isChild` |
 | `js/screens/profiles.js` | "Qui regarde ?" (shown from 2 profiles) and the PIN pad screen `pin` |

@@ -1,7 +1,8 @@
 // Direct: category chips, a channel list, a preview window and the guide of the focused channel (FR-6).
 // OK plays the channel in the preview; OK again goes full screen. Only one stream is ever open (NFR-6).
-// Right on a channel walks its programmes (OK on a coming one sets a reminder); yellow opens the channel options
-// (pin, hide, rename, personal groups); Info opens the guide grid, where past programmes replay (FR-10).
+// Right on a channel walks its programmes (OK on a coming one sets a reminder), and Left from the one on air opens
+// the channel's replay, day by day (FR-10, arrows only: recent remotes have no Info key); yellow opens the channel
+// options (pin, hide, rename, personal groups, replay); Info opens the guide grid.
 KP.screens.live = function () {
   'use strict';
   var A = KP.app, F = KP.fmt, I = KP.icons, P = KP.player, E = KP.liveEpg, C = KP.liveCustom, esc = A.esc;
@@ -15,7 +16,7 @@ KP.screens.live = function () {
   el.innerHTML =
     '<div class="preview"><span class="c3 pv-hint">OK : aperçu · OK de nouveau : plein écran</span></div>' +
     '<h1 class="page">Direct <span class="c3 sub"></span></h1><div class="clock glass"></div>' +
-    '<p class="c3 lhint"><span class="ydot"></span>Options de la chaîne · Info : guide TV · ▶ : programmes</p>' +
+    '<p class="c3 lhint"><span class="ydot"></span>Options de la chaîne · ▶ : programmes, puis ◀ : replay · Info : guide TV</p>' +
     '<div class="chips"><div class="chiprow"></div></div>' +
     '<div class="list"><div class="rows"></div></div><p class="c2 none" hidden></p>' +
     '<section class="onair"><h2></h2><span class="c3 when"></span><p class="c2 desc"></p></section>' +
@@ -143,7 +144,7 @@ KP.screens.live = function () {
     var left = Math.max(0, Math.round((e.end - now) / 60000));
     var hint = k === 'remind' ? (KP.reminders.has(ch.id, e.start) ? ' · Rappel prévu (OK : annuler)' : ' · OK : me prévenir') : '';
     $('.when').innerHTML = (k === 'live' ? '<span class="kp-live">EN DIRECT</span>' : '') + esc(E.hhmm(e.start) + ' – ' + E.hhmm(e.end) + (k === 'live' ? ' · reste ' + F.duration(left * 60) : '') + hint +
-      (k === 'live' && ch.arch && zone !== 'tl' ? ' · Replay : touche Info' : ''));
+      (k === 'live' && ch.arch ? (zone === 'tl' ? ' · ◀ : programmes passés' : ' · ▶ puis ◀ : programmes passés') : ''));
     $('.desc').textContent = e.desc;
   }
 
@@ -303,6 +304,11 @@ KP.screens.live = function () {
     seek(function (ch) { return same(ch.id, p); }, 'La chaîne précédente n’est plus dans la liste');
   }
 
+  function openReplay() {
+    var ch = chans[idx];
+    if (ch) A.push('replay', { ch: ch });
+  }
+
   function openGuide() {
     if (!chans.length) return;
     A.push('guide', { chans: chans, index: idx, title: cats[catIdx] ? cats[catIdx].name : '' });
@@ -358,6 +364,7 @@ KP.screens.live = function () {
       items.push({ text: 'Retirer du groupe « ' + g.name + ' »', run: function () { C.removeFrom(cust, c.group, id); changed(null, 'Retirée de « ' + g.name + ' »'); } });
       items.push({ text: 'Supprimer le groupe « ' + g.name + ' »', run: function () { C.dropGroup(cust, c.group); catIdx = 0; changed(null, 'Groupe supprimé'); } });
     }
+    if (ch.arch) items.push({ text: 'Replay (programmes passés)', run: function () { closeMenu(); openReplay(); } });
     items.push({ text: 'Guide TV', run: function () { closeMenu(); openGuide(); } });
     if (cust.hidden.length) items.push({ text: showHidden ? 'Cacher les chaînes masquées' : 'Afficher les chaînes masquées (' + cust.hidden.length + ')', run: function () { showHidden = !showHidden; changed(id); } });
     openMenu(F.title(ch.name).title, items);
@@ -379,7 +386,11 @@ KP.screens.live = function () {
 
   function progKey(act) {
     var ch = chans[idx], e = tl[tIdx];
-    if (act === 'left') { if (tIdx === 0) zone = 'list'; else tIdx--; }
+    if (act === 'left') {
+      // Further left than the programme on air is the past: the channel's replay.
+      if (tIdx === 0 && ch && ch.arch) { openReplay(); return true; }
+      if (tIdx === 0) zone = 'list'; else tIdx--;
+    }
     else if (act === 'right') tIdx = Math.min(tl.length - 1, tIdx + 1);
     else if (act === 'back' || act === 'up' || act === 'down') zone = 'list';
     else if (act === 'enter' && e) {

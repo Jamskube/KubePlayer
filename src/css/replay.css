@@ -1,0 +1,23 @@
+/* Replay of a live channel (js/screens/replay.js): day chips, the day's programmes, the focused one's details. */
+.rp-days{position:absolute;top:128px;left:180px;width:1560px;padding:12px;overflow:hidden}
+.rp-dayrow{display:flex;gap:12px;transition:transform .2s cubic-bezier(.2,0,0,1)}
+.rp-list{position:absolute;top:232px;left:180px;width:900px;height:772px;padding:0 12px;overflow:hidden}
+.rp-rows{transition:transform .2s cubic-bezier(.2,0,0,1)}
+.rp-row{height:72px;margin-bottom:12px;box-sizing:border-box;padding:0 20px;border-radius:20px;display:flex;align-items:center;gap:20px;font-size:26px;color:#c4c6d0;background:rgba(255,255,255,.04)}
+.rp-time{flex-shrink:0;width:170px;font-size:24px;color:#9a9ca8;font-variant-numeric:tabular-nums}
+.rp-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-state{flex-shrink:0;display:flex;align-items:center;color:#9a9ca8}
+.rp-state svg{width:26px;height:26px}
+.rp-st{font-size:20px}
+.rp-row.k-live{color:#fff;background:rgba(255,255,255,.10)}
+.rp-row.k-none{color:#6b6d78}
+.rp-row.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:0 0 0 1px rgba(255,255,255,.7),0 12px 28px rgba(0,0,0,.5)}
+.rp-row.focus .rp-time,.rp-row.focus .rp-state{color:#3a3c46}
+.rp-none{position:absolute;top:24px;left:12px;font-size:26px}
+.rp-info{position:absolute;top:244px;left:1140px;width:640px;display:flex;flex-direction:column}
+.rp-when{font-size:24px;line-height:32px;font-variant-numeric:tabular-nums}
+.rp-when .kp-live{margin-right:16px;vertical-align:top}
+.rp-title{margin-top:10px;font-size:44px;line-height:56px;font-weight:400;letter-spacing:-.02em;color:#f6f6fa;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.rp-desc{margin-top:16px;font-size:24px;line-height:34px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:9;overflow:hidden}
+.rp-act{display:block;margin-top:24px;font-size:24px;line-height:32px;font-weight:600;color:#f1f1f6}
+.rp-tip{position:absolute;top:1030px;left:192px;font-size:22px;line-height:28px}

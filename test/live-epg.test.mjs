@@ -142,3 +142,23 @@ test('a stale failure does not evict the newer entry; the full cache keeps the 4
   assert.ok(ids.includes(100) && ids.includes(145));
   assert.ok(!ids.includes(101), 'the least recently used went');
 });
+
+test('days: today last, as far back as the archive and the guide go; today only without archive', () => {
+  const list = [e('a', -2 * 24 * 60, 60), e('b', -60, 30), e('c', 0, 60)];
+  const mid = (d) => { const a = new Date(NOW); a.setHours(0, 0, 0, 0); a.setDate(a.getDate() + d); return a.getTime(); };
+  // Archive of 3 days, guide from two days ago: day -2, -1, today (day -3 has nothing).
+  assert.deepEqual(plain(E.days(list, { arch: true, archDays: 3 }, NOW)), [mid(-2), mid(-1), mid(0)]);
+  // Archive of 1 day: yesterday and today.
+  assert.deepEqual(plain(E.days(list, { arch: true, archDays: 1 }, NOW)), [mid(-1), mid(0)]);
+  // No archive: today only; an archive of unknown length is bounded by the guide.
+  assert.deepEqual(plain(E.days(list, { arch: false, archDays: 0 }, NOW)), [mid(0)]);
+  assert.equal(E.days(list, { arch: true, archDays: 0 }, NOW).length, 3);
+  assert.deepEqual(plain(E.days([], { arch: true, archDays: 2 }, NOW)), [mid(0)]);
+});
+
+test('ofDay: the programmes that start on that day, one ending after midnight included', () => {
+  const mid = new Date(NOW); mid.setHours(0, 0, 0, 0);
+  const t = mid.getTime();
+  const list = [{ title: 'late', start: t - 30 * M, end: t + 30 * M }, { title: 'first', start: t, end: t + H }, { title: 'night', start: t + 23 * H + 30 * M, end: t + 25 * H }, { title: 'next', start: t + 24 * H + 60 * M, end: t + 26 * H }];
+  assert.deepEqual(E.ofDay(list, t).map((x) => x.title), ['first', 'night']);
+});
