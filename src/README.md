@@ -44,6 +44,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/names.js` | `KP.names`, pure: display name of a panel category (`{name, country}`): type prefix and language tags dropped, genres translated, country kept apart for live (FR-17); the sync stores the cleaned names |
 | `js/db.js` | `KP.db`: IndexedDB `kubeplayer` v1 (meta, cats, items, index, favs, resume), atomic catalog write, orphan pruning, resume rule |
 | `js/sync-worker.js` | Classic worker (`KP.sync`): auth with https/http fallback; `languages()` offers the languages found in the category lists; `run(account, env, langs)` downloads the chosen languages category by category (2 at a time, whole lists when no language is given or the panel ignores `category_id`), keeps titles by prefix then category, merges same-name categories, writes in one transaction |
+| `js/sub-style.js` | `KP.subStyle`: the subtitle look (size, font, weight, colour, letter edge, box and its opacity, position), its validation, the classes of the `.subs` layer, and the fonts the TV really has |
 | `js/player.js` | `KP.player`: single avplay instance (HTML5 `<video>` off-TV), generation token, 300 ms zap debounce, suspend/restore, stall watchdog, tracks, picture format (`setFit`: auto / bars / fill) |
 | `js/keys.js` | `KP.keys`: Tizen key codes, `registerKey`, keyboard stand-ins for Chrome |
 | `js/sys-errors.js` | `KP.errlog`: window errors and unhandled rejections kept in `errors` (30 at most), Xtream credentials and query strings masked; shown in Réglages > À propos |

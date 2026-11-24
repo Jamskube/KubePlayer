@@ -6,7 +6,6 @@ KP.screens.settings = function () {
   var FITS = [['auto', 'Automatique'], ['bars', 'Bandes noires'], ['fill', 'Plein écran étiré']];
   var SECTIONS = ['Compte', 'Profils', 'Accueil', 'Lecture', 'Sous-titres', 'Direct et guide', 'Catégories masquées', 'Langues', 'Système', 'À propos'];
   var YES_NO = [[true, 'Oui'], [false, 'Non']];
-  var SUB_DEF = { size: 'M', bg: 'box', pos: 'bottom' };
   var TYPES = [['live', 'Direct'], ['vod', 'Films'], ['series', 'Séries']];
   var EPG_STEP = 30, EPG_MAX = 720;
 
@@ -59,15 +58,11 @@ KP.screens.settings = function () {
       return { text: o[1], on: o[0] === cur, run: function () { set(k, o[0]); } };
     }) };
   }
-  function subChoice(label, field, opts) {
-    var st = A.settings().subStyle || {}, cur = st[field] || SUB_DEF[field];
-    return { label: label, seg: true, items: opts.map(function (o) {
-      return { text: o[1], on: o[0] === cur, run: function () {
-        var next = {}, old = A.settings().subStyle || {};
-        Object.keys(SUB_DEF).forEach(function (f) { next[f] = old[f] || SUB_DEF[f]; });
-        next[field] = o[0];
-        set('subStyle', next);
-      } };
+  // One field of the subtitle look (KP.subStyle.FIELDS entry); a font the TV lacks is not offered.
+  function subChoice(f) {
+    var SS = KP.subStyle, st = SS.norm(A.settings().subStyle), opts = f[0] === 'font' ? SS.fonts() : f[2];
+    return { label: f[1], seg: true, items: opts.map(function (o) {
+      return { text: o[1], on: o[0] === st[f[0]], run: function () { st[f[0]] = o[0]; set('subStyle', st); } };
     }) };
   }
   function offsetText(min) {
@@ -121,10 +116,13 @@ KP.screens.settings = function () {
         sub: s.omdbKey ? 'Notes IMDb, Rotten Tomatoes et Metacritic activées sur les fiches.' : 'Pour les notes IMDb, Rotten Tomatoes et Metacritic sur les fiches. Gratuite sur omdbapi.com.',
         items: [{ text: s.omdbKey ? 'Modifier' : 'Saisir', run: function () { var k = $('.okey'); if (k) k.focus(); } }] });
     } else if (sec === 'Sous-titres') {
-      list.push({ label: 'Les sous-titres ne s’affichent que si le serveur en fournit pour ce contenu.', value: '' });
-      list.push(subChoice('Taille', 'size', [['S', 'Petite'], ['M', 'Moyenne'], ['L', 'Grande']]));
-      list.push(subChoice('Fond', 'bg', [['none', 'Aucun'], ['box', 'Encadré']]));
-      list.push(subChoice('Position', 'pos', [['bottom', 'En bas'], ['raised', 'Relevés']]));
+      var sst = KP.subStyle.norm(s.subStyle);
+      list.push({ label: 'Pendant la lecture, le bouton Sous-titres règle aussi tout ceci, avec l’aperçu sur l’image.', value: '' });
+      list.push({ subPreview: sst });
+      KP.subStyle.FIELDS.forEach(function (f) {
+        if (f[0] === 'bgA' && sst.bg === 'none') return;
+        if ((f[0] === 'font' ? KP.subStyle.fonts() : f[2]).length > 1) list.push(subChoice(f));
+      });
     } else if (sec === 'Direct et guide') {
       var off = Number(s.epgOffsetMin) || 0;
       list.push({ label: 'Décalage du guide', sub: 'Si les programmes affichés sont en avance ou en retard sur l’heure.', items: [
@@ -360,6 +358,7 @@ KP.screens.settings = function () {
   function render() {
     pane.innerHTML = '<h2>' + SECTIONS[sIdx] + '</h2>' + rows.map(function (r) {
       if (r.cats) return '<div class="cats">' + chips(r) + '</div>';
+      if (r.subPreview) return '<div class="set subprev"><div class="' + KP.subStyle.classes(r.subPreview) + '" style="--kp-sub-bg:' + KP.subStyle.boxColor(r.subPreview) + '"><span>Aperçu de vos sous-titres</span></div></div>';
       if (r.input != null) return '<div class="set choice">' + lab(r) +
         '<input class="' + (r.cls || 'tkey') + '" autocomplete="off" spellcheck="false" placeholder="Aucune" value="' + esc(r.input) + '"><span class="segs"><button class="seg">' + esc(r.items[0].text) + '</button></span></div>';
       if (!r.items) return '<div class="set' + (r.log ? ' log' : '') + '">' + lab(r) + '<span class="val">' + esc(r.value) + '</span></div>';

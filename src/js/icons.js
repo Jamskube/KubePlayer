@@ -17,6 +17,7 @@ KP.icons = (function () {
     bigPlay: '<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path></svg>',
     rew: ico('<path d="M11.5 6.5 6 12l5.5 5.5M18 6.5 12.5 12l5.5 5.5"></path>', 30),
     fwd: ico('<path d="M12.5 6.5 18 12l-5.5 5.5M6 6.5l5.5 5.5L6 17.5"></path>', 30),
+    subs: ico('<rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M10.5 10a2.5 2.5 0 1 0 0 4M17.5 10a2.5 2.5 0 1 0 0 4"></path>', 28),
     tracks: ico('<rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M7 12h4M13 12h4M7 15.5h7"></path>', 28),
     restart: ico('<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"></path><path d="M4.5 4.5v4.2h4.2"></path>', 26),
     trailer: ico('<rect x="3" y="5.5" width="18" height="13" rx="2.5"></rect><path d="M10 9.3v5.4l4.6-2.7z"></path>', 26),

@@ -1,11 +1,33 @@
 /* player zone (docs/sprints/orchestration-parity.md): styles of this builder; may override app.css. */
 
-/* Subtitle style (setting subStyle): size, box behind the text, raised position. */
+/* Subtitle style (setting subStyle, KP.subStyle.classes): size, font, weight, colour, letter edge, box and its
+   opacity (--kp-sub-bg), raised position. */
+.subs.sz-XS{font-size:32px;line-height:42px}
 .subs.sz-S{font-size:36px;line-height:48px}
 .subs.sz-M{font-size:44px;line-height:56px}
 .subs.sz-L{font-size:56px;line-height:70px}
-.subs.boxed span{padding:2px 16px;border-radius:8px;background:rgba(0,0,0,.72);-webkit-box-decoration-break:clone;box-decoration-break:clone;text-shadow:none}
+.subs.sz-XL{font-size:68px;line-height:84px}
+.subs.f-serif{font-family:serif}
+.subs.f-mono{font-family:monospace}
+.subs.w-bold{font-weight:700}
+.subs.c-yellow{color:#ffe45c}
+.subs.c-cyan{color:#7ff0ff}
+.subs.c-green{color:#a3ff8f}
+.subs.e-outline,.subs.boxed.e-outline span{text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 -2px 0 #000,0 2px 0 #000,-2px 0 0 #000,2px 0 0 #000}
+.subs.e-none{text-shadow:none}
+.subs.boxed span{padding:2px 16px;border-radius:8px;background:rgba(0,0,0,.72);background:var(--kp-sub-bg,rgba(0,0,0,.72));-webkit-box-decoration-break:clone;box-decoration-break:clone;text-shadow:none}
 .subs.raised{bottom:260px}
+
+/* Sous-titres panel open: the banner steps aside so the preview sits exactly where subtitles play, left of the
+   panel; a sample line stands in while no real one shows. */
+.watch.subedit .osd{opacity:0}
+.watch.subedit .osd~.subs{left:96px;width:1088px;transform:none}
+.ctl .rgt{display:flex;align-items:center;gap:24px}
+/* Réglages › Sous-titres: the look on a dark picture-like band. */
+.set.subprev{height:168px;justify-content:center;background:linear-gradient(135deg,#2a3340 0%,#151a22 60%,#0b0d12 100%);overflow:hidden}
+.subprev .subs{position:static;width:auto;text-align:center}
+.row.sx .sub{font-variant-numeric:tabular-nums}
+.pnote.sx-tip{margin:4px 0 20px}
 
 /* Clock while watching (setting clockOSD): the banner's own clock takes over while it shows. */
 .aclock{transition:opacity .25s cubic-bezier(.2,0,0,1)}

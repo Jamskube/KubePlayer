@@ -17,7 +17,7 @@ KP.screens.watch = function (arg) {
   // (developer.samsung.com avplay-api and tvaudiocontrol-api references).
   var S = A.settings();
   var live = arg.kind === 'live', replay = arg.kind === 'replay', series = arg.kind === 'episode' && arg.seriesId != null;
-  var st = S.subStyle || {};
+  var SS = KP.subStyle, st = SS.norm(S.subStyle);
 
   var el = document.createElement('div');
   el.className = 'scr watch' + (live ? ' is-live' : '');
@@ -33,9 +33,10 @@ KP.screens.watch = function (arg) {
         '<div class="ctl"><button class="btn glass-video b-start">' + I.restart + 'Depuis le début</button>' +
         '<div class="mid"><button class="btn icon glass-video b-rew">' + I.rew + '</button><button class="pp glass-video"></button>' +
         '<button class="btn icon glass-video b-fwd">' + I.fwd + '</button></div>' +
-        '<button class="btn glass-video b-opts">' + I.tracks + 'Options</button></div>') +
+        '<div class="rgt"><button class="btn glass-video b-subs">' + I.subs + 'Sous-titres</button>' +
+        '<button class="btn glass-video b-opts">' + I.tracks + 'Options</button></div></div>') +
     '</div>' +
-    '<div class="subs sz-' + esc(st.size || 'M') + (st.bg === 'none' ? '' : ' boxed') + (st.pos === 'raised' ? ' raised' : '') + '"></div>' +
+    '<div class="' + SS.classes(st) + '"></div>' +
     '<div class="aclock"' + (S.clockOSD ? '' : ' hidden') + '><div class="clock glass-video"></div></div>' +
     '<button class="skip btn glass-video" hidden></button>' +
     '<div class="sinfo glass-menu" hidden></div>' +
@@ -45,7 +46,8 @@ KP.screens.watch = function (arg) {
     '<div class="ask glass-menu" hidden><h2>Toujours là ?</h2><p class="c2 ask-k"></p><button class="btn focus">Je suis là</button></div>';
   var $ = function (s) { return el.querySelector(s); };
   var osd = $('.osd'), wait = $('.wait'), subs = $('.subs'), panel = $('.panel'), up = $('.upnext'), skipEl = $('.skip'), ask = $('.ask'), sinfo = $('.sinfo');
-  var btns = live ? [] : [$('.b-start'), $('.b-rew'), $('.pp'), $('.b-fwd'), $('.b-opts')];
+  var btns = live ? [] : [$('.b-start'), $('.b-rew'), $('.pp'), $('.b-fwd'), $('.b-subs'), $('.b-opts')];
+  subs.style.setProperty('--kp-sub-bg', SS.boxColor(st));
   var osdTimer = null, subTimer = null, offs = [], target = -1, ended = false, zone = 'ctl', bIdx = 2, rows = [], rIdx = 0, cat = null, stopClocks = [], epgGen = 0, epgFor = null, epgNow = null, subsOn = false;
   // Next episode (FR-4): upState is '' until the card shows, 'on' while it counts down, 'off' once dismissed.
   var UP_S = 10, nextEp = null, prevEp = null, curEp = null, upState = '', upLeft = 0, upTimer = null;
@@ -58,6 +60,7 @@ KP.screens.watch = function (arg) {
   var rBase = 0, rTimer = null, tzOff;
   // Intro segments: undefined while unknown (no button), null when TheIntroDB has nothing (manual +85 s), else a list.
   var segs, skipSeg = null, skipped = {}, versions = [], infoTimer = null, langDone = false;
+  var SKIP_ALONE_MS = 8000, skipKey = '', skipFrom = 0;
   // Services (wave 2). livePaused: when the live stream was closed for a pause (0 while playing); lateAt: live
   // buffering stamps for "Flux en retard"; idsP: the title's TMDB ids, memoised; extSub: the OpenSubtitles file
   // in use (path or blob URL) and osList its search state (null: not asked, 'busy', or the results).
@@ -117,7 +120,8 @@ KP.screens.watch = function (arg) {
     osd.classList.add('on');
     clearTimeout(osdTimer);
     // Stays while paused or while the options are open; otherwise fades after 5 s without a key.
-    if (P.state() !== 'paused' && !livePaused && panel.hidden) osdTimer = setTimeout(function () { osd.classList.remove('on'); }, OSD_MS);
+    if (P.state() !== 'paused' && !livePaused && panel.hidden) osdTimer = setTimeout(function () { osd.classList.remove('on'); if (!live) checkSkip(pos()); }, OSD_MS);
+    if (!live) checkSkip(pos());
     if (live) guide();
     else paint();
   }
@@ -407,9 +411,15 @@ KP.screens.watch = function (arg) {
       seg = null;
     }
     skipSeg = seg;
-    skipEl.hidden = !seg || upState === 'on';
+    // Shown alone for SKIP_ALONE_MS when the segment begins, then only with the banner: it leaves with it when the
+    // remote rests, and comes back with it on any key while the segment lasts.
+    var segKey = seg ? seg.kind + seg.start : '';
+    if (segKey && segKey !== skipKey) skipFrom = Date.now();
+    skipKey = segKey;
+    var visible = !!seg && upState !== 'on' && (osd.classList.contains('on') || Date.now() - skipFrom < SKIP_ALONE_MS);
+    skipEl.hidden = !visible;
     if (seg) skipEl.textContent = seg.kind === 'recap' ? 'Passer le récap' : seg.kind === 'manual' ? 'Passer l’intro (+85 s)' : 'Passer l’intro';
-    else if (zone === 'skip') { zone = 'bar'; if (osd.classList.contains('on')) paint(); }
+    if (!visible && zone === 'skip') { zone = 'bar'; if (osd.classList.contains('on')) paint(); }
   }
   // The skip button is a focus stop above the bar (▲ from the bar, OK on it); OK elsewhere keeps its usual meaning.
   function doSkip() {
@@ -591,6 +601,7 @@ KP.screens.watch = function (arg) {
       var ch = arg.list[arg.index], pi = prevIndex();
       if (ch.arch && epgNow && epgNow.start < Date.now()) add('Programme', 'restart', 0, 'Recommencer depuis le début', L.hhmm(epgNow.start));
       add('Programme', 'lpause', 0, livePaused ? 'Reprendre' : 'Mettre en pause', ch.arch ? 'reprise à l’instant' : 'reprise au direct');
+      if (ch.arch && KP.screens.replay) add('Programme', 'replays', 0, 'Revoir les programmes passés', 'replay des jours précédents');
       if (pi >= 0) add('Chaîne', 'prevch', pi, 'Chaîne précédente', F.title(arg.list[pi].name).title);
     }
     if (replay && arg.fromLive) add('Programme', 'golive', 0, 'Retour au direct');
@@ -606,6 +617,7 @@ KP.screens.watch = function (arg) {
       text.forEach(function (t, i) { add('Sous-titres', 'TEXT', t.index, KP.lang.ofTrack(t.lang) || 'Sous-titres ' + (i + 1), '', subsOn && t.on); });
     }
     if (!live) add('Sous-titres', 'offset', 0, 'Décalage', offLabel());
+    add('Sous-titres', 'subpanel', 0, 'Style et aperçu', 'taille, police, couleur, fond');
     if (S.osKey && !live && !replay) {
       var OS = 'Sous-titres en ligne';
       add(OS, 'osfind', 0, osList === 'busy' ? 'Recherche…' : osList ? 'Chercher à nouveau' : 'Chercher sur OpenSubtitles',
@@ -632,6 +644,7 @@ KP.screens.watch = function (arg) {
     return { audio: audio, text: text };
   }
   function renderPanel() {
+    if (mode === 'subs') { renderSubs(); return; }
     var t = buildRows(), html = '<h2>' + esc(cat || 'Options') + '</h2>', last = '';
     // Section titles only where a category holds several (Sous-titres and Sous-titres en ligne, Épisode and Version).
     var multi = !!cat && rows.some(function (r) { return r.sec !== rows[0].sec; });
@@ -651,14 +664,123 @@ KP.screens.watch = function (arg) {
     rIdx = Math.min(rIdx, rows.length - 1);
     paintPanel();
   }
+  // Sous-titres panel (OSD button, or Options › Sous-titres): the track, the look (KP.subStyle) and the timing,
+  // each changed with ◀ ▶ (OK goes round) and seen at once on the picture, left of the panel (.subedit). A sample
+  // line stands in while no real one shows, so a change is always visible.
+  var mode = 'opts', editing = false, cueOn = false, xrows = [];
+  var SAMPLE = 'Voici vos sous-titres,\ntels qu’ils s’afficheront';
+  function restyle() { SS.apply(subs, st); }
+  function showSample() {
+    if (!editing || cueOn) return;
+    subs.innerHTML = '<span>' + esc(SAMPLE).replace(/\n/g, '<br>') + '</span>';
+  }
+  function clearCue() {
+    cueOn = false;
+    subs.textContent = '';
+    showSample();
+  }
+  function saveStyle() {
+    if (!A.setSetting('subStyle', st)) A.toast('La mémoire du téléviseur est pleine.', { title: 'Réglage non enregistré' });
+    restyle();
+  }
+  function trackChoices() {
+    var text = P.getTracks().filter(function (t) { return t.type === 'TEXT'; });
+    var list = [['off', 'Désactivés']].concat(text.map(function (t, i) { return [t.index, KP.lang.ofTrack(t.lang) || 'Sous-titres ' + (i + 1)]; }));
+    if (extSub) list.push(['ext', 'En ligne (OpenSubtitles)']);
+    var on = text.filter(function (t) { return t.on; })[0];
+    var cur = !subsOn ? 'off' : extSub && !on ? 'ext' : on ? on.index : text.length ? text[0].index : 'off';
+    return { list: list, cur: cur };
+  }
+  function setTrack(v) {
+    if (v === 'off') { subsOn = false; P.subtitles(false); clearCue(); return; }
+    subsOn = true;
+    if (v !== 'ext') P.selectTrack('TEXT', v);
+    P.subtitles(true);
+  }
+  function subRowsBuild() {
+    var out = [], tc = trackChoices();
+    out.push({ k: 'track', label: 'Piste', list: tc.list, cur: tc.cur });
+    SS.FIELDS.forEach(function (f) {
+      var list = f[0] === 'font' ? SS.fonts() : f[2];
+      if (list.length < 2 || (f[0] === 'bgA' && st.bg === 'none')) return;
+      out.push({ k: f[0], label: f[1], list: list, cur: st[f[0]] });
+    });
+    if (!live) out.push({ k: 'offset', label: 'Synchronisation', text: L.offsetText(subOffset()) });
+    out.push({ k: 'more', label: 'Sous-titres en ligne et autres options' });
+    out.push({ k: 'reset', label: 'Rétablir le style par défaut' });
+    return out;
+  }
+  function valueText(r) {
+    if (r.k === 'offset') return '‹ ' + r.text + ' ›';
+    if (!r.list) return '';
+    var o = r.list.filter(function (x) { return x[0] === r.cur; })[0];
+    return r.list.length < 2 ? (o ? o[1] : '') : '‹ ' + (o ? o[1] : '') + ' ›';
+  }
+  function renderSubs() {
+    xrows = subRowsBuild();
+    var html = '<h2>Sous-titres</h2><p class="c3 pnote sx-tip">◀ ▶ : modifier · l’aperçu s’affiche sur l’image</p>';
+    xrows.forEach(function (r) {
+      var v = valueText(r);
+      html += '<button class="row act sx">' + esc(r.label) + (v ? '<span class="sub">' + esc(v) + '</span>' : '') + '</button>';
+    });
+    $('.pin').innerHTML = html;
+    rIdx = Math.min(rIdx, xrows.length - 1);
+    paintPanel();
+  }
+  // dir ±1; wrap: OK goes from the last choice back to the first.
+  function changeSub(r, dir, wrap) {
+    if (r.k === 'offset') { stepSub(dir * SUB_STEP); renderSubs(); return; }
+    if (!r.list || r.list.length < 2) return;
+    var i = 0;
+    r.list.forEach(function (o, k) { if (o[0] === r.cur) i = k; });
+    var n = i + dir;
+    if (wrap) n = (n + r.list.length) % r.list.length;
+    n = Math.max(0, Math.min(r.list.length - 1, n));
+    if (n === i) return;
+    var v = r.list[n][0];
+    if (r.k === 'track') setTrack(v);
+    else { st[r.k] = v; saveStyle(); }
+    renderSubs();
+  }
+  function openSubs() {
+    mode = 'subs';
+    rIdx = 0;
+    editing = true;
+    el.classList.add('subedit');
+    panel.hidden = false;
+    renderSubs();
+    showSample();
+    showOsd();
+  }
+  function endEdit() {
+    editing = false;
+    el.classList.remove('subedit');
+    if (!cueOn) subs.textContent = '';
+  }
+  function subsKey(act) {
+    var r = xrows[rIdx];
+    if (act === 'back') closePanel();
+    else if (act === 'up') { rIdx = Math.max(0, rIdx - 1); paintPanel(); }
+    else if (act === 'down') { rIdx = Math.min(xrows.length - 1, rIdx + 1); paintPanel(); }
+    else if (r && (act === 'left' || act === 'right')) changeSub(r, act === 'left' ? -1 : 1);
+    else if (r && act === 'enter') {
+      if (r.k === 'more') { endEdit(); mode = 'opts'; cat = 'Sous-titres'; rIdx = 0; renderPanel(); }
+      else if (r.k === 'reset') { st = SS.norm({}); saveStyle(); renderSubs(); A.toast('Style des sous-titres rétabli.'); }
+      else changeSub(r, 1, true);
+    }
+    return true;
+  }
+
   function openPanel() {
+    if (editing) endEdit();
+    mode = 'opts';
     rIdx = 0;
     cat = null;
     panel.hidden = false;
     renderPanel();
     showOsd();
   }
-  function closePanel() { panel.hidden = true; showOsd(); }
+  function closePanel() { if (editing) endEdit(); panel.hidden = true; showOsd(); }
   function paintPanel() {
     var list = $('.pin').querySelectorAll('.row');
     A.focus(list, rIdx);
@@ -688,14 +810,17 @@ KP.screens.watch = function (arg) {
       subsOn = r.value >= 0;
       if (subsOn) P.selectTrack('TEXT', r.value);
       P.subtitles(subsOn);
-      if (!subsOn) subs.textContent = '';
+      if (!subsOn) clearCue();
     } else if (r.kind === 'sleep') {
       setSleep(r.value);
       A.toast(r.value ? 'La lecture s’arrêtera dans ' + r.value + ' min.' : 'Minuterie de veille désactivée.');
     } else if (r.kind === 'info') toggleInfo();
     else if (r.kind === 'offset' || r.kind === 'osnone' || (r.kind === 'osfind' && osList === 'busy')) return;
     else if (r.kind === 'osfind') { osSearch(); renderPanel(); return; }
-    else if (r.kind === 'osoff') { subsOn = false; P.subtitles(false); subs.textContent = ''; renderPanel(); return; }
+    else if (r.kind === 'osoff') { subsOn = false; P.subtitles(false); clearCue(); renderPanel(); return; }
+    else if (r.kind === 'subpanel') { openSubs(); return; }
+    // The live stream stops while the replay list shows (Back reopens it): no sound behind another screen.
+    else if (r.kind === 'replays') { arg.keep = null; A.push('replay', { ch: arg.list[arg.index] }); return; }
     else if (r.kind === 'os') { panel.hidden = true; showOsd(); osLoad(r.value); return; }
     else {
       panel.hidden = true;
@@ -727,6 +852,7 @@ KP.screens.watch = function (arg) {
       if (act === 'back') return true;
     }
     if (!panel.hidden) {
+      if (mode === 'subs') return subsKey(act);
       var r = rows[rIdx];
       if (r && r.kind === 'offset' && (act === 'left' || act === 'right')) { stepSub(act === 'left' ? -SUB_STEP : SUB_STEP); paintOffset(); }
       else if ((act === 'back' || act === 'left') && cat) {
@@ -763,9 +889,11 @@ KP.screens.watch = function (arg) {
       var e = act === 'chUp' ? nextEp : prevEp;
       if (e) { playEpisode(e); return true; }
     }
-    // Hidden banner: ◀ ▶ seek at once on the bar, OK pauses; any other key only brings the banner back.
+    // Hidden banner: ◀ ▶ seek at once on the bar, OK pauses (or skips while the skip button shows alone); any
+    // other key only brings the banner back.
     else if (!shown) {
       if (act === 'left' || act === 'right') { zone = 'bar'; seekBy(act === 'left' ? -BAR_STEP : BAR_STEP); }
+      else if (act === 'enter' && skipSeg && !skipEl.hidden) doSkip();
       else if (act === 'enter') { zone = 'ctl'; bIdx = 2; toggle(); }
     } else if (zone === 'skip') {
       if (act === 'enter' && skipSeg) doSkip();
@@ -783,6 +911,7 @@ KP.screens.watch = function (arg) {
         if (bIdx === 0) seekTo(0);
         else if (bIdx === 1 || bIdx === 3) seekBy(bIdx === 1 ? -BTN_STEP : BTN_STEP);
         else if (bIdx === 2) toggle();
+        else if (btns[bIdx] === $('.b-subs')) { openSubs(); return true; }
         else { openPanel(); return true; }
       }
     }
@@ -865,16 +994,18 @@ KP.screens.watch = function (arg) {
       offs.push(P.on('subtitle', function (s) {
         if (!subsOn) return;
         if (s.image) {
-          subs.textContent = '';
+          clearCue();
           if (!imageToast) A.toast('Ces sous-titres sont des images : ils ne peuvent pas être affichés.');
           imageToast = true;
           return;
         }
         // HTML tags (<i>) and ASS override tags ({\an8}) are dropped; line breaks are kept.
         var t = s.text.replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim();
-        subs.innerHTML = t ? '<span>' + esc(t).replace(/\n/g, '<br>') + '</span>' : '';
         clearTimeout(subTimer);
-        subTimer = setTimeout(function () { subs.textContent = ''; }, s.ms || 4000);
+        if (!t) { clearCue(); return; }
+        cueOn = true;
+        subs.innerHTML = '<span>' + esc(t).replace(/\n/g, '<br>') + '</span>';
+        subTimer = setTimeout(clearCue, s.ms || 4000);
       }));
       offs.push(P.on('ended', function () {
         finish();
