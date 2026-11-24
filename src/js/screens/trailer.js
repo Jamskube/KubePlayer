@@ -13,7 +13,7 @@ KP.screens.trailer = function (arg) {
     '<iframe class="yt" tabindex="-1" allow="autoplay; encrypted-media" src="about:blank"></iframe>' +
     '<div class="tr-osd on"><span class="c2 kick">Bande-annonce</span><h1 class="ttl"></h1>' +
     '<p class="c3 tr-hint">OK : pause · ◀ ▶ : 10 s · Retour : fermer</p></div>' +
-    '<div class="tr-fail" hidden><h2>Lecture impossible ici</h2><p class="c2 tr-why"></p>' +
+    '<div class="tr-fail glass-menu" hidden><h2>Lecture impossible ici</h2><p class="c2 tr-why"></p>' +
     '<p class="c3">OK : ouvrir dans l’application YouTube · Retour : fermer</p></div>';
   var $ = function (s) { return el.querySelector(s); };
   var frame = $('.yt'), osd = $('.tr-osd');
