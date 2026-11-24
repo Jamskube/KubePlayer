@@ -445,7 +445,7 @@ KP.screens.settings = function () {
       var svc = input.classList.contains('okey') ? { set: 'omdbKey', name: 'OMDb', check: function (key) {
         return KP.omdb.testKey(key).then(function (res) {
           return { ok: { keep: true, msg: 'Clé OMDb enregistrée' },
-            quota: { keep: true, msg: 'Quota OMDb du jour atteint : la clé sera vérifiée demain.' },
+            quota: { keep: true, msg: 'Quota OMDb du jour atteint : clé gardée sans vérification, les notes reviendront demain.' },
             key: { keep: false, msg: 'OMDb refuse cette clé. Vérifiez-la sur omdbapi.com.' } }[res] ||
             { keep: false, msg: 'Connexion impossible à OMDb.' };
         });
