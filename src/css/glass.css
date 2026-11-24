@@ -1,0 +1,114 @@
+/* Liquid Glass foundation (docs/sprints/orchestration-glass.md, reference docs/design/liquid-glass-reference.html).
+   Loaded right after app.css. Blur only on .glass, and .glass only on fixed elements never above video. */
+:root{--ease:cubic-bezier(.2,0,0,1);--spring:cubic-bezier(.3,1.25,.5,1);--t-fast:.15s;--t-mid:.25s}
+
+/* Materials */
+.glass{background:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.03) 100%),rgba(28,29,36,.40);-webkit-backdrop-filter:blur(28px) saturate(1.6);backdrop-filter:blur(28px) saturate(1.6);
+  box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 -1px 1.5px -.5px rgba(255,255,255,.28),inset 0 8px 12px -8px rgba(255,255,255,.22),inset 0 -8px 12px -8px rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.07),0 0 0 .5px rgba(0,0,0,.55),0 18px 48px rgba(0,0,0,.45)}
+.glass-video{background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.04) 100%),rgba(16,17,22,.55);
+  box-shadow:inset 0 1px .5px rgba(255,255,255,.5),inset 0 -1px 1.5px -.5px rgba(255,255,255,.22),inset 0 8px 12px -8px rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.35)}
+.glass-menu{background:linear-gradient(180deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,.02) 100%),rgba(38,39,46,.94);
+  box-shadow:inset 0 1px .5px rgba(255,255,255,.45),inset 0 8px 16px -8px rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.10),0 0 0 .5px rgba(0,0,0,.8),0 24px 80px rgba(0,0,0,.55)}
+
+/* Screen enter (app.js mount); the screen left by Back is dropped at once. */
+.kp-in{animation:kp-in var(--t-mid) var(--ease)}
+@keyframes kp-in{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+
+/* ask() */
+.quit-box{animation:kp-pop var(--t-mid) var(--spring)}
+@keyframes kp-pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+
+/* Notification (app.js toast, class .glass): top right, fades in with a small slide. It takes the clock's place
+   while shown (body.toasting hides the clock), so the screen keeps two blurred elements. Over video there is
+   nothing to blur (avplay is another plane): rims on an opaque base. */
+#toast{position:absolute;top:40px;right:40px;min-width:360px;max-width:680px;box-sizing:border-box;padding:22px 26px;border-radius:36px;display:flex;align-items:center;gap:22px;opacity:0;transform:translateX(48px);visibility:hidden;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease),visibility 0s linear var(--t-mid);z-index:10;pointer-events:none}
+#toast.on{opacity:1;transform:none;visibility:visible;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease)}
+body.video #toast{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.03) 100%),rgba(28,29,36,.94)}
+/* visibility drops the hidden blur from rendering once the fade is over. */
+.clock{transition:opacity var(--t-fast) var(--ease)}
+body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast) var(--ease),visibility 0s linear var(--t-fast)}
+.kp-note-ic{flex:none;width:72px;height:72px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,#ff8a3d,#d2365f)}
+.kp-note-ic svg{width:36px;height:36px}
+.kp-note-tx{flex:1;min-width:0}
+.kp-note-tl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:26px;line-height:34px;font-weight:700;color:#f6f6fa}
+.kp-note-tl b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kp-note-tl span{flex:none;font-size:22px;font-weight:400;color:#a4a6b2}
+.kp-note-ms{font-size:26px;line-height:34px;color:#e6e6ec;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
+.kp-note-tl+.kp-note-ms{color:#c4c6d0}
+
+/* Rail focus: one puck slides under the items (app.js rail). */
+.rail-puck{position:absolute;top:0;left:12px;right:12px;height:64px;border-radius:32px;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.7),0 10px 28px rgba(0,0,0,.45);opacity:0;transition:transform var(--t-mid) var(--spring),opacity var(--t-fast) var(--ease)}
+.rail.open .rail-puck{opacity:1}
+
+/* Switch (+ .on). The green is a layer that fades: only opacity and transform move. */
+.kp-switch{position:relative;display:block;flex-shrink:0;width:80px;height:36px;border-radius:18px;background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18)}
+.focus .kp-switch,.kp-switch.focus{background:rgba(13,14,18,.22)}
+.kp-switch::before{content:'';position:absolute;top:0;left:0;width:100%;height:100%;border-radius:18px;background:#30d158;opacity:0;transition:opacity var(--t-fast) var(--ease)}
+.kp-switch::after{content:'';position:absolute;top:3px;left:3px;width:47px;height:30px;border-radius:15px;background:#fff;box-shadow:0 3px 12px rgba(0,0,0,.25);transition:transform var(--t-mid) var(--spring)}
+.kp-switch.on::before{opacity:1}
+.kp-switch.on::after{transform:translateX(27px)}
+
+/* Segmented: equal columns from the grid; KP.ui.seg(el, i) gives the thumb 1/n of the width and translates it. */
+.kp-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex-shrink:0;padding:4px;border-radius:36px;background:rgba(255,255,255,.10);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+.kp-seg.focus{box-shadow:0 0 0 3px #f4f4f8,0 16px 36px rgba(0,0,0,.5)}
+.kp-seg-thumb{position:absolute;top:4px;left:4px;height:64px;border-radius:32px;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.3);transition:transform var(--t-mid) var(--spring)}
+.kp-seg-item{position:relative;height:64px;box-sizing:border-box;padding:0 28px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;color:#c4c6d0;white-space:nowrap}
+.kp-seg-item.on{color:#0d0e12}
+
+/* Progress: KP.ui.prog(el, ratio). */
+.kp-prog{position:relative;display:block;height:6px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.25)}
+.kp-prog>i{position:absolute;top:0;left:0;width:100%;height:100%;background:#fff;transform-origin:0 0;transform:scaleX(0)}
+
+/* Slider: KP.ui.slider(el, value, min, max) builds ticks, fill and knob; .center marks the zero. */
+.kp-slider{position:relative;height:6px;margin:16px 0 22px;border-radius:3px;background:rgba(255,255,255,.14)}
+.kp-slider-fill{position:absolute;top:0;left:0;width:100%;height:100%;border-radius:3px;background:#fff;transform-origin:0 0;transform:scaleX(0);transition:transform var(--t-fast) var(--ease)}
+.kp-slider-tick{position:absolute;top:14px;width:2px;height:8px;margin-left:-1px;background:rgba(255,255,255,.3)}
+.kp-slider.center .kp-slider-tick.mid{top:12px;height:12px;background:rgba(255,255,255,.85)}
+.kp-slider-run{position:absolute;top:0;left:0;width:100%;height:100%;transition:transform var(--t-fast) var(--ease)}
+.kp-slider-knob{position:absolute;top:50%;left:0;width:48px;height:30px;margin:-15px 0 0 -24px;border-radius:15px;background:rgba(255,255,255,.4);box-shadow:0 0 20px rgba(0,0,0,.25),inset 2px 3px 1px -1.5px #fff,inset -2px -3px 2px -1.5px #fff,inset 0 0 0 1px rgba(255,255,255,.5)}
+
+/* Skeleton: give it the size and radius of what it stands for. */
+.kp-skel{position:relative;display:block;overflow:hidden;background:rgba(255,255,255,.07)}
+.kp-skel::after{content:'';position:absolute;top:0;left:0;width:60%;height:100%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.12),rgba(255,255,255,0));transform:translateX(-120%);animation:kp-sweep 1.6s ease-in-out infinite}
+@keyframes kp-sweep{to{transform:translateX(260%)}}
+
+/* Empty state: .kp-empty > .kp-empty-ic (icon) + b (title) + span (one line of help). */
+.kp-empty{display:flex;flex-direction:column;align-items:center;text-align:center;width:720px}
+.kp-empty-ic{width:112px;height:112px;border-radius:56px;display:flex;align-items:center;justify-content:center;color:#c4c6d0;background:rgba(255,255,255,.08);box-shadow:inset 0 1px .5px rgba(255,255,255,.4),inset 0 0 0 1px rgba(255,255,255,.08)}
+.kp-empty-ic svg{width:52px;height:52px}
+.kp-empty b{margin-top:24px;font-size:32px;line-height:40px;font-weight:500;color:#f6f6fa}
+.kp-empty span{margin-top:8px;font-size:24px;line-height:32px;color:#9a9ca8}
+
+/* Marquee: KP.ui.marquee(el, on); idle it ends in an ellipsis. */
+.kp-marquee{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.kp-marquee.run{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,#000 85%,rgba(0,0,0,0) 100%)}
+.kp-marquee.run>span{display:inline-block;padding-right:80px;animation:kp-mq 6s linear .8s infinite}
+@keyframes kp-mq{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+
+/* Hold to confirm: KP.ui.hold(el, ms, done); markup .kp-hold > i + span. */
+.kp-hold{position:relative;overflow:hidden}
+.kp-hold>i{position:absolute;top:0;left:0;width:100%;height:100%;background:#ff453a;transform-origin:0 0;transform:scaleX(0);transition:transform .35s var(--ease)}
+.kp-hold.holding>i{transform:scaleX(1);transition-timing-function:linear}
+.kp-hold>span{position:relative}
+.kp-hold.focus.holding{color:#fff}
+
+/* PIN: .kp-pin > .kp-pin-slot (.cur ringed, .on filled). */
+.kp-pin{display:flex;gap:24px}
+.kp-pin-slot{width:64px;height:64px;border-radius:32px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.kp-pin-slot.cur{box-shadow:inset 0 0 0 3px #fff}
+.kp-pin-slot.on::after{content:'';width:20px;height:20px;border-radius:10px;background:#fff;animation:kp-dot .22s cubic-bezier(.3,1.6,.5,1)}
+@keyframes kp-dot{from{transform:scale(0)}to{transform:scale(1)}}
+
+/* Live: the text is the caller's (« EN DIRECT »), the dot breathes. */
+.kp-live{display:inline-flex;align-items:center;gap:10px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:.06em;color:#ff6b6b}
+.kp-live::before{content:'';width:12px;height:12px;border-radius:6px;background:#ff453a;animation:kp-breathe 1.6s ease-in-out infinite alternate}
+@keyframes kp-breathe{from{opacity:1}to{opacity:.3}}
+
+/* Sheen: a light band crosses the element once when it or its parent takes .focus. */
+.kp-sheen{position:relative;overflow:hidden}
+.kp-sheen::after{content:'';position:absolute;top:0;left:0;width:60%;height:100%;background:linear-gradient(100deg,rgba(255,255,255,0) 20%,rgba(255,255,255,.28) 50%,rgba(255,255,255,0) 80%);transform:translateX(-120%);pointer-events:none}
+.focus .kp-sheen::after,.kp-sheen.focus::after{animation:kp-sheen .9s var(--ease) .12s both}
+@keyframes kp-sheen{to{transform:translateX(260%)}}
+
+/* Scroll edge: lay it under a page title, above a scrolling grid. */
+.kp-edge{position:absolute;top:0;left:0;width:1920px;height:300px;background:linear-gradient(180deg,rgba(13,14,18,.96) 0%,rgba(13,14,18,.85) 45%,rgba(13,14,18,0) 100%);pointer-events:none}

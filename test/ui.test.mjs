@@ -1,0 +1,179 @@
+// Glass foundation: KP.ui (segments, slider maths, marquee decision, hold and its OK latch) and the app.js side
+// (repeats swallowed while a hold is busy, hold cancelled with its screen, toast escaping and display time).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { load, plain } from './load.mjs';
+
+function fakeEl() {
+  const cls = new Set();
+  return {
+    style: {}, innerHTML: '',
+    classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), has: (c) => cls.has(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)) }
+  };
+}
+function fakeHold() { const el = fakeEl(); el.firstElementChild = { style: {} }; return el; }
+
+test('seg: detached element, no measuring: thumb is 1/n of the inner width and moves by whole widths', () => {
+  const { ui } = load(['ui.js']);
+  const items = [fakeEl(), fakeEl(), fakeEl()], thumb = fakeEl();
+  const el = { querySelectorAll: () => items, querySelector: () => thumb };   // never in a document
+  ui.seg(el, 2);
+  assert.equal(thumb.style.width, 'calc((100% - 8px) / 3)');
+  assert.equal(thumb.style.transform, 'translateX(200%)');
+  assert.deepEqual(items.map((i) => i.classList.has('on')), [false, false, true]);
+  ui.seg(el, 9);
+  assert.equal(thumb.style.transform, 'translateX(200%)', 'past the end: last item');
+  ui.seg(el, -1);
+  assert.equal(thumb.style.transform, 'translateX(0%)');
+  assert.deepEqual(items.map((i) => i.classList.has('on')), [true, false, false]);
+});
+
+test('slider: knob position, fill from zero on a centred range, fill from the start otherwise', () => {
+  const { ui } = load(['ui.js']);
+  assert.deepEqual(plain(ui.sliderGeom(0, -5, 5)), { pos: 50, from: 50, width: 0 });
+  assert.deepEqual(plain(ui.sliderGeom(2.5, -5, 5)), { pos: 75, from: 50, width: 25 });
+  assert.deepEqual(plain(ui.sliderGeom(-5, -5, 5)), { pos: 0, from: 0, width: 50 });
+  assert.equal(ui.sliderGeom(9, -5, 5).pos, 100, 'clamped');
+  assert.deepEqual(plain(ui.sliderGeom(30, 0, 100)), { pos: 30, from: 0, width: 30 }, 'zero at the left end');
+  assert.deepEqual(plain(ui.sliderGeom(30, 10, 50)), { pos: 50, from: 0, width: 50 }, 'zero below the range: fill from the start');
+  assert.equal(ui.sliderGeom(3, 3, 3).pos, 0, 'empty range does not divide by zero');
+});
+
+test('marquee: runs only when the text overflows, longer text takes longer', () => {
+  const { ui } = load(['ui.js']);
+  assert.equal(ui.marqueeTime(300, 320), 0);
+  assert.equal(ui.marqueeTime(321, 320), 0, 'one pixel of rounding is not an overflow');
+  assert.ok(ui.marqueeTime(400, 320) >= 3);
+  assert.ok(ui.marqueeTime(1400, 320) > ui.marqueeTime(700, 320));
+});
+
+test('hold: done once after the full time; busy from the press to the OK release, even after done', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ui } = load(['ui.js']);
+  const el = fakeHold();
+  let done = 0;
+  assert.equal(ui.busy(), false);
+  ui.hold(el, 1200, () => done++);
+  assert.ok(el.classList.has('holding') && ui.busy());
+  assert.equal(el.firstElementChild.style.transitionDuration, '1200ms');
+  t.mock.timers.tick(1199);
+  assert.equal(done, 0);
+  t.mock.timers.tick(1);
+  assert.equal(done, 1);
+  assert.ok(!el.classList.has('holding'), 'the fill rolls back after done');
+  assert.equal(ui.busy(), true, 'still held after done');
+  ui.release('down');
+  assert.equal(ui.busy(), true, 'only OK released ends it');
+  ui.release('enter');
+  assert.equal(ui.busy(), false);
+  ui.release('enter');                             // a release with no press (screensaver wake) is harmless
+  assert.equal(ui.busy(), false);
+});
+
+test('hold: release before the end cancels; cancel() stops the fill but keeps the latch', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ui } = load(['ui.js']);
+  const el = fakeHold();
+  let done = 0;
+  ui.hold(el, 1200, () => done++);
+  t.mock.timers.tick(500);
+  ui.release('enter');
+  assert.ok(!el.classList.has('holding'));
+  assert.equal(el.firstElementChild.style.transitionDuration, '', 'roll back with the CSS duration');
+  t.mock.timers.tick(5000);
+  assert.equal(done, 0);
+  ui.hold(el, 1200, () => done++);
+  ui.cancel();
+  assert.ok(!el.classList.has('holding') && ui.busy());
+  t.mock.timers.tick(5000);
+  assert.equal(done, 0);
+  const other = fakeHold();
+  ui.hold(el, 1200, () => done++);
+  ui.hold(other, 1200, () => done += 10);          // a new hold replaces the old one
+  assert.ok(!el.classList.has('holding') && other.classList.has('holding'));
+  t.mock.timers.tick(1200);
+  assert.equal(done, 10);
+});
+
+// app.js started on fakes: keydown/keyup listeners captured, one test screen on the stack.
+function startApp() {
+  const on = {}, root = { innerHTML: '', appendChild() {} }, toast = fakeEl();
+  const store = {}, body = fakeEl();
+  const KP = load(['xtream.js', 'keys.js', 'app.js', 'ui.js'], {
+    KP: { player: { setFit() {} }, db: { getMeta: () => new Promise(() => {}) } },
+    document: {
+      activeElement: null, body,
+      addEventListener: (type, fn) => { on[type] = fn; },
+      getElementById: (id) => (id === 'app' ? root : toast)
+    },
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }
+  });
+  KP.app.start();
+  const press = (type, keyCode) => on[type]({ keyCode, preventDefault() {} });
+  return { KP, toast, body, down: (c) => press('keydown', c), up: (c) => press('keyup', c) };
+}
+
+test('app: OK repeats of a hold never reach the screen, the keyup lets the next OK through', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { KP, down, up } = startApp();
+  const holdEl = fakeHold();
+  let enters = 0, done = 0, released = [];
+  KP.screens.t = () => ({
+    el: fakeEl(),
+    key: (act) => { if (act === 'enter') { enters++; KP.ui.hold(holdEl, 1200, () => done++); } return true; },
+    release: (act) => released.push(act)
+  });
+  KP.app.show('t');
+  down(13);
+  assert.equal(enters, 1);
+  down(13); down(13);                              // Tizen repeats while OK is held
+  assert.equal(enters, 1);
+  t.mock.timers.tick(1200);
+  assert.equal(done, 1);
+  down(13);                                        // still held after done
+  assert.equal(enters, 1, 'no restart on the screen');
+  down(40);
+  up(13);
+  assert.deepEqual(released, ['enter']);
+  assert.equal(KP.ui.busy(), false);
+  down(13);
+  assert.equal(enters, 2, 'a new press goes through');
+});
+
+test('app: leaving the screen cancels an unfinished hold, OK stays swallowed until released', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { KP, down, up } = startApp();
+  const holdEl = fakeHold();
+  let done = 0, enters = 0;
+  KP.screens.a = () => ({ el: fakeEl(), key: (act) => { if (act === 'enter') KP.ui.hold(holdEl, 1200, () => done++); return true; } });
+  KP.screens.b = () => ({ el: fakeEl(), key: (act) => { if (act === 'enter') enters++; return true; } });
+  KP.app.show('a');
+  down(13);
+  KP.app.push('b');
+  t.mock.timers.tick(5000);
+  assert.equal(done, 0);
+  assert.ok(!holdEl.classList.has('holding'));
+  down(13);
+  assert.equal(enters, 0);
+  up(13); down(13);
+  assert.equal(enters, 1);
+});
+
+test('app: toast escapes message and title, shows longer for longer text', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { KP, toast, body } = startApp();
+  assert.ok(toast.classList.has('glass'));
+  KP.app.toast('<img src=x onerror=alert(1)>', { title: '<img src=y onerror=alert(2)>' });
+  assert.ok(!toast.innerHTML.includes('<img'), toast.innerHTML);
+  assert.ok(toast.innerHTML.includes('&lt;img src=x') && toast.innerHTML.includes('&lt;img src=y'));
+  assert.ok(toast.innerHTML.includes('maintenant'));
+  KP.app.toast('Court');
+  assert.ok(!toast.innerHTML.includes('kp-note-tl'), 'no title row without a title');
+  assert.equal(KP.app.toastMs('Court'), 3200);
+  assert.equal(KP.app.toastMs('x'.repeat(50), 'Rappel'), 3000 + 40 * 56);
+  assert.equal(KP.app.toastMs('x'.repeat(500)), 8000, 'capped');
+  t.mock.timers.tick(3199);
+  assert.ok(toast.classList.has('on') && body.classList.has('toasting'), 'the clock steps aside while shown');
+  t.mock.timers.tick(1);
+  assert.ok(!toast.classList.has('on') && !body.classList.has('toasting'));
+});
