@@ -150,8 +150,7 @@ KP.screens.home = function () {
     strip.innerHTML = items.map(function (it) {
       var t = F.title(it.name).title;
       return '<div class="slot"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(t) + '</span>' +
-        (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) +
-        (F.ago(it.added) === 'Nouveau' ? '<span class="age">Nouveau</span>' : '') + '</span><span class="mark"></span></div>';
+        (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + '</span><span class="mark"></span></div>';
     }).join('');
     slots = Array.prototype.slice.call(strip.children);
   }

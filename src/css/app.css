@@ -118,8 +118,6 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .poster{position:relative;display:block;width:150px;height:225px;border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 30% 18%,#6f8a96 0%,#2c3c46 52%,#0f161b 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);transition:transform var(--t-mid) var(--spring)}
 .poster img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
 .pt{position:absolute;left:12px;right:12px;bottom:14px;font-size:24px;line-height:28px;font-weight:600;overflow-wrap:break-word;color:rgba(255,255,255,.94)}
-/* Bottom left: the top right corner holds the rating (.rchip), and both do not fit on a 150px poster. */
-.age{position:absolute;bottom:8px;left:8px;height:30px;box-sizing:border-box;padding:0 8px;border-radius:9px;display:flex;align-items:center;font-size:18px;font-weight:600;color:#f1f1f6;background:rgba(13,14,18,.72)}
 .mark{width:48px;height:4px;border-radius:2px}
 .slot.now .mark{background:#f4f4f8}
 .slot.now .poster{box-shadow:0 0 0 3px rgba(244,244,248,.55),0 16px 36px rgba(0,0,0,.5)}

@@ -12,8 +12,7 @@ KP.fmt = (function () {
     return { title: (m ? s.slice(0, m.index) : s).trim(), year: m ? m[1] : '' };
   }
 
-  // Age of a Unix time in seconds, short ("Hier", "3 j") or as a phrase ("arrivé hier"). The short form fits a
-  // 24 px badge on a 150 px poster, hence "Nouveau" rather than "Aujourd’hui".
+  // Age of a Unix time in seconds, short ("Hier", "3 j") or as a phrase ("arrivé hier", the home hero's kicker).
   function ago(sec, now) {
     if (!sec) return '';
     var days = Math.floor(((now || Date.now()) / 1000 - sec) / 86400);
