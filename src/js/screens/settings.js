@@ -239,6 +239,10 @@ KP.screens.settings = function () {
     list.push({ label: 'Couleur', items: P.COLORS.map(function (c, i) {
       return { text: c[1], on: e.color === i, run: function () { saved(P.update(e.id, { color: i })); } };
     }) });
+    list.push({ label: 'Image du profil', sub: 'Choisie ci-dessous ; « Initiale » garde la lettre sur la couleur.', value: '' });
+    list.push({ cats: true, items: [{ text: 'Initiale', on: !e.avatar, run: function () { saved(P.update(e.id, { avatar: '' })); } }].concat(P.AVATARS.map(function (a) {
+      return { text: a, img: P.avatarUrl(a), on: e.avatar === a, run: function () { saved(P.update(e.id, { avatar: a })); } };
+    })) });
     list.push({ label: 'Type de profil', sub: 'Un profil Enfant ne voit pas les catégories verrouillées.', seg: true, items: [[false, 'Adulte'], [true, 'Enfant']].map(function (o) {
       return { text: o[1], on: e.child === o[0], run: function () { saved(P.update(e.id, { child: o[0], lock: o[0] ? false : e.lock })); } };
     }) });
@@ -339,7 +343,13 @@ KP.screens.settings = function () {
   }
 
   function lab(r) { return '<span class="lab"><span>' + esc(r.label) + '</span>' + (r.sub ? '<span class="c3 small">' + esc(r.sub) + '</span>' : '') + '</span>'; }
-  function chips(r) { return r.items.map(function (it) { return '<button class="cat' + (it.on ? ' on' : '') + '">' + esc(it.text) + '</button>'; }).join(''); }
+  // An item with `img` is a round picture (profile avatars); its text names it for screen readers.
+  function chips(r) {
+    return r.items.map(function (it) {
+      return it.img ? '<button class="cat pav' + (it.on ? ' on' : '') + '" aria-label="' + esc(it.text) + '"><img src="' + esc(it.img) + '" alt=""></button>' :
+        '<button class="cat' + (it.on ? ' on' : '') + '">' + esc(it.text) + '</button>';
+    }).join('');
+  }
   // A chip grid read or changed after the render: only that row is redrawn, so a segment thumb still sliding keeps going.
   function fill(r) {
     var box = rowEl(r);

@@ -89,6 +89,12 @@ test('migration: the data saved before profiles is profile 1’s, and a second p
 
   const p2 = P.create('Léa');
   assert.equal(p2.id, 2);
+  assert.equal(p2.avatar, '', 'a new profile shows its initial');
+  assert.equal(P.update(2, { avatar: 'panda' }), true);
+  assert.equal(P.list()[1].avatar, 'panda');
+  assert.equal(P.avatarUrl('panda'), 'img/avatars/panda.jpg');
+  P.update(2, { avatar: '../x' });
+  assert.equal(P.list()[1].avatar, '', 'an unknown picture name is dropped when read back');
   assert.equal(P.activate(2), true);
   assert.equal(A.load('watched'), null, 'profile 2 starts with nothing watched');
   assert.equal(A.load('recentLive'), null);

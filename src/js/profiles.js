@@ -1,5 +1,5 @@
 // Profiles ("Qui regarde ?") and the parental code. Everything stays on the TV, in localStorage `kp.profiles`:
-// { list: [{ id, name, color, child, lock }], active, next, pin: { salt, hash } | null, locks: { live, vod, series } }.
+// { list: [{ id, name, color, avatar, child, lock }], active, next, pin: { salt, hash } | null, locks: { live, vod, series } }.
 // Profile 1 is the owner's first profile and keeps the storage names that predate profiles, so existing data is
 // its data without any copy. Profile n > 1 reads and writes `kp.p<n>.<key>`, and `p<n>.` before its IndexedDB keys.
 // A child profile (child: true) never sees the locked categories, nor a title listed in one of them.
@@ -11,6 +11,8 @@ KP.profiles = (function () {
   // Per-profile data keys (app.js load/save) and settings (app.js settings/setSetting). The rest stays shared.
   var SCOPED = ['recentLive', 'prevLive', 'liveCustom', 'recentSearches', 'hiddenTitles', 'watched', 'subOffset', 'reminders'];
   var PSET = ['lastLive', 'liveCat'];
+  // Pictures in img/avatars/ (see its README); '' shows the initial on the profile's colour.
+  var AVATARS = ['renard', 'astronaute', 'chat', 'robot', 'panda', 'dino', 'hibou', 'pieuvre'];
   var COLORS = [['#6f86a8', 'Bleu'], ['#a8786f', 'Brique'], ['#6fa881', 'Vert'], ['#946fa8', 'Mauve'], ['#a89a6f', 'Sable'], ['#6fa3a8', 'Lagon']];
 
   function getItem(k) { try { return self.localStorage.getItem('kp.' + k); } catch (e) { return null; } }
@@ -25,9 +27,9 @@ KP.profiles = (function () {
       var id = p && Number(p.id);
       if (!(id > 0) || id % 1 || seen[id]) return;
       seen[id] = true;
-      list.push({ id: id, name: String(p.name || 'Profil ' + id).slice(0, 24), color: Number(p.color) % COLORS.length || 0, child: p.child === true, lock: p.lock === true });
+      list.push({ id: id, name: String(p.name || 'Profil ' + id).slice(0, 24), color: Number(p.color) % COLORS.length || 0, avatar: AVATARS.indexOf(p.avatar) >= 0 ? p.avatar : '', child: p.child === true, lock: p.lock === true });
     });
-    if (!seen[1]) list.unshift({ id: 1, name: 'Principal', color: 0, child: false, lock: false });
+    if (!seen[1]) list.unshift({ id: 1, name: 'Principal', color: 0, avatar: '', child: false, lock: false });
     var next = Math.max.apply(null, list.map(function (p) { return p.id + 1; }).concat([Number(o.next) || 0]));
     var pin = o.pin && typeof o.pin.salt === 'string' && typeof o.pin.hash === 'string' ? { salt: o.pin.salt, hash: o.pin.hash } : null;
     var locks = {};
@@ -90,7 +92,7 @@ KP.profiles = (function () {
     if (s.list.length >= MAX) return null;
     var used = s.list.map(function (p) { return p.color; }), color = 0;
     while (used.indexOf(color) >= 0 && color < COLORS.length - 1) color++;
-    var p = { id: s.next, name: String(name || 'Profil ' + (s.list.length + 1)), color: color, child: false, lock: false };
+    var p = { id: s.next, name: String(name || 'Profil ' + (s.list.length + 1)), color: color, avatar: '', child: false, lock: false };
     s.list.push(p);
     s.next++;
     return write(s) ? p : null;
@@ -262,6 +264,7 @@ KP.profiles = (function () {
   }
 
   function color(p) { return (COLORS[p && p.color] || COLORS[0])[0]; }
+  function avatarUrl(name) { return name ? 'img/avatars/' + name + '.jpg' : ''; }
   function isChild() { return active().child; }
 
   // Whether opening profile id asks for the code. A protected profile always does; with a child profile in the
@@ -276,7 +279,7 @@ KP.profiles = (function () {
   }
 
   return {
-    MAX: MAX, SCOPED: SCOPED, PSET: PSET, COLORS: COLORS,
+    MAX: MAX, SCOPED: SCOPED, PSET: PSET, COLORS: COLORS, AVATARS: AVATARS, avatarUrl: avatarUrl,
     state: state, list: list, active: active, keyFor: keyFor, dbPrefix: dbPrefix, settingsKey: settingsKey, settingsView: settingsView,
     create: create, update: update, remove: remove, activate: activate, color: color,
     sha256: sha256, hashPin: hashPin, validPin: validPin, hasPin: hasPin, setPin: setPin, clearPin: clearPin, check: check,

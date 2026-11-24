@@ -9,6 +9,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `README.md` | This file |
 | `config.xml` | Tizen manifest: app id `KubPlay001.KubePlayer`, TV privileges (internet, avplay, productinfo, inputdevice), CSP (architecture §6) |
 | `index.html`, `icon.png` | The app's single page and its icon |
+| `img/avatars/` | Profile pictures to pick from (256×256 JPEG); see its README |
 | `css/app.css` | Style E from `docs/design/maquettes`, 1920×1080, within the Tizen 6.5 CSS floor |
 | `css/glass.css` | Liquid Glass foundation, loaded right after `app.css`: motion tokens, `.glass` / `.glass-video` / `.glass-menu`, notification toast, rail puck, screen enter, and the `.kp-*` controls (switch, segments, progress, slider, skeleton, empty state, marquee, hold, PIN slots, live dot, sheen, scroll edge) |
 | `css/player.css`, `css/live.css`, `css/catalog.css`, `css/system.css` | Styles of each area added in the parity sprint (`docs/sprints/orchestration-parity.md`); they may override `app.css` |

@@ -9,7 +9,8 @@ KP.screens.profiles = function (arg) {
   var el = document.createElement('div');
   el.className = 'scr prf-who';
   el.innerHTML = '<div class="halo1" aria-hidden="true"></div><h1 class="prf-h">Qui regarde ?</h1><div class="prf-tiles">' + list.map(function (p) {
-    return '<button class="prf-tile"><span class="prf-av kp-sheen" style="background-color:' + P.color(p) + '">' + esc(p.name.charAt(0).toUpperCase()) + '</span>' +
+    var face = p.avatar ? 'background-image:url(' + P.avatarUrl(p.avatar) + ')">' : 'background-color:' + P.color(p) + '">' + esc(p.name.charAt(0).toUpperCase());
+    return '<button class="prf-tile"><span class="prf-av kp-sheen" style="' + face + '</span>' +
       '<span class="prf-name">' + esc(p.name) + '</span><span class="c3 prf-tag">' +
       (p.child ? 'Enfant' : P.needsPin(p.id, !!opt.start) ? KP.icons.lock + 'Code' : '') + '</span></button>';
   }).join('') + '</div><p class="c3 prf-hint">' + (opt.start ? 'Retour : quitter' : 'Retour : annuler') + '</p>';
