@@ -302,7 +302,7 @@ KP.catlib = (function () {
   // The panel's rating as a badge in the poster's top right corner; none for a missing one or a fake 10 (TOP_MAX).
   function rateChip(r) {
     r = Number(r) || 0;
-    return r > 0 && r < TOP_MAX ? '<span class="rchip">' + String(Math.round(r * 10) / 10).replace('.', ',') + '</span>' : '';
+    return r > 0 && r < TOP_MAX ? '<span class="pscore">' + String(Math.round(r * 10) / 10).replace('.', ',') + '</span>' : '';
   }
   // The tick drawn on a watched poster or episode.
   var TICK = '<span class="tick" aria-label="Vu">' + ico.check + '</span>';
