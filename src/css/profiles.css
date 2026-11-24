@@ -14,6 +14,11 @@
 /* Réglages › Profils: avatar choices in the chip grid. */
 .settings .cat.pav{width:96px;height:96px;padding:0;border-radius:50%;overflow:hidden}
 .settings .cat.pav img{display:block;width:100%;height:100%}
+/* The chosen picture wears a gold ring; the focused one is lifted with a white ring (both outside: the img hides inset shadows). */
+.settings .cat.pav,.settings .cat.pav.on{background:none;box-shadow:none;transition:transform var(--t-fast,.15s) ease}
+.settings .cat.pav.on{box-shadow:0 0 0 4px #f5c518}
+.settings .cat.pav.focus,.settings .cat.pav.on.focus{background:none;transform:scale(1.08);box-shadow:0 0 0 5px #fff,0 14px 30px rgba(0,0,0,.55)}
+.settings .cat.pav.on.focus{box-shadow:0 0 0 4px #f5c518,0 0 0 8px #fff,0 14px 30px rgba(0,0,0,.55)}
 .prf-tile.focus{transform:translateY(-16px) scale(1.08);color:#f6f6fa}
 .prf-tile.focus .prf-av{box-shadow:0 0 0 6px #f4f4f8,0 24px 56px rgba(0,0,0,.6),0 0 64px rgba(255,255,255,.16)}
 
