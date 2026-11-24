@@ -280,3 +280,38 @@ test('stream info: avplay extra_info strings parsed, bandwidth read, missing fie
   assert.equal(av.subPos, -500);
   player.stop();
 });
+
+test('external subtitles and the quality cap are set in IDLE, before prepare; a firmware refusing them still plays', () => {
+  const { player, av } = setup();
+  const order = [];
+  const open = av.open;
+  av.open = (u) => { open(u); order.push('open'); };
+  av.setStreamingProperty = (k, v) => order.push(['prop', k, v, av.st]);
+  av.setExternalSubtitlePath = (p) => order.push(['sub', p, av.st]);
+  const prep = av.prepareAsync;
+  av.prepareAsync = (ok, ko) => { order.push('prepare'); prep(ok, ko); };
+  player.open('http://x/movie/u/p/1.m3u8', { adaptive: 'BITRATES=0~4000|STARTBITRATE=HIGHEST', subtitlePath: '/tmp/kp-sub-1.srt' });
+  assert.deepEqual(order, ['open', ['prop', 'ADAPTIVE_INFO', 'BITRATES=0~4000|STARTBITRATE=HIGHEST', 'IDLE'], ['sub', '/tmp/kp-sub-1.srt', 'IDLE'], 'prepare']);
+  av.setExternalSubtitlePath = () => { throw new Error('NotSupportedError'); };
+  player.open('http://x/movie/u/p/2.mkv', { subtitlePath: '/tmp/x.srt' });
+  av.prepares[1].ok();
+  assert.equal(player.state(), 'playing');
+  player.stop();
+});
+
+test('picture subtitles (type 1) and binary text never reach the screen as text', () => {
+  const { player, av } = setup();
+  const subs = [];
+  player.on('subtitle', (s) => subs.push(JSON.parse(JSON.stringify(s))));
+  player.open('V');
+  av.prepares[0].ok();
+  av.listener.onsubtitlechange(2000, 'Bonjour', 0);
+  av.listener.onsubtitlechange(3000, '\u0000\u0001\u0089PNG', 1);
+  av.listener.onsubtitlechange(1000, 'x\u0003\u0010y');
+  assert.deepEqual(subs, [
+    { text: 'Bonjour', ms: 2000, image: false },
+    { text: '', ms: 3000, image: true },
+    { text: '', ms: 1000, image: true }
+  ]);
+  player.stop();
+});

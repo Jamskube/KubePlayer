@@ -47,10 +47,19 @@ KP.player = (function () {
 
   // Off-TV stand-in exposing the subset of the avplay API this module uses, over an HTML5 <video>.
   function videoBackend(doc) {
-    var v = doc.createElement('video'), L = {}, st = 'NONE';
+    var v = doc.createElement('video'), L = {}, st = 'NONE', tr = null, shift = 0, shifted = 0;
     v.setAttribute('style', 'position:fixed;top:0;left:0;width:100%;height:100%;background:#000;z-index:-1;');
     doc.body.insertBefore(v, doc.body.firstChild);
-    function call(name, arg) { if (L[name]) L[name](arg); }
+    function call(name, arg, arg2) { if (L[name]) L[name](arg, arg2); }
+    // External subtitles (a WebVTT blob URL here, a local .srt path on avplay): a hidden <track> whose cues are
+    // handed to onsubtitlechange like avplay does, so the app draws them with its own style and offset.
+    function dropTrack() { if (tr) { tr.track.oncuechange = null; v.removeChild(tr); tr = null; } }
+    function moveCues() {
+      var cues = tr && tr.track.cues, d = (shift - shifted) / 1000;
+      if (!cues || !cues.length || !d) return;
+      for (var i = 0; i < cues.length; i++) { cues[i].startTime = Math.max(0, cues[i].startTime + d); cues[i].endTime = Math.max(0, cues[i].endTime + d); }
+      shifted = shift;
+    }
     v.addEventListener('waiting', function () { call('onbufferingstart'); });
     v.addEventListener('playing', function () { call('onbufferingcomplete'); });
     v.addEventListener('timeupdate', function () { call('oncurrentplaytime', Math.floor(v.currentTime * 1000)); });
@@ -70,7 +79,7 @@ KP.player = (function () {
       },
       play: function () { st = 'PLAYING'; var p = v.play(); if (p && p.catch) p.catch(function () {}); },
       pause: function () { st = 'PAUSED'; v.pause(); },
-      stop: function () { v.oncanplay = v.onerror = null; v.pause(); v.removeAttribute('src'); v.load(); st = 'IDLE'; },
+      stop: function () { v.oncanplay = v.onerror = null; dropTrack(); v.pause(); v.removeAttribute('src'); v.load(); st = 'IDLE'; },
       close: function () { st = 'NONE'; },
       seekTo: function (ms, ok) { v.currentTime = ms / 1000; if (ok) ok(); },
       getState: function () { return st; },
@@ -81,7 +90,22 @@ KP.player = (function () {
       getTotalTrackInfo: function () { return []; },
       setSelectTrack: function () {},
       setSilentSubtitle: function () {},
-      setSubtitlePosition: function () {},
+      setStreamingProperty: function () {},
+      setExternalSubtitlePath: function (src) {
+        dropTrack();
+        shift = shifted = 0;
+        tr = doc.createElement('track');
+        tr.kind = 'subtitles';
+        tr.src = src;
+        v.appendChild(tr);
+        tr.track.mode = 'hidden';
+        tr.addEventListener('load', moveCues);
+        tr.track.oncuechange = function () {
+          var c = tr && tr.track.activeCues && tr.track.activeCues[0];
+          if (c) call('onsubtitlechange', Math.round((c.endTime - c.startTime) * 1000), c.text);
+        };
+      },
+      setSubtitlePosition: function (ms) { shift = Number(ms) || 0; moveCues(); },
       // What a <video> exposes: the picture size and how far ahead it has loaded; no codec, no bitrate.
       getCurrentStreamInfo: function () {
         return v.videoWidth ? [{ type: 'VIDEO', index: 0, extra_info: JSON.stringify({ Width: v.videoWidth, Height: v.videoHeight }) }] : [];
@@ -109,6 +133,13 @@ KP.player = (function () {
   function closeCurrent() {
     if (!av) return;
     try { if (av.getState() !== 'NONE') { av.stop(); av.close(); } } catch (e) { try { av.close(); } catch (e2) { /* nothing open */ } }
+  }
+
+  // avplay type 1 is a picture subtitle (DVB, PGS): its "text" is raw data, never shown. Control characters
+  // in a text cue mean the same.
+  function subtitleEvent(ms, text, type) {
+    var t = String(text == null ? '' : text), image = Number(type) === 1 || /[\u0000-\u0008\u000e-\u001f]/.test(t);
+    return { text: image ? '' : t, ms: Number(ms) || 0, image: image };
   }
 
   function stopWatch() { if (watch) { clearInterval(watch); watch = null; } }
@@ -178,6 +209,9 @@ KP.player = (function () {
       var r = opts.rect || { x: 0, y: 0, w: 1920, h: 1080 };
       p.setDisplayRect(r.x, r.y, r.w, r.h);
       applyFit(p);
+      // Both only in IDLE, before prepare (avplay reference). A firmware that refuses one still plays the stream.
+      if (opts.adaptive) { try { p.setStreamingProperty('ADAPTIVE_INFO', opts.adaptive); } catch (e) { /* no cap */ } }
+      if (opts.subtitlePath) { try { p.setExternalSubtitlePath(opts.subtitlePath); } catch (e) { /* no external subtitles */ } }
       p.setListener({
         onbufferingstart: guard(function () { if (state === 'playing') setState('buffering'); }),
         onbufferingcomplete: guard(function () { if (state === 'buffering') setState('playing'); }),
@@ -186,7 +220,7 @@ KP.player = (function () {
         onstreamcompleted: guard(function () { stopWatch(); gen++; closeCurrent(); setState('idle'); emit('ended'); }),
         onerror: guard(function (e) { fail(my, e); }),
         // avplay hands subtitle text to the app, which draws it: nothing shows on screen by itself.
-        onsubtitlechange: function (ms, text) { if (my === gen) emit('subtitle', { text: String(text || ''), ms: Number(ms) || 0 }); }
+        onsubtitlechange: function (ms, text, type) { if (my === gen) emit('subtitle', subtitleEvent(ms, text, type)); }
       });
       p.prepareAsync(guard(function () {
         try {
