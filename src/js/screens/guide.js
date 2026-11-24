@@ -95,7 +95,7 @@ KP.screens.guide = function (arg) {
     $('.g-now').hidden = nx < 0 || nx > x(w0 + SPAN);
     $('.g-now').style.transform = 'translateX(' + nx + 'px)';
     var ticks = '';
-    for (var t = w0; t < w0 + SPAN; t += HALF) ticks += '<span class="tick" style="left:' + x(t) + 'px">' + E.hhmm(t) + '</span>';
+    for (var t = w0; t < w0 + SPAN; t += HALF) ticks += '<span class="ltick"style="left:' + x(t) + 'px">' + E.hhmm(t) + '</span>';
     $('.g-ticks').innerHTML = ticks;
     $('.g-day').textContent = E.dayLabel(ft, now);
     info(fe, now, rem);
@@ -112,7 +112,7 @@ KP.screens.guide = function (arg) {
       return;
     }
     var k = E.kind(ch, e, now);
-    $('.g-when').textContent = F.title(ch.name).title + ' · ' + E.dayLabel(e.start, now) + ' · ' + E.hhmm(e.start) + ' – ' + E.hhmm(e.end) + (k === 'live' ? ' · en cours' : '');
+    $('.g-when').innerHTML = (k === 'live' ? '<span class="kp-live">EN DIRECT</span>' : '') + esc(F.title(ch.name).title + ' · ' + E.dayLabel(e.start, now) + ' · ' + E.hhmm(e.start) + ' – ' + E.hhmm(e.end));
     $('.g-title').textContent = e.title;
     $('.g-desc').textContent = e.desc;
     $('.g-act').textContent = k === 'live' ? 'OK : regarder' : k === 'replay' ? 'OK : revoir (replay)' :
