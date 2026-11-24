@@ -49,7 +49,8 @@ KP.glassCat = {
   }
 };
 
-// A titled row of posters. set(list) with list = [{ title, sub, img, tick, logo, run }].
+// A titled row of posters. set(list) with list = [{ title, sub, img, tick, logo, run, type?, item? }]; focused() is the
+// focused entry.
 // key(act) returns false when the focus leaves upwards, 'down' downwards, 'left' past the first poster, else true.
 KP.posterRow = function (title) {
   'use strict';
@@ -91,7 +92,7 @@ KP.posterRow = function (title) {
     return true;
   }
 
-  return { el: el, set: set, paint: paint, key: key, has: function () { return list.length > 0; } };
+  return { el: el, set: set, paint: paint, key: key, has: function () { return list.length > 0; }, focused: function () { return list[idx]; } };
 };
 
 // Rows below a fiche's fold (Distribution, Titres similaires, Saga), one column. While row k has the focus the

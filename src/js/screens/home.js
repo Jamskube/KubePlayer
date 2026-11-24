@@ -34,6 +34,25 @@ KP.screens.home = function () {
   var more = [chRow, topVod, topSeries], decRows = [], mIdx = 0;
   more.forEach(function (r) { $('.more').appendChild(r.el); });
 
+  // The rows below the hero (Mieux notés, decades…) show their focused title behind the page once the focus rests;
+  // back in the hero row, the featured title's picture returns.
+  var artGen = 0;
+  function moreArt() {
+    clearTimeout(heroTimer);
+    var r = moreShown()[mIdx], x = zone === 'more' && r && r.focused();
+    if (!x || !x.item) return;
+    heroTimer = setTimeout(function () {
+      if (zone !== 'more') return;
+      var my = ++artGen;
+      C.setArt(art, x.item.icon, false, C.POSTER_WAIT_UP);
+      A.info(x.type, x.item.id).then(function (res) {
+        var inf = res.info || {}, bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
+        if (my !== artGen || zone !== 'more') return;
+        if (bd) C.setArt(art, bd, true); else C.setArt(art, x.item.icon, false, 0);
+      });
+    }, HERO_REST_MS);
+  }
+
   function paintHero(i, fade) {
     var it = items[i];
     if (!it) return;
@@ -79,7 +98,7 @@ KP.screens.home = function () {
     clearTimeout(timer);
     if (!rotate || items.length < 2) return;
     timer = setTimeout(function () {
-      paintHero((featured + 1) % items.length, true);
+      if (zone !== 'more') paintHero((featured + 1) % items.length, true);
       schedule();
     }, ROTATE_MS);
   }
@@ -103,7 +122,7 @@ KP.screens.home = function () {
 
   function card(type, it, w) {
     var y = C.year(it);
-    return { title: F.title(it.name).title, lang: KP.catlib.langTag(it.name), sub: y || '', rate: it.rating, img: it.icon,
+    return { type: type, item: it, title: F.title(it.name).title, lang: KP.catlib.langTag(it.name), sub: y || '', rate: it.rating, img: it.icon,
       tick: type === 'vod' && C.isWatched('vod', it.id, w), run: function () { A.push(type === 'vod' ? 'film' : 'serie', it); } };
   }
   // What the active profile may see (profiles.js: a child profile loses the locked categories).
@@ -277,11 +296,12 @@ KP.screens.home = function () {
       }
     } else if (zone === 'more') {
       var shown = moreShown(), res = shown[mIdx] ? shown[mIdx].key(act) : false;
-      if (res === false) { if (mIdx > 0) mIdx--; else { zone = items.length ? 'row' : 'acts'; idx.row = featured; } }
+      if (res === false) { if (mIdx > 0) mIdx--; else { zone = items.length ? 'row' : 'acts'; idx.row = featured; clearTimeout(heroTimer); artGen++; paintHero(featured, false); } }
       else if (res === 'down') mIdx = Math.min(shown.length - 1, mIdx + 1);
       else if (res === 'left') zone = 'rail';
     }
     paint();
+    if (zone === 'more') moreArt();
     return true;
   }
 
