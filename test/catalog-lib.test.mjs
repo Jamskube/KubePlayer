@@ -26,8 +26,6 @@ test('sort: récents by added, A-Z ignoring prefix and accents with digits first
   assert.deepEqual(C.sortItems(items, 'year').map((x) => x.id), [1, 2, 3, 4], 'undated last');
   assert.deepEqual(C.sortItems(items, 'rating').map((x) => x.id), [3, 4, 1, 2]);
   assert.deepEqual(items.map((x) => x.id), [1, 2, 3, 4], 'input untouched');
-  assert.equal(C.nextSort('rating'), 'recent');
-  assert.equal(C.sortLabel('az'), 'A-Z');
 });
 
 test('letter jump: next letter, start of the letter, previous letter, ends stay put', () => {

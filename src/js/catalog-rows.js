@@ -2,6 +2,53 @@
 // a fiche, and a small action menu opened with the Info key.
 var KP = self.KP || (self.KP = {});
 
+// Liquid Glass bits shared by the catalogue screens (glass.css primitives).
+KP.glassCat = {
+  // A poster or thumbnail with an image wears .kp-skel until the image loads or fails (then the title shows).
+  // load/error do not bubble: one capturing listener per screen covers every image it will ever hold. On error
+  // app.js has already removed the image (document capture runs first): the parent comes from the event path.
+  skel: function (root) {
+    function done(e) {
+      var p = e.composedPath()[1];
+      if (e.target.tagName === 'IMG' && p && p.classList) p.classList.remove('kp-skel');
+    }
+    root.addEventListener('load', done, true);
+    root.addEventListener('error', done, true);
+  },
+  // n grey posters (or episode thumbnails) standing for a row that is still loading.
+  skelRow: function (n, html) { var s = ''; for (var i = 0; i < n; i++) s += html; return s; },
+  // Returns set(el): el's text scrolls (KP.ui.marquee) and the previous one stops; set(null) stops it.
+  marquee: function () {
+    var cur = null;
+    return function (el) {
+      if (el === cur) return;
+      if (cur) KP.ui.marquee(cur, false);
+      cur = el;
+      if (el) KP.ui.marquee(el, true);
+    };
+  },
+  // Ambient tint of a fiche: its .tint layer takes the poster's colour once sampled (catalog-lib.js
+  // posterTint); without one the fiche keeps its usual look. Never waited for.
+  tint: function (root, url) {
+    KP.catlib.posterTint(url).then(function (c) {
+      if (!c) return;
+      var t = root.querySelector('.tint'), rgb = c.join(',');
+      t.style.background = 'radial-gradient(70% 80% at 20% 30%,rgba(' + rgb + ',.30) 0%,rgba(' + rgb + ',.10) 55%,rgba(' + rgb + ',0) 100%)';
+      t.classList.add('on');
+    });
+  },
+  // A rating label ("IMDb 9,3/10", omdb.js labels) as a small glass chip: source dimmed, score bright.
+  rating: function (label) {
+    // The score starts at the first digit after a space: "Rotten Tomatoes" | "93 %".
+    var esc = KP.app.esc, m = /^(.*?) (\d.*)$/.exec(String(label));
+    return '<span class="rchip">' + (m ? '<span>' + esc(m[1]) + '</span>' + esc(m[2]) : esc(String(label))) + '</span>';
+  },
+  // .kp-empty: icon (KP.icons markup), then title and help, both already escaped.
+  empty: function (icon, title, help) {
+    return '<div class="kp-empty"><span class="kp-empty-ic">' + icon + '</span><b>' + title + '</b><span>' + help + '</span></div>';
+  }
+};
+
 // A titled row of posters. set(list) with list = [{ title, sub, img, tick, logo, run }].
 // key(act) returns false when the focus leaves upwards, 'down' downwards, 'left' past the first poster, else true.
 KP.posterRow = function (title) {
@@ -11,16 +58,16 @@ KP.posterRow = function (title) {
   el.className = 'castrow prow';
   el.hidden = true;
   el.innerHTML = '<h2 class="h2"></h2><div class="strip"></div>';
-  var strip = el.querySelector('.strip'), list = [], cards = [], idx = 0;
+  var strip = el.querySelector('.strip'), list = [], cards = [], idx = 0, mq = KP.glassCat.marquee();
   el.querySelector('.h2').innerHTML = title;
 
   function set(l, heading) {
     list = l || [];
     if (heading) el.querySelector('.h2').innerHTML = heading;
     strip.innerHTML = list.map(function (x) {
-      return '<div class="slot' + (x.logo ? ' chl' : '') + '"><span class="poster"><span class="pt">' + esc(x.title) + '</span>' +
+      return '<div class="slot' + (x.logo ? ' chl' : '') + '"><span class="poster kp-sheen' + (x.img ? ' kp-skel' : '') + '"><span class="pt">' + esc(x.title) + '</span>' +
         (x.img ? '<img src="' + esc(x.img) + '" alt="">' : '') + (x.tick ? KP.catlib.TICK : '') + '</span>' +
-        '<span class="pn">' + esc(x.title) + '</span>' + (x.sub ? '<span class="c3 pr">' + esc(x.sub) + '</span>' : '') + '</div>';
+        '<span class="pn kp-marquee"><span>' + esc(x.title) + '</span></span>' + (x.sub ? '<span class="c3 pr">' + esc(x.sub) + '</span>' : '') + '</div>';
     }).join('');
     cards = Array.prototype.slice.call(strip.children);
     idx = Math.min(idx, Math.max(0, list.length - 1));
@@ -29,6 +76,7 @@ KP.posterRow = function (title) {
 
   function paint(on) {
     A.focus(cards, on ? idx : -1);
+    mq(on && cards[idx] ? cards[idx].querySelector('.kp-marquee') : null);
     var w = list[0] && list[0].logo ? LOGO_W : CARD_W, n = Math.floor(1728 / w);
     strip.style.transform = 'translateX(' + -Math.max(0, Math.min(idx - Math.floor(n / 2), list.length - n)) * w + 'px)';
   }
@@ -54,13 +102,17 @@ KP.sheetRows = function (root, rows) {
   var box = document.createElement('div');
   box.className = 'below';
   rows.forEach(function (r) { box.appendChild(r.el); });
-  root.appendChild(box);
+  // Before the top edge and the clock, so lifted rows pass under them.
+  var edge = root.querySelector('.kp-edge');
+  if (edge && edge.parentNode === root) root.insertBefore(box, edge); else root.appendChild(box);
   var cur = 0;
 
   function shown() { return rows.filter(function (r) { return r.has(); }); }
   function lift(k) {
     var y = k < 0 ? '' : 'translateY(' + -(LIFT + k * ROW_H) + 'px)';
     Array.prototype.forEach.call(root.querySelectorAll(MOVED), function (e) { e.style.transform = y; });
+    // The lifted fiche fades under the top edge (.kp-edge, catalog.css).
+    root.classList.toggle('scrolled', k >= 0);
   }
   function paint(on) {
     var s = shown();

@@ -9,7 +9,7 @@ KP.cast = function (kind, tmdbId) {
   el.className = 'castrow';
   el.hidden = true;
   el.innerHTML = '<h2 class="h2">Distribution</h2><div class="strip"></div>';
-  var strip = el.querySelector('.strip'), people = [], cards = [], idx = 0;
+  var strip = el.querySelector('.strip'), people = [], cards = [], idx = 0, mq = KP.glassCat.marquee();
 
   function initials(name) {
     return String(name).split(/[\s-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
@@ -20,8 +20,8 @@ KP.cast = function (kind, tmdbId) {
     return KP.tmdb.cast(kind, tmdbId).then(function (list) {
       people = list;
       strip.innerHTML = list.map(function (p) {
-        return '<div class="slot"><span class="poster face">' + (p.photo ? '<img src="' + esc(p.photo) + '" alt="">' : '<span class="pt initials">' + esc(initials(p.name)) + '</span>') + '</span>' +
-          '<span class="pn">' + esc(p.name) + '</span><span class="c3 pr">' + esc(p.role) + '</span></div>';
+        return '<div class="slot"><span class="poster face kp-sheen' + (p.photo ? ' kp-skel">' + '<img src="' + esc(p.photo) + '" alt="">' : '"><span class="pt initials">' + esc(initials(p.name)) + '</span>') + '</span>' +
+          '<span class="pn kp-marquee"><span>' + esc(p.name) + '</span></span><span class="c3 pr">' + esc(p.role) + '</span></div>';
       }).join('');
       cards = Array.prototype.slice.call(strip.children);
       el.hidden = !list.length;
@@ -30,6 +30,7 @@ KP.cast = function (kind, tmdbId) {
 
   function paint(on) {
     A.focus(cards, on ? idx : -1);
+    mq(on && cards[idx] ? cards[idx].querySelector('.kp-marquee') : null);
     var shift = Math.max(0, Math.min(idx - 5, people.length - 10)) * CARD_W;
     strip.style.transform = 'translateX(' + -shift + 'px)';
   }

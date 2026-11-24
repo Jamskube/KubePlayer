@@ -12,14 +12,15 @@ KP.screens.search = function () {
   var el = document.createElement('div');
   el.className = 'scr search';
   el.innerHTML =
-    '<h1 class="page">Recherche</h1><div class="clock glass"></div>' +
-    '<div class="field"><span class="q"></span><span class="c3 cnt"></span></div>' +
+    '<h1 class="page">Recherche</h1>' +
+    '<div class="field"><span class="q"></span></div>' +
     '<div class="keys">' + KEYS.map(function (k) {
       return '<button class="key' + (k.length > 1 ? ' wide' : '') + '">' + (k === 'Effacer' ? I.erase + 'Effacer' : k) + '</button>';
     }).join('') + '</div>' +
     '<p class="c3 tip">Films, séries, chaînes, et programmes des chaînes déjà vues dans le Direct ou le guide. Les accents et les majuscules sont ignorés. Les chiffres de la télécommande s’écrivent aussi.</p>' +
-    '<section class="results"></section>' + rail.html;
+    '<section class="results"></section><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
+  KP.glassCat.skel(el);
   var keys = el.querySelectorAll('.key');
   var query = '', kIdx = 0, zone = 'keys', sec = 0, pos = 0, found = [], timer = null, gen = 0, stopClock = null;
   var indexes = {}, itemsByCat = {};
@@ -96,8 +97,8 @@ KP.screens.search = function () {
     $('.q').textContent = query || ' ';
     var typed = S.normalize(query).length >= 2;
     var total = typed ? found.reduce(function (n, r) { return n + r.total; }, 0) : 1;
-    $('.cnt').textContent = !total ? 'Aucun résultat' : '';
-    $('.results').innerHTML = '<div class="resin">' + found.map(function (r) {
+    $('.results').innerHTML = !total ? '<div class="sempty">' + KP.glassCat.empty(I.search, 'Aucun résultat', 'Rien ne contient « ' + esc(query.trim()) + ' ». Essayez moins de lettres.') + '</div>' :
+      '<div class="resin">' + found.map(function (r) {
       var html = '<h2 class="sec">' + r.title + (r.type === 'recent' ? '' : ' <span>' + r.total + '</span>') + '</h2>';
       if (r.type === 'recent') {
         return html + '<div class="hits col">' + r.list.map(function (q) {
@@ -117,7 +118,7 @@ KP.screens.search = function () {
         }).join('') + '</div>';
       }
       return html + '<div class="hits">' + r.list.map(function (it) {
-        return '<div class="hit item"><span class="poster"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
+        return '<div class="hit item"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
           (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + '</span><span class="rt">' + highlight(F.title(it.name).title) + '</span></div>';
       }).join('') + '</div>';
     }).join('') + '</div>';
@@ -132,8 +133,9 @@ KP.screens.search = function () {
     var groups = el.querySelectorAll('.hits');
     for (var g = 0; g < groups.length; g++) A.focus(groups[g].children, zone === 'results' && g === sec ? pos : -1);
     // Slides the results up just enough for the focused group to show in full.
-    var inner = $('.resin'), grp = groups[zone === 'results' ? sec : 0];
-    if (inner) inner.style.transform = 'translateY(' + -(grp ? Math.max(0, grp.offsetTop + grp.offsetHeight - 920) : 0) + 'px)';
+    var inner = $('.resin'), grp = groups[zone === 'results' ? sec : 0], dy = grp ? Math.max(0, grp.offsetTop + grp.offsetHeight - 920) : 0;
+    if (inner) inner.style.transform = 'translateY(' + -dy + 'px)';
+    el.classList.toggle('scrolled', dy > 0);
   }
 
   function type(k) {

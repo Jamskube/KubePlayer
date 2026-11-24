@@ -36,3 +36,31 @@
 .kmenu-box{width:640px;padding:48px 56px;border-radius:44px;display:flex;flex-direction:column;gap:16px;background:#14151b;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 30px 80px rgba(0,0,0,.6)}
 .kmenu-box h2{margin-bottom:12px;font-size:44px;line-height:52px;font-weight:400;letter-spacing:-.02em;color:#f6f6fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kmenu-box .btn{justify-content:flex-start}
+
+/* Liquid Glass (docs/sprints/orchestration-glass.md, row catalog). */
+/* Sort as a segmented control, as tall as the clock beside it. */
+.sortseg{padding:4px;border-radius:28px}
+.sortseg .kp-seg-thumb{height:48px;border-radius:24px}
+.sortseg .kp-seg-item{height:48px;padding:0 22px}
+/* A poster waiting for its image: grey sweep, no title over it; the sweep, not the brighter focus sheen. */
+.poster.kp-skel .pt{visibility:hidden}
+.poster.kp-skel::after{background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.12),rgba(255,255,255,0))}
+.ep .thumb.kp-skel{background:rgba(255,255,255,.07)}
+/* Rows below the fold sweep only once the page has scrolled to them (home.js and sheetRows set .scrolled). */
+.more .kp-skel::after,.below .kp-skel::after{animation:none}
+.scrolled>.more .kp-skel::after,.scrolled>.below .kp-skel::after{animation:kp-sweep 1.6s ease-in-out infinite}
+/* The card name scrolls (KP.ui.marquee): an overflowing line starts at the left, as a marquee needs. */
+.pn.kp-marquee.run{text-align:left}
+/* Fiche ambient tint from the poster (catalog-rows.js KP.glassCat.tint): fades in once sampled. */
+.tint{opacity:0;transition:opacity .6s var(--ease);pointer-events:none}
+.tint.on{opacity:1}
+/* Ratings (IMDb, Rotten Tomatoes, Metacritic, TMDB): small glass chips; no blur, rims only. */
+.rchip{display:inline-flex;align-items:center;gap:8px;height:36px;box-sizing:border-box;padding:0 14px;border-radius:18px;font-size:22px;line-height:28px;font-weight:600;color:#f6f6fa;white-space:nowrap;
+  background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.04) 100%),rgba(28,29,36,.55);box-shadow:inset 0 1px .5px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.08),0 6px 16px rgba(0,0,0,.3)}
+.rchip span{font-weight:500;color:#a4a6b2}
+.meta span svg{vertical-align:-2px}
+/* Top edge: shown while the page scrolls (home rows, lifted fiche, search results), under the clock. */
+.scr>.kp-edge{opacity:0;transition:opacity var(--t-mid) var(--ease)}
+.scrolled>.kp-edge{opacity:1}
+.search>.kp-edge{top:120px;left:856px;width:1064px;height:140px}
+.sempty{display:flex;justify-content:center;padding-top:200px}
