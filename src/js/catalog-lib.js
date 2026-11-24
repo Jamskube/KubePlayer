@@ -81,34 +81,61 @@ KP.catlib = (function () {
   }
 
   // The big picture behind a hero or a fiche: a landscape backdrop (wide) from 560px, else the poster whole on the
-  // right; either way its left edge is projected towards the screen's left like an ambilight, so it never stops short. The projection is the poster's left strip drawn
-  // into an 8x48 canvas and stretched by CSS: the upscaling is the blur, no filter on a large surface. Drawing an
-  // image needs no CORS (only reading pixels does), so any poster host works.
+  // right; either way its left edge is projected towards the screen's left like an ambilight, so it never stops
+  // short. The projection is the picture's left strip drawn into an 8x48 canvas and stretched by CSS: the upscaling
+  // is the blur, no filter on a large surface. Drawing an image needs no CORS (only reading pixels does).
+  // Two layers (picture + projection) cross-fade: the next picture loads unseen and fades in over the current one,
+  // so nothing flashes black or draws itself while loading. A poster waits first (POSTER_WAIT, longer while a
+  // picture is up: the panel answers in about a second): when the backdrop arrives in that time it goes straight
+  // in, without the poster showing for a moment. The latest call wins.
+  var POSTER_WAIT = 300, POSTER_WAIT_UP = 1200;
   function setArt(art, url, wide) {
-    art.style.backgroundImage = url ? 'url("' + encodeURI(url) + '")' : '';
-    art.className = wide ? 'art' : 'art poster-art';
-    var amb = art.parentNode.querySelector('.amb');
-    if (!amb) {
-      amb = document.createElement('canvas');
-      amb.className = 'amb';
-      amb.width = 8;
-      amb.height = 48;
-      art.parentNode.insertBefore(amb, art);
+    var box = art.parentNode, tok = box.kpTok = (box.kpTok || 0) + 1, slots = box.kpSlots;
+    if (!slots) {
+      var twin = art.cloneNode(false);
+      twin.style.backgroundImage = '';
+      box.insertBefore(twin, art.nextSibling);
+      slots = box.kpSlots = [art, twin].map(function (a) {
+        var c = document.createElement('canvas');
+        c.className = 'amb';
+        c.width = 8;
+        c.height = 48;
+        box.insertBefore(c, box.firstChild);
+        return { art: a, amb: c, url: '' };
+      });
+      box.kpLive = 0;
     }
-    amb.className = wide ? 'amb wide' : 'amb';
-    // The latest call wins: a poster that loads after the backdrop replaced it stays undrawn.
-    var my = amb.kpSrc = url || '';
-    if (!my) return;
-    var img = new Image();
-    img.onload = function () {
-      if (amb.kpSrc !== my) return;
-      var x = amb.getContext('2d');
-      x.clearRect(0, 0, 8, 48);
-      x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
-      amb.classList.add('on');
-    };
+    var live = slots[box.kpLive], next = slots[1 - box.kpLive];
+    if (!url) {
+      live.art.classList.remove('live');
+      live.amb.classList.remove('live');
+      live.url = '';
+      return;
+    }
+    if (live.url === url && live.art.classList.contains('live')) return;
+    var img = new Image(), loaded = false, failed = false, waited = !!wide;
+    function show() {
+      if (box.kpTok !== tok || !loaded || !waited) return;
+      next.art.style.backgroundImage = 'url("' + encodeURI(url) + '")';
+      next.art.className = 'art live' + (wide ? '' : ' poster-art');
+      next.amb.className = 'amb' + (wide ? ' wide' : '');
+      if (!failed) {
+        var x = next.amb.getContext('2d');
+        x.clearRect(0, 0, 8, 48);
+        x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
+        next.amb.classList.add('live');
+      }
+      next.url = url;
+      live.art.classList.remove('live');
+      live.amb.classList.remove('live');
+      box.kpLive = 1 - box.kpLive;
+    }
+    img.onload = function () { loaded = true; show(); };
+    img.onerror = function () { loaded = failed = true; show(); };
+    if (!waited) setTimeout(function () { waited = true; show(); }, live.url ? POSTER_WAIT_UP : POSTER_WAIT);
     img.src = url;
   }
+
 
   // In an A-Z list: dir > 0 goes to the first title of the next letter; dir < 0 to the start of the current
   // letter, or of the previous one when already there. Stays put at either end.
