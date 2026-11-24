@@ -10,6 +10,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `config.xml` | Tizen manifest: app id `KubPlay001.KubePlayer`, TV privileges (internet, avplay, productinfo, inputdevice), CSP (architecture §6) |
 | `index.html`, `icon.png` | The app's single page and its icon |
 | `css/app.css` | Style E from `docs/design/maquettes`, 1920×1080, within the Tizen 6.5 CSS floor |
+| `css/player.css`, `css/live.css`, `css/catalog.css`, `css/system.css` | Styles of each area added in the parity sprint (`docs/sprints/orchestration-parity.md`); they may override `app.css` |
 | `js/app.js` | `KP.app`: screen stack (only the top screen is in the DOM), remote keys and on-screen keyboard, toast, stored account and settings, API calls |
 | `js/icons.js` | `KP.icons`: the designs' stroke icons as SVG strings |
 | `js/screens/login.js` | Connexion: server, user, password; checks the account and reads the languages on offer |
@@ -39,6 +40,16 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/sync-worker.js` | Classic worker (`KP.sync`): auth with https/http fallback; `languages()` offers the languages found in the category lists; `run(account, env, langs)` downloads the chosen languages category by category (2 at a time, whole lists when no language is given or the panel ignores `category_id`), keeps titles by prefix then category, merges same-name categories, writes in one transaction |
 | `js/player.js` | `KP.player`: single avplay instance (HTML5 `<video>` off-TV), generation token, 300 ms zap debounce, suspend/restore, stall watchdog, tracks, picture format (`setFit`: auto / bars / fill) |
 | `js/keys.js` | `KP.keys`: Tizen key codes, `registerKey`, keyboard stand-ins for Chrome |
+| `js/sys-errors.js` | `KP.errlog`: window errors and unhandled rejections kept in `errors` (30 at most), Xtream credentials and query strings masked; shown in Réglages > À propos |
+| `js/sys-backup.js` | `KP.backup`: backup and restore as JSON (Tizen Téléchargements, Chrome download/upload), secrets left out unless confirmed, restored values checked against their expected types |
+| `js/sys-boot.js` | `KP.sys`: at start, expiry warning (7 days, once a day) and "Reprendre {chaîne} ?" offer; screensaver after `screensaverMin` idle minutes |
+| `js/catalog-lib.js` | `KP.catlib`, pure: category sort and letter jump, watched marks, hidden titles and categories, home rows (best rated, decades), TMDB id to catalogue versions |
+| `js/catalog-rows.js` | `KP.posterRow`, `KP.sheetRows`, `KP.sheetExtras`: poster rows under a sheet (similar titles, saga), TMDB extras of a sheet (age rating, vote), the Info menu `KP.catmenu` |
+| `js/live-epg.js` | `KP.liveEpg`: guide data shared by Direct, the guide and Recherche: memoised requests, `epgOffsetMin`, programme search, grid slicing, replay arguments |
+| `js/live-custom.js` | `KP.liveCustom`: personal groups, pinned, hidden and renamed channels (`liveCustom`) |
+| `js/live-reminders.js` | `KP.reminders`: programme reminders, toast when the programme starts, OK opens the channel |
+| `js/screens/guide.js` | Guide TV grid: channels × hours over several days, replay of past programmes on archive channels, reminders on future ones |
+| `js/player-logic.js` | `KP.playerLogic`, pure: end time, sleep timer, `recentLive`, subtitle offset, timeshift replay, TMDB versions, intro segments (TheIntroDB), audio track by language |
 
 ## Dependencies
 - Internal: `sync-worker.js` loads `xtream.js`, `search.js`, `db.js`, `lang.js`, `names.js`

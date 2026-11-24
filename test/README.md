@@ -20,6 +20,13 @@ Never run a bare `node --test` at the root: its default glob also matches the th
 | `trailer.test.mjs` | Trailer order (French trailer, French teaser, English trailer, official first; clips and other sites out), TMDB ids before the panel's, no key or a TMDB failure leaves the panel's id |
 | `tmdb.test.mjs` | Cast of a film (credits, 15 at most) and a series (aggregate_credits, first role), answers kept in memory, an actor's titles once each and newest first, TMDB id kept on items and in the search index |
 | `syntax.test.mjs` | Guard: no `?.`, `??`, `import`/`export` in `src/js`, with witnesses for the scanner |
+| `sys-system.test.mjs` | Backup round trip with and without secrets, hostile backup file, error log masking, expiry once a day, screensaver timing, key mapping, colour shortcuts, start-up offer guards |
+| `catalog-lib.test.mjs` | Sort and letter jump, watched rules (up to here skips specials), hidden titles and categories, best rated and decade rows, versions by TMDB id, similar and saga kept to the catalogue, age rating BE then FR then US |
+| `catalog-watched.test.mjs` | A resume saved at 95 % or more marks the film or episode watched (in-memory IndexedDB) |
+| `live-epg.test.mjs` | Guide offset, memoised requests and late failures, programme search ranking, grid slicing, replay arguments |
+| `live-custom.test.mjs` | Channel order with groups, pinned, hidden and renamed channels |
+| `live-reminders.test.mjs` | Reminder scheduling, toast and OK, 50-reminder limit, failed save |
+| `player-logic.test.mjs` | End time, sleep timer, `recentLive`, subtitle offset storage, replay URL and seek, previous/next episode, versions, intro segments, audio track choice |
 
 ## Dependencies
 - Internal: `src/js/*.js`, `tools/mock-xtream.mjs`

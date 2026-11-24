@@ -19,3 +19,8 @@ Third-party code copied or adapted into KubePlayer. Only MIT-licensed sources (a
 - License: MIT
 - Copyright (c) 2026 Chouette TV contributors
 - Used in: `src/js/player.js`: playback generation token that wraps every avplay callback and drops those of an abandoned stream (`app/js/player.js`).
+
+## TheIntroDB
+- URL: https://api.theintrodb.org
+- Licence: public API, free, no key (30 requests per 10 s)
+- Used in: `src/js/screens/watch.js` and `src/js/player-logic.js`: intro and recap segments of an episode by TMDB id, season and episode. No code copied.
