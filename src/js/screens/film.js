@@ -101,6 +101,8 @@ KP.screens.film = function (it) {
     el: el,
     enter: function () {
       stopClock = A.clock(el);
+      // Watching to the end marks the film watched (db.js): back from the player the button must say so.
+      seen = C.isWatched('vod', it.id);
       Promise.all([
         KP.db.resume.get('vod', it.id), KP.db.favs.has('vod', it.id), A.info('vod', it.id), C.versions('vod', it)
       ]).then(function (r) {

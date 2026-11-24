@@ -20,7 +20,7 @@ KP.screens.actor = function (who) {
       var p = r[0], maps = { vod: r[1], series: r[2] }, langs = r[3] && r[3].langs;
       // One card per work; it opens the version in the owner's first synced language (FR-16).
       works = p.works.map(function (w) {
-        var vs = maps[w.kind][w.tmdb], v = vs && C.pickVersion(vs, langs);
+        var vs = C.shownVersions(w.kind, maps[w.kind][w.tmdb] || []), v = vs.length && C.pickVersion(vs, langs);
         return v ? { w: w, hit: { type: w.kind, id: v.id, cat: v.cat } } : null;
       }).filter(Boolean);
       if (!who.photo && p.photo) $('.face').innerHTML = '<img src="' + esc(p.photo) + '" alt="">';

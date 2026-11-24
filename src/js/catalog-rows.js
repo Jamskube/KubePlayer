@@ -113,10 +113,10 @@ KP.sheetExtras = function (type, root) {
     Promise.all([KP.tmdb.details(type, tmdbId), C.tmdbMap(type)]).then(function (r) {
       var d = r[0], map = r[1];
       onDetails(d);
-      similar.set(cards(C.inCatalog(d.similar, map, tmdbId)));
+      similar.set(cards(C.inCatalog(d.similar, map, tmdbId, C.hiddenTitles(type))));
       if (d.collection) {
         KP.tmdb.collection(d.collection.id).then(function (c) {
-          saga.set(cards(C.inCatalog(c.parts, map, tmdbId)), 'Saga <span class="c3">· ' + esc(c.name || d.collection.name) + '</span>');
+          saga.set(cards(C.inCatalog(c.parts, map, tmdbId, C.hiddenTitles(type))), 'Saga <span class="c3">· ' + esc(c.name || d.collection.name) + '</span>');
         }, function () { /* no saga row */ });
       }
     }, function () { /* TMDB unreachable: the fiche keeps the server's data */ });

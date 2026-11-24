@@ -9,7 +9,7 @@ function lib(store = {}, settings = {}) {
     save: (k, v) => { store[k] = v; return true; },
     settings: () => settings
   };
-  return { C: KP.catlib, store };
+  return { C: KP.catlib, store, KP };
 }
 const names = (l) => l.map((x) => x.name);
 
@@ -52,6 +52,28 @@ test('watched: mark, up to here across seasons, unmark; missing key reads as not
   C.setWatched(['episode:12'], false);
   assert.deepEqual(Object.keys(store.watched).sort(), ['episode:11', 'episode:21']);
   assert.equal(C.isWatched('episode', 21), true);
+});
+
+test('vu jusqu’ici skips the specials (season 0) unless the episode is one', () => {
+  const { C } = lib();
+  const byS = { 0: [{ id: 1 }], 1: [{ id: 11 }, { id: 12 }] };
+  assert.deepEqual(plain(C.upToKeys(['0', '1'], byS, byS[1][0])), ['episode:11']);
+  assert.deepEqual(plain(C.upToKeys(['0', '1'], byS, byS[0][0])), ['episode:1']);
+});
+
+test('home rows skip hidden categories before deduplicating, and rescan when they change', async () => {
+  const settings = { hiddenCats: { vod: ['h'] } };
+  const { C, KP } = lib({}, settings);
+  let scans = 0;
+  const cats = { h: [{ id: 1, name: 'Both (1990)', rating: 9 }], v: [{ id: 1, name: 'Both (1990)', rating: 9 }, { id: 2, name: 'Other', rating: 5 }] };
+  KP.db = { getMeta: async () => ({ at: 1 }), eachCategory: async (type, fn) => { scans++; for (const c of ['h', 'v']) fn(cats[c], c); } };
+  const r = plain(await C.homeRows('vod'));
+  assert.deepEqual(r.top.map((x) => x.id + '@' + x.cat), ['1@v', '2@v'], 'kept through its visible category');
+  await C.homeRows('vod');
+  assert.equal(scans, 1, 'memoised');
+  settings.hiddenCats = {};
+  assert.equal(plain(await C.homeRows('vod')).top[0].cat, 'h');
+  assert.equal(scans, 2);
 });
 
 test('hidden titles toggle and hidden categories filter by id, whatever the id type', () => {
@@ -102,4 +124,6 @@ test('similar and saga titles kept to the catalogue, once each, without the titl
   const kept = C.inCatalog(works, map, 12);
   assert.deepEqual(kept.map((x) => x.w.tmdb), [11, 10]);
   assert.equal(kept[0].versions.length, 2);
+  const shown = C.inCatalog(works, map, 12, { 2: true, 1: true });
+  assert.deepEqual(shown.map((x) => x.w.tmdb + ':' + x.versions.map((v) => v.id)), ['11:3'], 'hidden versions and fully hidden works left out');
 });

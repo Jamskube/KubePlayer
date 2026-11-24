@@ -60,11 +60,13 @@ KP.catlib = (function () {
     return app().save('watched', m);
   }
   function epKey(e) { return 'episode:' + e.id; }
-  // Every episode before e in watching order (earlier seasons first), e included.
+  // Every episode before e in watching order (earlier seasons first), e included. Season 0 (specials) only
+  // when e is one of them.
   function upToKeys(seasons, byS, e) {
     var out = [];
     for (var s = 0; s < seasons.length; s++) {
       var list = byS[seasons[s]] || [];
+      if (String(seasons[s]) === '0' && list.indexOf(e) < 0) continue;
       for (var k = 0; k < list.length; k++) {
         out.push(epKey(list[k]));
         if (list[k] === e) return out;
@@ -127,26 +129,28 @@ KP.catlib = (function () {
   // Computed once per sync with a cursor over the type's categories, then kept in localStorage (`homeRows`, a few
   // dozen titles) so later starts read it at once. ponytail: a save refused by a full localStorage only costs a rescan.
   var rowsMemo = {};
+  // The rows depend on the sync and on the hidden categories: a title listed in a hidden and a visible category
+  // must stay, so hidden categories are skipped during the scan, before titles are deduplicated.
   function homeRows(type) {
     return KP.db.getMeta().then(function (m) {
-      var at = m && m.at, memo = rowsMemo[type];
-      if (memo && memo.at === at) return memo.p;
-      var stored = app().load('homeRows') || {};
-      var p = stored.at === at && stored[type] ? Promise.resolve(stored[type]) : scanRows(type).then(function (r) {
+      var sig = JSON.stringify([m && m.at, Object.keys(hiddenCats(type)).sort()]), memo = rowsMemo[type];
+      if (memo && memo.sig === sig) return memo.p;
+      var stored = (app().load('homeRows') || {})[type];
+      var p = stored && stored.sig === sig ? Promise.resolve(stored.r) : scanRows(type).then(function (r) {
         var s = app().load('homeRows') || {};
-        if (s.at !== at) s = { at: at };
-        s[type] = r;
+        s[type] = { sig: sig, r: r };
         app().save('homeRows', s);
         return r;
-      });
-      rowsMemo[type] = { at: at, p: p };
+      }, function (e) { delete rowsMemo[type]; throw e; });
+      rowsMemo[type] = { sig: sig, p: p };
       return p;
     });
   }
   function scanRows(type) {
-    var acc = rowsAcc();
-    return KP.db.eachCategory(type, function (list, cat) { list.forEach(function (it) { acc.add(it, cat); }); })
-      .then(function () { return acc.result(); });
+    var acc = rowsAcc(), hidden = hiddenCats(type);
+    return KP.db.eachCategory(type, function (list, cat) {
+      if (!hidden[cat]) list.forEach(function (it) { acc.add(it, cat); });
+    }).then(function () { return acc.result(); });
   }
 
   // TMDB id → [{ id, cat, n }] (every version of a work in the synced catalogue, server order; n is the
@@ -197,27 +201,39 @@ KP.catlib = (function () {
     });
   }
   // TMDB works [{ tmdb, title, year, poster }] kept to those in the catalogue, each with its versions; selfId left out.
-  function inCatalog(works, map, selfId) {
+  // hidden: an id set (hiddenTitles); hidden versions go, and a work with no version left too.
+  function inCatalog(works, map, selfId, hidden) {
     var seen = {};
-    return works.filter(function (w) {
-      if (!map[w.tmdb] || String(w.tmdb) === String(selfId) || seen[w.tmdb]) return false;
-      return (seen[w.tmdb] = true);
-    }).map(function (w) { return { w: w, versions: map[w.tmdb] }; });
+    return works.map(function (w) {
+      if (!map[w.tmdb] || String(w.tmdb) === String(selfId) || seen[w.tmdb]) return null;
+      seen[w.tmdb] = true;
+      var vs = hidden ? map[w.tmdb].filter(function (v) { return !hidden[String(v.id)]; }) : map[w.tmdb];
+      return vs.length ? { w: w, versions: vs } : null;
+    }).filter(Boolean);
   }
 
   // The synced item behind an index row. The last few categories read stay in memory: a row of similar titles
   // often hits the same ones. ponytail: 4 categories; raise it if the TV has memory to spare.
+  // Keyed on the sync too, so a new sync never serves an old category; a failed read is not kept.
   var catCache = [];
   function item(type, v) {
-    var k = type + ':' + v.cat, hit = catCache.filter(function (c) { return c.k === k; })[0];
-    if (!hit) {
-      hit = { k: k, p: KP.db.getItems(type, v.cat) };
-      catCache.unshift(hit);
-      if (catCache.length > 4) catCache.pop();
-    }
-    return hit.p.then(function (list) {
+    return KP.db.getMeta().then(function (m) {
+      var k = (m && m.at) + ':' + type + ':' + v.cat, hit = catCache.filter(function (c) { return c.k === k; })[0];
+      if (!hit) {
+        hit = { k: k };
+        hit.p = KP.db.getItems(type, v.cat).catch(function (e) { catCache = catCache.filter(function (c) { return c !== hit; }); throw e; });
+        catCache.unshift(hit);
+        if (catCache.length > 4) catCache.pop();
+      }
+      return hit.p;
+    }).then(function (list) {
       return list.filter(function (it) { return String(it.id) === String(v.id); })[0] || null;
     });
+  }
+  // The versions of a work that are not hidden; [] when all are.
+  function shownVersions(type, versions, hidden) {
+    var h = hidden || hiddenTitles(type);
+    return versions.filter(function (v) { return !h[String(v.id)]; });
   }
 
   var ico = {
@@ -234,7 +250,7 @@ KP.catlib = (function () {
     watched: watched, isWatched: isWatched, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
-    buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
+    buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
     ico: ico, TICK: TICK
   };
 })();

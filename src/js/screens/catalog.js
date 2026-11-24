@@ -178,13 +178,24 @@ KP.screens.catalog = function (arg) {
     el: el,
     enter: function () {
       stopClock = A.clock(el);
-      // Back from a fiche: the title may have been hidden or marked watched there.
-      if (cats.length) { if (cats[catIdx] === FAV) openCat(catIdx); else { arrange(); paint(); } return; }
       KP.db.getCats(type).then(function (list) {
+        // Every entry re-reads the hidden categories (Réglages may have changed them) and keeps the open one if shown.
+        var was = cats[catIdx] && cats[catIdx].id, keep = -1;
         cats = [FAV].concat(C.without(list || [], C.hiddenCats(type)));
         chipRow.innerHTML = cats.map(function (c) {
           return '<button class="chip">' + (c === FAV ? I.heart : '') + esc(c.name) + '</button>';
         }).join('');
+        cats.forEach(function (c, i) { if (was != null && c.id === was) keep = i; });
+        if (keep >= 0) {
+          catIdx = chipIdx = keep;
+          if (cats[keep] === FAV) return openCat(keep);
+          // Back from a fiche: the title may have been hidden or marked watched there.
+          arrange();
+          $('.none').hidden = items.length > 0;
+          peek();
+          paint();
+          return;
+        }
         var start = 1;
         cats.forEach(function (c, i) { if (i > 0 && start === 1 && /nouveaut/i.test(c.name)) start = i; });
         chipIdx = start;
