@@ -70,8 +70,12 @@ KP.screens.serie = function (it) {
     for (var i = 0; i < chips.length; i++) chips[i].classList.toggle('on', i === sIdx);
     A.focus(chips, zone === 'seasons' ? sFocus : -1);
     // Past a dozen seasons the chips run past the clip: the row slides to keep the focused (or chosen) one in view.
-    var c = chips[zone === 'seasons' ? sFocus : sIdx], clip = $('.sclip');
-    if (c) $('.chiprow').style.transform = 'translateX(' + -Math.max(0, c.offsetLeft + c.offsetWidth + 48 - clip.clientWidth) + 'px)';
+    // The clip shrinks to its chips, so a row that fits never slides (the shift is capped by what overflows).
+    var c = chips[zone === 'seasons' ? sFocus : sIdx], row = $('.chiprow'), view = $('.sclip').clientWidth - 24;
+    if (c) {
+      var end = c.offsetLeft - row.offsetLeft + c.offsetWidth + 48;
+      row.style.transform = 'translateX(' + -Math.max(0, Math.min(row.scrollWidth - view, end - view)) + 'px)';
+    }
     A.focus($('.eprow').children, zone === 'eps' ? epIdx : -1);
     $('.eprow').style.transform = 'translateX(' + -Math.max(0, epIdx - 2) * EP_W + 'px)';
     var a = zone === 'acts' && acts[actIdx];

@@ -140,27 +140,27 @@ KP.catlib = (function () {
     }
     var live = slots[box.kpLive], next = slots[1 - box.kpLive];
     if (!url) {
-      live.art.classList.remove('live');
-      live.amb.classList.remove('live');
+      live.art.classList.remove('shown');
+      live.amb.classList.remove('shown');
       live.url = '';
       return;
     }
-    if (live.url === url && live.art.classList.contains('live')) return;
+    if (live.url === url && live.art.classList.contains('shown')) return;
     var img = new Image(), loaded = false, failed = false, waited = !!wide;
     function show() {
       if (box.kpTok !== tok || !loaded || !waited) return;
       next.art.style.backgroundImage = 'url("' + encodeURI(url) + '")';
-      next.art.className = 'art live' + (wide ? '' : ' poster-art');
+      next.art.className = 'art shown' + (wide ? '' : ' poster-art');
       next.amb.className = 'amb' + (wide ? ' wide' : '');
       if (!failed) {
         var x = next.amb.getContext('2d');
         x.clearRect(0, 0, 8, 48);
         x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
-        next.amb.classList.add('live');
+        next.amb.classList.add('shown');
       }
       next.url = url;
-      live.art.classList.remove('live');
-      live.amb.classList.remove('live');
+      live.art.classList.remove('shown');
+      live.amb.classList.remove('shown');
       box.kpLive = 1 - box.kpLive;
     }
     img.onload = function () { loaded = true; show(); };
