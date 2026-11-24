@@ -355,6 +355,8 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .panel{position:absolute;top:40px;right:40px;width:640px;height:1000px;box-sizing:border-box;padding:36px 32px;border-radius:36px;overflow:hidden}
 .pin{display:flex;flex-direction:column;gap:6px;transition:transform .2s cubic-bezier(.2,0,0,1)}
 .pin h2{margin-left:8px;font-size:44px;line-height:44px;font-weight:400;letter-spacing:-.015em;color:#f6f6fa}
+/* Room for the focused first row's scale and shadow; a section title (.sec) brings its own margin. */
+.pin h2+.row{margin-top:24px}
 .pin .sec{margin:24px 0 10px 8px;font-size:24px;line-height:32px;font-weight:500;color:#9a9ca8}
 .pin .pnote{margin:6px 0 0 8px;font-size:24px;line-height:32px}
 .row{height:80px;flex-shrink:0;box-sizing:border-box;padding:0 24px;border-radius:24px;display:flex;align-items:center;gap:18px;font-size:28px;font-weight:500;text-align:left}
