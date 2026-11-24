@@ -17,7 +17,7 @@ KP.backup = (function () {
     var m = PROFILE_KEY.exec(k);
     if (!m) return k;
     if (!(Number(m[1]) > 1)) return null;
-    return m[2] === 'settings' ? 'psettings' : m[2] !== 'reminders' ? m[2] : null;
+    return m[2] === 'settings' ? 'psettings' : m[2];
   }
 
   // state: { settings, account, profiles, data: { key: value }, favs: { key: value }, resume: { key: value } }.
@@ -53,7 +53,7 @@ KP.backup = (function () {
     hiddenTitles: 'object', watched: 'object', subOffset: 'object', psettings: 'object'
   };
   var PSETTING_TYPES = { lastLive: 'number string', liveCat: 'number string' };
-  var STORE_KEY = /^(p\d+\.)?(live|vod|series|episode|next):./;
+  var STORE_KEY = /^(p\d+\.)?(live|vod|series|episode|next):./, OTHER = /^p\d+\./;
 
   function typed(src, types) {
     var out = {};
@@ -123,13 +123,23 @@ KP.backup = (function () {
       c.onerror = function () { reject(c.error); };
     });
   }
-  function replaceStores(db, stores) {
+  // firstOnly: only profile 1's entries are replaced, the `p<n>.` ones of the other profiles stay.
+  function replaceStores(db, stores, firstOnly) {
     return new Promise(function (resolve, reject) {
       var names = Object.keys(stores), t = db.transaction(names, 'readwrite');
       names.forEach(function (n) {
         var s = t.objectStore(n);
-        s.clear();
-        Object.keys(stores[n]).forEach(function (k) { s.put(stores[n][k], k); });
+        function put() {
+          Object.keys(stores[n]).forEach(function (k) { if (!firstOnly || !OTHER.test(k)) s.put(stores[n][k], k); });
+        }
+        if (!firstOnly) { s.clear(); put(); return; }
+        var c = s.openCursor();
+        c.onsuccess = function () {
+          var cur = c.result;
+          if (!cur) { put(); return; }
+          if (!OTHER.test(String(cur.key))) cur.delete();
+          cur.continue();
+        };
       });
       t.oncomplete = function () { resolve(); };
       t.onabort = t.onerror = function () { reject(t.error || new Error('écriture annulée')); };
@@ -154,10 +164,10 @@ KP.backup = (function () {
   }
 
   // IndexedDB first, in one transaction: if it fails nothing else has changed. Then localStorage, where a refused
-  // write rejects so nothing claims success.
+  // write rejects so nothing claims success. A backup made before profiles (no `profiles`) restores profile 1 only.
   function apply(u) {
     var A = KP.app;
-    return KP.db.open().then(function (db) { return replaceStores(db, { favs: u.favs, resume: u.resume }); }).then(function () {
+    return KP.db.open().then(function (db) { return replaceStores(db, { favs: u.favs, resume: u.resume }, !u.profiles); }).then(function () {
       var ok = A.save('settings', u.settings, true);
       if (u.account) ok = A.save('account', u.account, true) && ok;
       if (u.profiles) ok = A.save('profiles', u.profiles, true) && ok;

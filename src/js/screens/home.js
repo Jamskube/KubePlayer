@@ -284,7 +284,8 @@ KP.screens.home = function () {
     el: el,
     enter: function () {
       stopClock = A.clock(el);
-      buildResume().then(function () {
+      // After a sync (langs.js shows Accueil) the locked ids are read again before anything is filtered with them.
+      (KP.profiles ? KP.profiles.prepare() : Promise.resolve()).then(buildResume).then(function () {
         // First visit, or the home category, rotation or hidden titles changed since.
         var s = A.settings(), sig = JSON.stringify([s.home, s.rotate, s.hiddenCats, A.load('hiddenTitles')]);
         if (sig !== loadedFor) { loadedFor = sig; return load(); }

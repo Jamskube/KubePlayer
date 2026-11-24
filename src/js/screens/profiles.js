@@ -11,7 +11,7 @@ KP.screens.profiles = function (arg) {
   el.innerHTML = '<div class="halo1" aria-hidden="true"></div><h1 class="prf-h">Qui regarde ?</h1><div class="prf-tiles">' + list.map(function (p) {
     return '<button class="prf-tile"><span class="prf-av" style="background-color:' + P.color(p) + '">' + esc(p.name.charAt(0).toUpperCase()) + '</span>' +
       '<span class="prf-name">' + esc(p.name) + '</span><span class="c3 prf-tag">' +
-      (p.child ? 'Enfant' : p.lock && P.hasPin() ? KP.icons.lock + 'Code' : '') + '</span></button>';
+      (p.child ? 'Enfant' : P.needsPin(p.id, !!opt.start) ? KP.icons.lock + 'Code' : '') + '</span></button>';
   }).join('') + '</div><p class="c3 prf-hint">' + (opt.start ? 'Retour : quitter' : 'Retour : annuler') + '</p>';
   var tiles = el.querySelectorAll('.prf-tile');
 
@@ -25,8 +25,8 @@ KP.screens.profiles = function (arg) {
   function choose() {
     var p = list[cur];
     if (!opt.start && p.id === P.active().id) { A.back(); return; }
-    // At start too: the profile used last is no exception, or a child would only need to restart the app.
-    if (p.lock && P.hasPin()) A.push('pin', { title: 'Code du profil ' + p.name, check: P.check, done: function () { enter(p); } });
+    // profiles.js needsPin: at start the profile used last is no exception, or a child would only restart the app.
+    if (P.needsPin(p.id, !!opt.start)) A.push('pin', { title: 'Code du profil ' + p.name, check: P.check, done: function () { enter(p); } });
     else enter(p);
   }
 

@@ -77,7 +77,7 @@ KP.screens.settings = function () {
     if (sec === 'Compte') {
       list.push({ label: 'Serveur', value: String(a.resolved || a.server || '').replace(/^https?:\/\//, '') });
       list.push({ label: 'Utilisateur', value: a.user });
-      list.push({ items: [{ text: 'Changer de compte', run: adult(function () { A.push('login'); }) }] });
+      list.push({ items: [{ text: 'Changer de compte', run: function () { A.push('login'); } }] });
     } else if (sec === 'Profils') {
       if (P) profileRows(list);
     } else if (sec === 'Accueil') {
@@ -149,7 +149,7 @@ KP.screens.settings = function () {
     } else if (sec === 'Système') {
       list.push(choice('Écran de veille', 'Une horloge qui se déplace, après ce temps sans touche ni vidéo en cours.', 'screensaverMin', [[0, 'Jamais'], [5, '5 min'], [10, '10 min'], [20, '20 min']], 10));
       list.push({ label: 'Sauvegarde', sub: 'Réglages, favoris, reprises et listes, dans Téléchargements › ' + KP.backup.FILE + '.', items: [
-        { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', run: adult(restoreBackup) }
+        { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', run: restoreBackup }
       ] });
     } else {
       var c = m.counts || {};
@@ -174,8 +174,11 @@ KP.screens.settings = function () {
 
   // Réglages > Profils. Every change asks for the parental code once it exists (profiles.js requirePin).
   function guard(fn) { return function () { P.requirePin(fn); }; }
-  // In a child profile, what could undo its limits asks for the code too.
-  function adult(fn) { return function () { if (P && P.active().child) P.requirePin(fn); else fn(); }; }
+  // In a child profile every Réglages action asks for the code (settings, hidden categories, account, backup,
+  // services: all shared or able to undo its limits), except going to another profile (`free`, which asks itself).
+  function run(it) {
+    if (P && P.isChild() && !it.free) P.requirePin(it.run); else it.run();
+  }
   function saved(ok) {
     if (!ok) A.toast('Non enregistré : la mémoire du téléviseur est pleine.');
     paint(true);
@@ -186,7 +189,7 @@ KP.screens.settings = function () {
     if (e) { editRows(list, e, cur, pin); return; }
     editId = null;
     list.push({ label: 'Profil en cours', value: cur.name + (cur.child ? ' · Enfant' : '') });
-    if (all.length > 1) list.push({ items: [{ text: 'Changer de profil', run: function () { A.push('profiles'); } }] });
+    if (all.length > 1) list.push({ items: [{ text: 'Changer de profil', free: true, run: function () { A.push('profiles'); } }] });
     all.forEach(function (p) {
       list.push({ label: p.name, sub: (p.child ? 'Enfant' : 'Adulte') + (p.lock && pin ? ' · code à l’ouverture' : ''),
         items: [{ text: 'Modifier', run: guard(function () { editId = p.id; paint(); }) }] });
@@ -199,8 +202,11 @@ KP.screens.settings = function () {
     }) }] });
     list.push({ label: 'Code parental', sub: pin ? 'Demandé pour gérer les profils et ouvrir un profil protégé.' : 'Quatre chiffres, pour verrouiller des catégories et protéger les profils.',
       items: pin ? [{ text: 'Changer', run: guard(newPin) }, { text: 'Retirer', run: guard(dropPin) }] : [{ text: 'Définir', run: newPin }] });
-    if (!pin) return;
-    list.push({ label: 'Catégories verrouillées', sub: 'Invisibles dans les profils Enfant, avec chaque titre qu’elles contiennent.', items: TYPES.map(function (t) {
+    // Locks can exist without a code (restored from a backup): they are listed so they can be seen and freed.
+    var anyLock = TYPES.some(function (t) { return P.locked(t[0]).length > 0; });
+    if (!pin && !anyLock) return;
+    list.push({ label: 'Catégories verrouillées', sub: pin ? 'Invisibles dans les profils Enfant, avec chaque titre qu’elles contiennent.' :
+      'Invisibles dans les profils Enfant. Définissez un code pour les protéger : sans code, tout le monde peut les libérer.', items: TYPES.map(function (t) {
       return { text: t[1], on: t[0] === lockType, run: function () { lockType = t[0]; paint(true); } };
     }) });
     var lockRow = { cats: true, items: [] }, ltype = lockType;
@@ -292,9 +298,11 @@ KP.screens.settings = function () {
     KP.backup.readFile().then(function (text) {
       var b;
       try { b = JSON.parse(text); } catch (e) { throw new Error('Ce fichier n’est pas une sauvegarde lisible.'); }
-      var u = KP.backup.unpack(b, { settings: A.settings() }), resync = KP.backup.accountChanges(u, account());
+      // The stored settings and profiles: a file without secrets keeps the keys and the parental code on the TV.
+      var u = KP.backup.unpack(b, { settings: A.load('settings', true) || {}, profiles: A.load('profiles', true) }), resync = KP.backup.accountChanges(u, account());
+      var others = !u.profiles && P && P.list().length > 1 ? ' Sauvegarde d’avant les profils : seul le profil ' + P.list()[0].name + ' est restauré, les autres restent tels quels.' : '';
       A.ask('Restaurer la sauvegarde' + (u.at ? ' du ' + dateFr(u.at) : '') + ' ?',
-        'Les réglages, favoris et reprises actuels seront remplacés' + (u.account ? ', le compte Xtream aussi.' : '.'), ['Annuler', 'Restaurer'], function (i) {
+        'Les réglages, favoris et reprises actuels seront remplacés' + (u.account ? ', le compte Xtream aussi.' : '.') + others, ['Annuler', 'Restaurer'], function (i) {
           if (i !== 1) return;
           KP.backup.apply(u).then(function () {
             KP.player.setFit(A.settings().fit || 'auto');
@@ -408,7 +416,7 @@ KP.screens.settings = function () {
       else if (act === 'right') col = Math.min(r.items.length - 1, col + 1);
       else if (act === 'up' && row > 0) { row--; col = 0; }
       else if (act === 'down' && row < lr.length - 1) { row++; col = 0; }
-      else if (act === 'enter') { r.items[col].run(); return true; }
+      else if (act === 'enter') { run(r.items[col]); return true; }
     }
     focusPane();
     return true;

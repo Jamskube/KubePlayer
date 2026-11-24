@@ -92,7 +92,7 @@ test('migration: the data saved before profiles is profile 1’s, and a second p
   assert.equal(P.activate(2), true);
   assert.equal(A.load('watched'), null, 'profile 2 starts with nothing watched');
   assert.equal(A.load('recentLive'), null);
-  assert.deepEqual(plain(A.load('reminders')), [{ chId: 1 }], 'reminders stay shared');
+  assert.equal(A.load('reminders'), null, 'reminders are per profile');
   assert.equal(A.settings().lastLive, undefined, 'lastLive is per profile');
   assert.equal(A.settings().fit, 'bars', 'other settings stay shared');
   assert.equal(A.save('watched', { 'vod:1': 1 }), true);
@@ -252,7 +252,7 @@ test('backup: profiles travel, the code hash and the service tokens only with th
   assert.equal(u.settings.simklToken, 'tv-token');
   assert.deepEqual(u.favs, { 'vod:1': { id: 1 }, 'p2.vod:2': { id: 2 } });
   const h = plain(B.unpack({ app: 'KubePlayer', v: 1, data: { 'p2.watched': { a: 1 }, 'p2.reminders': [], 'p0.watched': {}, psettings: {}, 'p3.settings': { lastLive: 1, tmdbKey: 'x' }, 'p2.prevLive': [1] } }, {}));
-  assert.deepEqual(h.data, { 'p2.watched': { a: 1 }, 'p3.settings': { lastLive: 1 } });
+  assert.deepEqual(h.data, { 'p2.watched': { a: 1 }, 'p2.reminders': [], 'p3.settings': { lastLive: 1 } });
 });
 
 test('backup collect reads every profile’s data under its stored names, whichever profile is in use', async () => {
@@ -270,4 +270,69 @@ test('backup collect reads every profile’s data under its stored names, whiche
   assert.equal(st.settings.lastLive, 3, 'the stored settings, not profile 2’s view');
   assert.ok(st.favs['p2.live:1']);
   assert.equal(st.profiles.active, 2);
+});
+
+test('a child cannot leave its profile without the code; at start every adult profile asks once a child exists', () => {
+  const { KP } = ctx({});
+  const P = KP.profiles;
+  const adult2 = P.create('Bob'), kid = P.create('Léo');
+  assert.equal(P.needsPin(adult2.id, true), false, 'no code: nothing asks');
+  P.setPin('2580');
+  assert.equal(P.needsPin(adult2.id, false), false, 'adult to adult, no child involved');
+  assert.equal(P.needsPin(adult2.id, true), false, 'no child profile yet: start is free');
+  P.update(kid.id, { child: true });
+  assert.equal(P.needsPin(1, true), true, 'at start, the profile used last asks too');
+  assert.equal(P.needsPin(adult2.id, true), true);
+  assert.equal(P.needsPin(kid.id, true), false, 'the child profile itself never asks');
+  assert.equal(P.needsPin(adult2.id, false), false, 'switch between adults');
+  P.activate(kid.id);
+  assert.equal(P.isChild(), true);
+  assert.equal(P.needsPin(1, false), true, 'switch from the child profile');
+  assert.equal(P.needsPin(adult2.id, false), true);
+  P.activate(1);
+  assert.equal(P.isChild(), false);
+  P.update(adult2.id, { lock: true });
+  assert.equal(P.needsPin(adult2.id, false), true, 'a protected profile always asks');
+});
+
+test('locked ids are read again after a sync; an episode with no series is refused to a child only', async () => {
+  let at = 1, inCat = [{ id: 5 }];
+  const { KP } = ctx({});
+  const P = KP.profiles;
+  KP.db.getMeta = async () => ({ at });
+  KP.db.getItems = async (type, cat) => (type === 'vod' && cat === 'c1' ? inCat : []);
+  P.setPin('1111');
+  P.toggleLock('vod', 'c1');
+  assert.equal(P.allowed('episode', { id: 900, seriesId: null }), true, 'adult: nothing to check');
+  const kid = P.create('Léo');
+  P.update(kid.id, { child: true });
+  P.activate(kid.id);
+  await P.prepare();
+  assert.equal(P.allowed('vod', { id: 6 }), true);
+  inCat = [{ id: 5 }, { id: 6 }];
+  await P.prepare();
+  assert.equal(P.allowed('vod', { id: 6 }), true, 'same sync: the cached ids stand');
+  at = 2;
+  await P.prepare();
+  assert.equal(P.allowed('vod', { id: 6 }), false, 'a new sync reads the locked category again');
+  assert.equal(P.allowed('episode', { id: 900, seriesId: null }), false);
+  assert.equal(P.allowed('series', { id: null, seriesId: null, episodeId: 900 }), false);
+});
+
+test('restoring a backup made before profiles replaces profile 1 only', async () => {
+  const { KP, idb } = ctx({ 'kp.watched': J({ 'vod:1': 1 }) });
+  const P = KP.profiles;
+  await KP.db.favs.toggle({ type: 'vod', id: 1 });
+  P.create('Léa');
+  P.activate(2);
+  KP.app.save('watched', { 'vod:2': 1 });
+  await KP.db.favs.toggle({ type: 'vod', id: 2 });
+  P.activate(1);
+  const u = KP.backup.unpack({ app: 'KubePlayer', v: 1, settings: {}, data: { watched: { 'vod:3': 1 } }, favs: { 'vod:3': { id: 3 } }, resume: {} }, {});
+  assert.equal(u.profiles, null);
+  await KP.backup.apply(u);
+  assert.deepEqual([...idb.stores.favs.keys()].sort(), ['p2.vod:2', 'vod:3']);
+  assert.deepEqual(plain(KP.app.load('watched')), { 'vod:3': 1 });
+  assert.deepEqual(plain(KP.app.load('p2.watched', true)), { 'vod:2': 1 });
+  assert.equal(P.list().length, 2, 'the profiles stay');
 });

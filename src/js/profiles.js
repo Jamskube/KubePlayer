@@ -9,7 +9,7 @@ KP.profiles = (function () {
   var MAX = 5, TRIES = 3, WAIT_MS = 30000;
   var TYPES = ['live', 'vod', 'series'];
   // Per-profile data keys (app.js load/save) and settings (app.js settings/setSetting). The rest stays shared.
-  var SCOPED = ['recentLive', 'prevLive', 'liveCustom', 'recentSearches', 'hiddenTitles', 'watched', 'subOffset'];
+  var SCOPED = ['recentLive', 'prevLive', 'liveCustom', 'recentSearches', 'hiddenTitles', 'watched', 'subOffset', 'reminders'];
   var PSET = ['lastLive', 'liveCat'];
   var COLORS = [['#6f86a8', 'Bleu'], ['#a8786f', 'Brique'], ['#6fa881', 'Vert'], ['#946fa8', 'Mauve'], ['#a89a6f', 'Sable'], ['#6fa3a8', 'Lagon']];
 
@@ -222,20 +222,23 @@ KP.profiles = (function () {
   var memo = null, blocked = null;
   function prepare() {
     var s = state(), sig = JSON.stringify([active().id, restricted(), s.locks]);
-    if (memo && memo.sig === sig) return memo.p;
-    var m = { sig: sig };
-    memo = m;
-    blocked = null;
-    m.p = !restricted() ? Promise.resolve() : Promise.all(TYPES.map(function (t) {
-      return Promise.all(s.locks[t].map(function (c) { return KP.db.getItems(t, c); })).then(function (lists) {
-        var set = {};
-        lists.forEach(function (l) { (l || []).forEach(function (it) { set[String(it.id)] = true; }); });
-        return set;
-      });
-    })).then(function (sets) {
-      if (memo === m) blocked = { live: sets[0], vod: sets[1], series: sets[2] };
-    }, function () { if (memo === m) memo = null; });
-    return m.p;
+    // A sync changes meta.at and maybe what the locked categories hold.
+    return KP.db.getMeta().then(function (meta) { return meta ? meta.at : null; }, function () { return null; }).then(function (at) {
+      if (memo && memo.sig === sig && memo.at === at) return memo.p;
+      var m = { sig: sig, at: at };
+      memo = m;
+      blocked = null;
+      m.p = !restricted() ? Promise.resolve() : Promise.all(TYPES.map(function (t) {
+        return Promise.all(s.locks[t].map(function (c) { return KP.db.getItems(t, c); })).then(function (lists) {
+          var set = {};
+          lists.forEach(function (l) { (l || []).forEach(function (it) { set[String(it.id)] = true; }); });
+          return set;
+        });
+      })).then(function (sets) {
+        if (memo === m) blocked = { live: sets[0], vod: sets[1], series: sets[2] };
+      }, function () { if (memo === m) memo = null; });
+      return m.p;
+    });
   }
 
   // The guard before showing or opening content. kind: 'live' | 'replay' | 'vod' | 'series' | 'episode';
@@ -248,7 +251,8 @@ KP.profiles = (function () {
     if (!it || TYPES.indexOf(type) < 0) return true;
     var id = kind === 'episode' ? (it.seriesId != null ? it.seriesId : item.seriesId) : it.id;
     if (it.cat != null && kind !== 'episode' && locked(type).map(String).indexOf(String(it.cat)) >= 0) return false;
-    if (id == null) return true;
+    // An episode whose series is unknown cannot be checked: refused, like everything not yet read.
+    if (id == null) return false;
     var s = state();
     if (!memo || memo.sig !== JSON.stringify([active().id, true, s.locks]) || !blocked) { prepare(); return false; }
     return !blocked[type][String(id)];
@@ -258,6 +262,18 @@ KP.profiles = (function () {
   }
 
   function color(p) { return (COLORS[p && p.color] || COLORS[0])[0]; }
+  function isChild() { return active().child; }
+
+  // Whether opening profile id asks for the code. A protected profile always does; with a child profile in the
+  // house, so does every adult profile chosen at start, or left to from a child profile, or a child could just
+  // pick an adult profile.
+  function needsPin(id, atStart) {
+    var s = state(), p = byId(s, id);
+    if (!s.pin || !p || p.child) return false;
+    if (p.lock) return true;
+    if (atStart) return s.list.some(function (x) { return x.child; });
+    return active().child && p.id !== active().id;
+  }
 
   return {
     MAX: MAX, SCOPED: SCOPED, PSET: PSET, COLORS: COLORS,
@@ -265,6 +281,6 @@ KP.profiles = (function () {
     create: create, update: update, remove: remove, activate: activate, color: color,
     sha256: sha256, hashPin: hashPin, validPin: validPin, hasPin: hasPin, setPin: setPin, clearPin: clearPin, check: check,
     requirePin: requirePin, relock: relock, locked: locked, toggleLock: toggleLock, restricted: restricted,
-    prepare: prepare, allowed: allowed, filter: filter
+    prepare: prepare, allowed: allowed, filter: filter, isChild: isChild, needsPin: needsPin
   };
 })();
