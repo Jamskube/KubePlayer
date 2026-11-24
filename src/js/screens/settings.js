@@ -384,8 +384,8 @@ KP.screens.settings = function () {
     if (!b) { pane.scrollTop = 0; return; }
     var grid = b.parentNode.classList.contains('cats') ? b.parentNode : null;
     if (grid) {
-      if (b.offsetTop < grid.scrollTop) grid.scrollTop = b.offsetTop;
-      else if (b.offsetTop + b.offsetHeight > grid.scrollTop + grid.clientHeight) grid.scrollTop = b.offsetTop + b.offsetHeight - grid.clientHeight;
+      if (b.offsetTop - 12 < grid.scrollTop) grid.scrollTop = b.offsetTop - 12;
+      else if (b.offsetTop + b.offsetHeight + 12 > grid.scrollTop + grid.clientHeight) grid.scrollTop = b.offsetTop + b.offsetHeight + 12 - grid.clientHeight;
     }
     var box = grid || b.closest('.set'), top = box.offsetTop, bottom = top + box.offsetHeight;
     if (top - 80 < pane.scrollTop) pane.scrollTop = Math.max(0, top - 80);

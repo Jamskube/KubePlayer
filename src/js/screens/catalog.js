@@ -41,7 +41,8 @@ KP.screens.catalog = function (arg) {
     for (var i = 0; i < chips().length; i++) chips()[i].classList.toggle('on', i === catIdx);
     A.focus(chips(), zone === 'chips' ? chipIdx : -1);
     var shift = Math.max(0, chipIdx - 4);
-    chipRow.style.transform = 'translateX(' + -(chips()[shift] ? chips()[shift].offsetLeft : 0) + 'px)';
+    // 30 = the left padding of .chips .chiprow (app.css): a shifted chip lands there, not on the clip edge.
+    chipRow.style.transform = 'translateX(' + -Math.max(0, (chips()[shift] ? chips()[shift].offsetLeft : 0) - 30) + 'px)';
   }
 
   function renderWindow() {

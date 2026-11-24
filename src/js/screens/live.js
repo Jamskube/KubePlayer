@@ -93,7 +93,8 @@ KP.screens.live = function () {
     for (var i = 0; i < list.length; i++) list[i].classList.toggle('on', i === catIdx);
     A.focus(list, zone === 'chips' ? chipIdx : -1);
     var shift = list[Math.max(0, chipIdx - 4)];
-    chipRow.style.transform = 'translateX(' + -(shift ? shift.offsetLeft : 0) + 'px)';
+    // 30 = the left padding of .chips .chiprow (app.css): a shifted chip lands there, not on the clip edge.
+    chipRow.style.transform = 'translateX(' + -Math.max(0, (shift ? shift.offsetLeft : 0) - 30) + 'px)';
   }
 
   function paintTimeline() {
