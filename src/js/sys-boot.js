@@ -2,7 +2,7 @@ var KP = self.KP || (self.KP = {});
 // Start-up checks (FR-11 expiry alert, FR-13 last channel) and the screensaver.
 KP.sys = (function () {
   'use strict';
-  var DAY = 86400000, WARN_MS = 7 * DAY, CHECK_MS = 20000, MOVE_MS = 60000;
+  var DAY = 86400000, WARN_MS = 7 * DAY, CHECK_MS = 20000, MOVE_MS = 60000, SCAN_MAX = 8;
   var MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
   function dayKey(ms) { var d = new Date(ms); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
@@ -27,26 +27,38 @@ KP.sys = (function () {
     A.toast(expiryText(exp, now));
   }
 
-  // { list, index } of the channel in its synced category, the last opened category first.
-  function findChannel(id, firstCat) {
+  function indexOfId(list, id) {
+    for (var k = 0; k < (list || []).length; k++) if (list[k] && String(list[k].id) === String(id)) return k;
+    return -1;
+  }
+
+  // { list, index } for the watch screen: the recentLive entry (no database read), else the last opened
+  // category, else the first SCAN_MAX categories; null past that.
+  function findChannel(id, firstCat, recent) {
+    var r = indexOfId(recent, id);
+    if (r >= 0) return Promise.resolve({ list: [recent[r]], index: 0 });
     return KP.db.getCats('live').then(function (cats) {
-      var order = cats.map(function (c) { return c.id; }).sort(function (a, b) { return (b === firstCat) - (a === firstCat); }), i = 0;
+      var order = cats.map(function (c) { return c.id; }).filter(function (c) { return c !== firstCat; }).slice(0, SCAN_MAX), i = 0;
+      if (firstCat != null) order.unshift(firstCat);
       function next() {
         if (i >= order.length) return null;
         return KP.db.getItems('live', order[i++]).then(function (list) {
-          for (var k = 0; k < list.length; k++) if (String(list[k].id) === String(id)) return { list: list, index: k };
-          return next();
+          var k = indexOfId(list, id);
+          return k >= 0 ? { list: list, index: k } : next();
         });
       }
       return next();
     });
   }
 
+  // The offer only stands on the untouched start screen: a late lookup must not cover what the owner opened since.
   function offerLast() {
     var A = KP.app, s = A.settings();
     if (s.startLast === 'never' || s.lastLive == null) return;
-    findChannel(s.lastLive, s.liveCat).then(function (found) {
-      if (!found) return;
+    keyed = false;
+    findChannel(s.lastLive, s.liveCat, A.load('recentLive')).then(function (found) {
+      var names = A.stackNames();
+      if (!found || keyed || names.length !== 1 || names[0] !== 'home') return;
       var ch = found.list[found.index], name = KP.fmt ? KP.fmt.title(ch.name).title : ch.name;
       A.ask('Reprendre ' + name + ' ?', 'Dernière chaîne regardée. Désactivable dans Réglages › Accueil.', ['Rester sur l’accueil', 'Regarder'], function (i) {
         if (i === 1) A.push('watch', { kind: 'live', list: found.list, index: found.index });
@@ -54,7 +66,7 @@ KP.sys = (function () {
     }, function () { /* no catalog: nothing to offer */ });
   }
 
-  var lastKey = Date.now(), saver = null, moveTimer = null;
+  var lastKey = Date.now(), keyed = false, saver = null, moveTimer = null;
 
   function clockText() { var d = new Date(); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
   function drift() {
@@ -83,6 +95,7 @@ KP.sys = (function () {
   // Called on every key; true when the key only woke the screen up and must do nothing else.
   function touch() {
     lastKey = Date.now();
+    keyed = true;
     if (!saver) return false;
     hideSaver();
     return true;
@@ -102,5 +115,5 @@ KP.sys = (function () {
   }
 
   return { boot: boot, touch: touch, expiryDue: expiryDue, expiryText: expiryText, saverDue: saverDue, saverMin: saverMin,
-    dayKey: dayKey, findChannel: findChannel, showSaver: showSaver };
+    dayKey: dayKey, findChannel: findChannel, offerLast: offerLast, showSaver: showSaver };
 })();

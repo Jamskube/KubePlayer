@@ -150,7 +150,7 @@ KP.screens.settings = function () {
       var v = '';
       try { v = tizen.application.getCurrentApplication().appInfo.version; } catch (e) { /* Chrome */ }
       list.push({ label: 'KubePlayer', value: v ? 'version ' + v : 'version de développement' });
-      list.push({ label: 'Touches de couleur', sub: 'Vert : Recherche · Jaune : Direct · Bleu : Réglages · Rouge : favori, là où l’écran le propose.', value: '' });
+      list.push({ label: 'Touches de couleur', sub: 'Vert : Recherche · Jaune : Direct · Bleu : Réglages. Un écran peut garder une couleur pour lui (Direct : vert = favori).', value: '' });
       list.push({ label: 'Touche PRE-CH', value: 'Revient à la chaîne précédente' });
       // Attribution required by TMDB's API terms.
       list.push({ label: 'Distribution et bandes-annonces', sub: 'Ce produit utilise l’API TMDB sans être approuvé ni certifié par TMDB.', value: 'TMDB' });
@@ -187,7 +187,7 @@ KP.screens.settings = function () {
         }).then(function (where) {
           if (where === 'tizen') A.toast('Sauvegarde écrite dans Téléchargements › ' + KP.backup.FILE);
           else if (where === 'download') A.toast('Sauvegarde téléchargée : ' + KP.backup.FILE);
-          else A.ask('Copiez cette sauvegarde', text, ['Fermer']);
+          else A.ask('Copiez cette sauvegarde (▲ ▼ pour faire défiler)', text, ['Fermer']);
         }, function (e) { A.ask('Sauvegarde impossible', e.message || String(e), ['Fermer']); });
       });
   }
@@ -196,14 +196,17 @@ KP.screens.settings = function () {
     KP.backup.readFile().then(function (text) {
       var b;
       try { b = JSON.parse(text); } catch (e) { throw new Error('Ce fichier n’est pas une sauvegarde lisible.'); }
-      var u = KP.backup.unpack(b, { settings: A.settings() });
+      var u = KP.backup.unpack(b, { settings: A.settings() }), resync = KP.backup.accountChanges(u, account());
       A.ask('Restaurer la sauvegarde' + (u.at ? ' du ' + dateFr(u.at) : '') + ' ?',
         'Les réglages, favoris et reprises actuels seront remplacés' + (u.account ? ', le compte Xtream aussi.' : '.'), ['Annuler', 'Restaurer'], function (i) {
           if (i !== 1) return;
           KP.backup.apply(u).then(function () {
             KP.player.setFit(A.settings().fit || 'auto');
-            A.toast('Sauvegarde restaurée');
             paint(true);
+            if (!resync) { A.toast('Sauvegarde restaurée'); return; }
+            A.ask('Sauvegarde restaurée', 'Le compte Xtream a changé : le catalogue doit être synchronisé avant de regarder.', ['Plus tard', 'Synchroniser'], function (j) {
+              if (j === 1) A.push('sync', { langs: u.settings.langs || ['fr'] });
+            });
           }, function (e) { A.toast(e.message || 'Restauration impossible.'); });
         });
     }).catch(function (e) { A.toast(e.message || 'Restauration impossible.'); });

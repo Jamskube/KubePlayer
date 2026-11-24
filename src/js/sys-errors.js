@@ -8,6 +8,7 @@ KP.errlog = (function () {
   // and the account's own user and password are masked wherever they still appear.
   function redact(msg, secrets) {
     var s = String(msg == null ? '' : msg)
+      .replace(/\/(live|movie|series|timeshift)\/[^\/\s'"]+\/[^\/\s'"]+\//gi, '/$1/***/***/')
       .replace(/(\b[a-z][a-z0-9+.-]*:)?\/\/([^\s\/'"@]*@)?([^\s\/?#'"]+)[^\s'"]*/gi, function (m, scheme, cred, host) { return (scheme || '') + '//' + host + '/…'; })
       .replace(/\b(username|password|user|pass|api_key|token)=[^\s&'"]*/gi, '$1=***');
     (secrets || []).forEach(function (v) {

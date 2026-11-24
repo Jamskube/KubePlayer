@@ -32,11 +32,35 @@ test('backup without secrets drops the password and the TMDB key; restore keeps 
 
 test('backup with secrets confirmed carries them and restores the account', () => {
   const { backup } = load(['sys-backup.js']);
-  const b = plain(backup.pack({ settings: { tmdbKey: 'k' }, account: { user: 'bob', pass: 'p' } }, true, 5));
+  const b = plain(backup.pack({ settings: { tmdbKey: 'k' }, account: { server: 'http://s', user: 'bob', pass: 'p' } }, true, 5));
   assert.equal(b.secrets, true);
   const u = plain(backup.unpack(b, { settings: { tmdbKey: 'other' } }));
   assert.equal(u.settings.tmdbKey, 'k');
-  assert.deepEqual(u.account, { user: 'bob', pass: 'p' });
+  assert.deepEqual(u.account, { server: 'http://s', user: 'bob', pass: 'p' });
+  assert.equal(backup.accountChanges(u, { server: 'http://s', user: 'bob' }), false);
+  assert.equal(backup.accountChanges(u, { server: 'http://s', user: 'eve' }), true);
+  assert.equal(backup.accountChanges(u, { server: 'http://other', user: 'bob' }), true);
+  assert.equal(backup.accountChanges({ account: null }, { user: 'eve' }), false, 'no account restored, no sync');
+});
+
+test('a hostile backup restores only well-typed values', () => {
+  const { backup } = load(['sys-backup.js']);
+  const u = plain(backup.unpack({
+    app: 'KubePlayer', v: 1, at: 'yesterday',
+    settings: { autoNext: 'yes', screensaverMin: 5, subStyle: 'big', hiddenCats: [1], tmdbKey: 42, evil: { x: 1 }, langs: ['fr'], lastLive: 7 },
+    account: { user: 'bob', pass: { $ne: 1 }, server: 'http://s' },
+    data: { recentLive: { id: 1 }, watched: { 'vod:1': 1 }, prevLive: [3], errors: [], __proto__: { polluted: 1 } },
+    favs: { 'vod:1': 5, 'live:2': { id: 2 }, 'admin:1': { id: 1 }, 'vod:': { id: 0 } },
+    resume: { 'vod:1': 5, 'episode:4': { pos: 1 }, 'next:9': null }
+  }, { settings: {} }));
+  assert.deepEqual(u.settings, { screensaverMin: 5, langs: ['fr'], lastLive: 7 });
+  assert.equal(u.account, null);
+  assert.deepEqual(u.data, { watched: { 'vod:1': 1 } });
+  assert.deepEqual(u.favs, { 'live:2': { id: 2 } });
+  assert.deepEqual(u.resume, { 'episode:4': { pos: 1 } });
+  assert.equal(u.at, 0);
+  assert.deepEqual(plain(backup.unpack({ app: 'KubePlayer', v: 1, settings: 'x', data: 3, favs: [], resume: 'y' })),
+    { at: 0, settings: {}, account: null, data: {}, favs: {}, resume: {} });
 });
 
 test('restore refuses what is not a KubePlayer backup', () => {
@@ -54,6 +78,10 @@ test('error log: URLs keep their host, credentials and query strings go', () => 
   assert.equal(r('bad password=hunter2 for user=bob'), 'bad password=*** for user=***');
   assert.equal(r('login bob refused with hunter2'), 'login *** refused with ***');
   assert.equal(r('TypeError: x is undefined'), 'TypeError: x is undefined');
+  // No account saved and a 2-character password: the Xtream path shape alone is enough.
+  assert.equal(errlog.redact('open /live/al/pw/12.ts and /timeshift/al/pw/60/2026-11-24:10-00/5.ts'),
+    'open /live/***/***/12.ts and /timeshift/***/***/60/2026-11-24:10-00/5.ts');
+  assert.equal(errlog.redact('MOVIE /movie/x/y/9.mkv'), 'MOVIE /movie/***/***/9.mkv');
   assert.ok(r('x'.repeat(1000)).length <= 301);
 });
 
@@ -93,6 +121,55 @@ test('screensaver: after N idle minutes on a still screen only', () => {
   assert.equal(sys.saverDue(0, 99 * min, 10, 'playing'), false);
   assert.equal(sys.saverDue(0, 99 * min, 10, 'buffering'), false);
   assert.equal(sys.saverDue(0, 99 * min, 0, 'idle'), false, '0 = never');
+});
+
+test('last-channel offer: recentLive first, bounded scan, dropped once a key was pressed or the stack moved', async () => {
+  const reads = [];
+  const cats = Array.from({ length: 20 }, (_, i) => ({ id: 'c' + i }));
+  const asked = [];
+  let names = ['home'];
+  const ctx = (settings, recent) => {
+    const K = load(['sys-boot.js']);
+    K.db = {
+      getCats: async () => cats,
+      getItems: async (t, id) => { reads.push(id); return id === 'c19' ? [{ id: 99, name: 'Loin' }] : id === 'c3' ? [{ id: 5, name: 'Cinq' }] : []; }
+    };
+    K.app = {
+      settings: () => settings, load: (k) => (k === 'recentLive' ? recent : null),
+      stackNames: () => names, ask: (t, s, l, done) => asked.push(t), push() {}
+    };
+    return K;
+  };
+  const flush = () => new Promise((r) => setTimeout(r, 10));
+
+  let K = ctx({ lastLive: 1 }, [{ id: 1, name: 'Une' }]);
+  K.sys.offerLast(); await flush();
+  assert.deepEqual(reads, [], 'recentLive answers without reading the database');
+  assert.equal(asked.pop(), 'Reprendre Une ?');
+
+  K = ctx({ lastLive: 5, liveCat: 'c3' }, null);
+  K.sys.offerLast(); await flush();
+  assert.deepEqual(reads.splice(0), ['c3'], 'the last opened category first');
+  assert.equal(asked.pop(), 'Reprendre Cinq ?');
+
+  K = ctx({ lastLive: 99 }, null);
+  K.sys.offerLast(); await flush();
+  assert.equal(reads.splice(0).length, 8, 'scan bounded to 8 categories');
+  assert.equal(asked.length, 0, 'not found within the bound: nothing offered');
+
+  K = ctx({ lastLive: 1 }, [{ id: 1, name: 'Une' }]);
+  K.sys.offerLast(); K.sys.touch(); await flush();
+  assert.equal(asked.length, 0, 'a key pressed meanwhile drops the offer');
+
+  names = ['home', 'film'];
+  K = ctx({ lastLive: 1 }, [{ id: 1, name: 'Une' }]);
+  K.sys.offerLast(); await flush();
+  assert.equal(asked.length, 0, 'another screen opened meanwhile drops the offer');
+
+  K = ctx({ lastLive: 1, startLast: 'never' }, [{ id: 1, name: 'Une' }]);
+  names = ['home'];
+  K.sys.offerLast(); await flush();
+  assert.equal(asked.length, 0, 'startLast never');
 });
 
 test('keys: PreviousChannel and p map to prevCh, and PreviousChannel is registered', () => {

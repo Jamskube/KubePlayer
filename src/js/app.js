@@ -83,6 +83,9 @@ KP.app = (function () {
     focus(quit.el.querySelectorAll('.btn'), 0);
   }
   function quitKey(act) {
+    // ▲ ▼ page through a long text (the backup shown for copying).
+    var sub = quit.el.querySelector('.quit-sub');
+    if (sub && (act === 'up' || act === 'down')) { sub.scrollTop += (act === 'up' ? -1 : 1) * (sub.clientHeight - 72); return; }
     if (act === 'left' || act === 'right') { quit.i = Math.max(0, Math.min(quit.n - 1, quit.i + (act === 'left' ? -1 : 1))); focus(quit.el.querySelectorAll('.btn'), quit.i); return; }
     if (act !== 'enter' && act !== 'back') return;
     var q = quit;
@@ -222,18 +225,21 @@ KP.app = (function () {
       if (document.hidden) KP.player.suspend(); else KP.player.restore();
     });
     var a = load('account');
+    // The hooks run even when the first screen throws; that error still reaches the error log.
+    function hooks(meta) {
+      try { if (KP.sys) KP.sys.boot(meta); } finally { if (KP.reminders) KP.reminders.start(); }
+    }
     KP.db.getMeta().then(function (meta) {
-      show(a && meta ? 'home' : 'login');
-      return a && meta ? meta : null;
-    }, function () { show('login'); return null; }).then(function (meta) {
-      if (KP.sys) KP.sys.boot(meta);
-      if (KP.reminders) KP.reminders.start();
+      var logged = !!(a && meta);
+      try { show(logged ? 'home' : 'login'); } finally { hooks(logged ? meta : null); }
+    }, function () {
+      try { show('login'); } finally { hooks(null); }
     });
   }
 
   return {
     load: load, save: save, esc: esc, account: account, settings: settings, setSetting: setSetting, api: api,
-    ask: ask, colorShortcut: colorShortcut, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, start: start
+    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, start: start
   };
 })();
 KP.screens = KP.screens || {};

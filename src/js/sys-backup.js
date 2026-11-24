@@ -23,20 +23,55 @@ KP.backup = (function () {
   }
 
   function isObj(v) { return v != null && typeof v === 'object' && !Array.isArray(v); }
+  function kind(v) { return Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v; }
+
+  // Types from the contract table (docs/sprints/orchestration-parity.md) plus the settings that predate it.
+  // A value of another type, or a key not listed, is not restored.
+  var SETTING_TYPES = {
+    autoNext: 'boolean', audioLang: 'string', clockOSD: 'boolean', reconnect: 'boolean', skipIntro: 'string',
+    subStyle: 'object', audioBoost: 'boolean', epgOffsetMin: 'number', hiddenCats: 'object', startLast: 'string',
+    screensaverMin: 'number', tmdbKey: 'string',
+    fit: 'string', home: 'object', rotate: 'boolean', langs: 'array', lastLive: 'number string', liveCat: 'number string'
+  };
+  var DATA_TYPES = {
+    recentLive: 'array', prevLive: 'number string', reminders: 'array', liveCustom: 'object', recentSearches: 'array',
+    hiddenTitles: 'object', watched: 'object', subOffset: 'object'
+  };
+  var STORE_KEY = /^(live|vod|series|episode|next):./;
+
+  function typed(src, types) {
+    var out = {};
+    if (!isObj(src)) return out;
+    Object.keys(types).forEach(function (k) {
+      if (src[k] != null && types[k].split(' ').indexOf(kind(src[k])) >= 0) out[k] = copy(src[k]);
+    });
+    return out;
+  }
+  function entries(src) {
+    var out = {};
+    if (!isObj(src)) return out;
+    Object.keys(src).forEach(function (k) { if (STORE_KEY.test(k) && isObj(src[k])) out[k] = copy(src[k]); });
+    return out;
+  }
 
   // Checks a parsed backup and returns what to write. `current` is the state on the TV now: a backup made without
   // secrets keeps the TMDB key and the account already there. Throws an Error with a French message when invalid.
   function unpack(b, current) {
     if (!isObj(b) || b.app !== APP) throw new Error('Ce fichier n’est pas une sauvegarde KubePlayer.');
     if (b.v > VERSION) throw new Error('Sauvegarde d’une version plus récente de KubePlayer.');
-    var cur = current || {}, settings = isObj(b.settings) ? copy(b.settings) : {};
+    var cur = current || {}, settings = typed(b.settings, SETTING_TYPES);
     var curSettings = cur.settings || {};
     if (settings.tmdbKey == null && curSettings.tmdbKey) settings.tmdbKey = curSettings.tmdbKey;
-    var account = isObj(b.account) && b.account.user && b.account.pass ? copy(b.account) : null;
-    var data = {};
-    DATA_KEYS.forEach(function (k) { if (isObj(b.data) && b.data[k] != null) data[k] = copy(b.data[k]); });
-    return { at: b.at, settings: settings, account: account, data: data,
-      favs: isObj(b.favs) ? copy(b.favs) : {}, resume: isObj(b.resume) ? copy(b.resume) : {} };
+    var a = b.account, account = isObj(a) && typeof a.user === 'string' && a.user && typeof a.pass === 'string' && typeof a.server === 'string'
+      ? { server: a.server, user: a.user, pass: a.pass, resolved: typeof a.resolved === 'string' ? a.resolved : undefined } : null;
+    return { at: typeof b.at === 'number' ? b.at : 0, settings: settings, account: account, data: typed(b.data, DATA_TYPES),
+      favs: entries(b.favs), resume: entries(b.resume) };
+  }
+
+  // True when restoring `u` puts another Xtream account in place, whose catalogue must be synced again.
+  function accountChanges(u, current) {
+    var c = current || {};
+    return !!u.account && (u.account.user !== c.user || String(u.account.resolved || u.account.server) !== String(c.resolved || c.server));
   }
 
   // Raw store contents { key: value } through the database KP.db opens; KP.db has no bulk API for these.
@@ -75,14 +110,17 @@ KP.backup = (function () {
     });
   }
 
-  // Resolves true once everything is written; a refused localStorage write rejects, so nothing claims success.
+  // IndexedDB first, in one transaction: if it fails nothing else has changed. Then localStorage, where a refused
+  // write rejects so nothing claims success.
   function apply(u) {
-    var A = KP.app, ok = A.save('settings', u.settings);
-    if (u.account) ok = A.save('account', u.account) && ok;
-    Object.keys(u.data).forEach(function (k) { ok = A.save(k, u.data[k]) && ok; });
-    if (!ok) return Promise.reject(new Error('Mémoire du téléviseur pleine : restauration incomplète.'));
-    return KP.db.open().then(function (db) { return replaceStores(db, { favs: u.favs, resume: u.resume }); })
-      .then(function () { return true; });
+    var A = KP.app;
+    return KP.db.open().then(function (db) { return replaceStores(db, { favs: u.favs, resume: u.resume }); }).then(function () {
+      var ok = A.save('settings', u.settings);
+      if (u.account) ok = A.save('account', u.account) && ok;
+      Object.keys(u.data).forEach(function (k) { ok = A.save(k, u.data[k]) && ok; });
+      if (!ok) throw new Error('Mémoire du téléviseur pleine : réglages restaurés en partie.');
+      return true;
+    });
   }
 
   function fs() { var t = self.tizen; return t && t.filesystem && t.filesystem.openFile ? t.filesystem : null; }
@@ -137,6 +175,6 @@ KP.backup = (function () {
     });
   }
 
-  return { pack: pack, unpack: unpack, collect: collect, apply: apply, writeFile: writeFile, readFile: readFile,
+  return { pack: pack, unpack: unpack, accountChanges: accountChanges, collect: collect, apply: apply, writeFile: writeFile, readFile: readFile,
     DATA_KEYS: DATA_KEYS, FILE: FILE };
 })();

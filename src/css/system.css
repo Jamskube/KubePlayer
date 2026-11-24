@@ -11,7 +11,7 @@
 .settings .set.log{min-height:72px}
 .settings .set.log .lab{flex-shrink:0;font-variant-numeric:tabular-nums;color:#9a9ca8;font-size:24px}
 
-/* Questions (app.js ask()) */
+/* Questions (app.js ask()); a long text scrolls with ▲ ▼ (quitKey). */
 .quit-box{max-width:1400px;box-sizing:border-box;text-align:center}
 .quit-sub{margin:20px auto 0;max-width:1160px;max-height:560px;overflow:hidden;font-size:26px;line-height:36px;word-break:break-word}
 
