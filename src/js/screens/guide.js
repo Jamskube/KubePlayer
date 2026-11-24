@@ -41,14 +41,14 @@ KP.screens.guide = function (arg) {
     for (var k = top; k < Math.min(chans.length, top + VISIBLE); k++) {
       var ch = chans[k], list = lists[ch.id];
       load(ch);
-      html += '<div class="g-row' + (k === r ? ' sel' : '') + '" style="transform:translateY(' + (k - top) * ROW_H + 'px)">' +
+      html += '<div class="g-row' + (k === r ? ' g-on' : '') + '" style="transform:translateY(' + (k - top) * ROW_H + 'px)">' +
         '<span class="g-ch"><span class="num">' + (ch.num || '') + '</span><span class="name">' + esc(F.title(ch.name).title) + '</span>' + (ch.arch ? '<span class="lbadge rp">' + I.restart + '</span>' : '') + '</span><span class="g-progs">';
       var cells = list ? E.cells(list, w0, w0 + SPAN, PX_PER_HOUR) : [];
       if (!cells.length) {
-        html += '<span class="g-p empty' + (k === r ? ' focus' : '') + '" style="left:0;width:' + (x(w0 + SPAN) - 4) + 'px">' + (list === null ? 'Chargement…' : 'Pas de programme annoncé') + '</span>';
+        html += '<span class="g-p k-empty' + (k === r ? ' focus' : '') + '" style="left:0;width:' + (x(w0 + SPAN) - 4) + 'px">' + (list === null ? 'Chargement…' : 'Pas de programme annoncé') + '</span>';
       }
       cells.forEach(function (c) {
-        var kd = E.kind(ch, c.e, now), cls = 'g-p ' + kd + (c.e === fe && k === r ? ' focus' : '') + (kd === 'remind' && KP.reminders.has(ch.id, c.e.start) ? ' bell' : '');
+        var kd = E.kind(ch, c.e, now), cls = 'g-p k-' + kd + (c.e === fe && k === r ? ' focus' : '') + (kd === 'remind' && KP.reminders.has(ch.id, c.e.start) ? ' bell' : '');
         html += '<span class="' + cls + '" style="left:' + c.x + 'px;width:' + Math.max(8, c.w - 4) + 'px">' + (kd === 'replay' ? I.restart : '') + esc(c.e.title) + '</span>';
       });
       html += '</span></div>';

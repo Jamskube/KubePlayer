@@ -13,8 +13,9 @@ KP.screens.live = function () {
   var el = document.createElement('div');
   el.className = 'scr live';
   el.innerHTML =
-    '<div class="preview"><span class="c3 pv-hint">OK : aperçu · OK de nouveau : plein écran · Info : guide TV</span></div>' +
+    '<div class="preview"><span class="c3 pv-hint">OK : aperçu · OK de nouveau : plein écran</span></div>' +
     '<h1 class="page">Direct <span class="c3 sub"></span></h1><div class="clock glass"></div>' +
+    '<p class="c3 lhint"><span class="ydot"></span>Options de la chaîne · Info : guide TV · ▶ : programmes</p>' +
     '<div class="chips"><div class="chiprow"></div></div>' +
     '<div class="list"><div class="rows"></div></div><p class="c2 none" hidden></p>' +
     '<section class="onair"><h2></h2><span class="c3 when"></span><p class="c2 desc"></p></section>' +
@@ -44,7 +45,7 @@ KP.screens.live = function () {
     var hid = ((A.settings().hiddenCats || {}).live || []).map(String);
     var groups = cust.groups.map(function (g, i) { return { group: i, name: g.name }; });
     cats = [FAV].concat(groups, dbCats.filter(function (c) { return hid.indexOf(String(c.id)) < 0; }));
-    chipRow.innerHTML = cats.map(function (c) { return '<button class="chip' + (isGroup(c) ? ' grp' : '') + '">' + label(c) + '</button>'; }).join('');
+    chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + label(c) + '</button>'; }).join('');
   }
 
   function saveCust() { A.save('liveCustom', cust); }
@@ -71,7 +72,7 @@ KP.screens.live = function () {
     return '<button class="ch' + (zone === 'list' && i === idx ? ' focus' : '') + (playing === ch.id ? ' on' : '') + (ch.hidden ? ' masked' : '') + '" style="transform:translateY(' + (i - first) * ROW_H + 'px)">' +
       '<span class="num">' + (ch.num || '') + '</span><span class="logo">' + esc(initials(ch.name)) + (ch.icon ? '<img src="' + esc(ch.icon) + '" alt="">' : '') + '</span>' +
       '<span class="txt"><span class="name">' + esc(F.title(ch.name).title) + (favIds[ch.id] ? I.heart : '') + '</span><span class="prog" data-id="' + ch.id + '">' + (ch.hidden ? 'Masquée' : '') + '</span></span>' +
-      badges + '<span class="fkey"><span class="gdot"></span>' + (favIds[ch.id] ? 'Retirer' : 'Favori') + '<span class="ydot"></span>Options</span></button>';
+      badges + '<span class="fkey"><span class="gdot"></span>' + (favIds[ch.id] ? 'Retirer' : 'Favori') + '</span></button>';
   }
 
   function renderRows() {
@@ -151,7 +152,7 @@ KP.screens.live = function () {
       var l = Math.max(0, x(e.start)), r = Math.min(960, x(e.end) - 4);
       if (r - l < 40) return;
       tl.push(e);
-      var bell = ch && KP.reminders.has(ch.id, e.start) ? ' remind' : '';
+      var bell = ch && KP.reminders.has(ch.id, e.start) ? ' bell' : '';
       html += '<div class="blk' + (i === 0 ? ' cur' : '') + bell + '" style="left:' + l + 'px;width:' + (r - l) + 'px">' + esc(e.title) + '</div>';
     });
     // An hour label under the "now" pill would be covered by it.
@@ -284,7 +285,7 @@ KP.screens.live = function () {
   function openMenu(title, items) {
     menu = { items: items, i: 0 };
     menuEl.innerHTML = '<div class="lm-box"><h2></h2><div class="lm-clip"><div class="lm-list">' + items.map(function (it) {
-      return '<button class="lm-it">' + (it.input != null ? '<input autocomplete="off" spellcheck="false" placeholder="' + esc(it.text) + '" value="' + esc(it.input) + '">' : esc(it.text)) + '</button>';
+      return '<button class="lm-it' + (it.input != null ? ' in' : '') + '">' + (it.input != null ? '<span class="lm-lab">' + esc(it.text) + '</span><input autocomplete="off" spellcheck="false" placeholder="' + esc(it.hint) + '" value="' + esc(it.input) + '">' : esc(it.text)) + '</button>';
     }).join('') + '</div></div><p class="c3 lm-tip">OK : choisir · Retour : fermer</p></div>';
     menuEl.querySelector('h2').textContent = title;
     menuEl.hidden = false;
@@ -309,11 +310,11 @@ KP.screens.live = function () {
     var id = ch.id, items = [];
     if (isCat(c)) items.push({ text: ch.pinned ? 'Ne plus épingler' : 'Épingler en haut de la catégorie', run: function () { cust.pinned = C.toggle(cust.pinned, id); changed(id, ch.pinned ? 'Chaîne désépinglée' : 'Chaîne épinglée en haut'); } });
     items.push({ text: ch.hidden ? 'Ne plus masquer' : 'Masquer la chaîne', run: function () { cust.hidden = C.toggle(cust.hidden, id); changed(id, ch.hidden ? ch.name + ' est de nouveau visible' : ch.name + ' est masquée'); } });
-    items.push({ text: 'Nouveau nom (vide : nom d’origine)', input: cust.names[id] || '', done: function (v) { C.rename(cust, id, v); changed(id, v ? 'Chaîne renommée' : 'Nom d’origine rétabli'); } });
+    items.push({ text: 'Renommer', hint: 'vide : nom d’origine', input: cust.names[id] || '', done: function (v) { C.rename(cust, id, v); changed(id, v ? 'Chaîne renommée' : 'Nom d’origine rétabli'); } });
     cust.groups.forEach(function (g, gi) {
       if (!C.has(g.ids, id)) items.push({ text: 'Ajouter au groupe « ' + g.name + ' »', run: function () { C.addTo(cust, gi, id); changed(id, 'Ajoutée à « ' + g.name + ' »'); } });
     });
-    items.push({ text: 'Nouveau groupe avec cette chaîne', input: '', done: function (v) {
+    items.push({ text: 'Nouveau groupe', hint: 'son nom, puis OK', input: '', done: function (v) {
       var gi = C.group(cust, v);
       if (gi < 0) { closeMenu(); return; }
       C.addTo(cust, gi, id);
@@ -451,6 +452,8 @@ KP.screens.live = function () {
       if (!it || it.done == null) return;
       if (ok) it.done(input.value); else paintMenu();
     },
+    // Green (favourite) and yellow (options) act on the focused channel here, not as global shortcuts.
+    colors: ['green', 'yellow'],
     key: key
   };
 };

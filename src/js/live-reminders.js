@@ -44,7 +44,7 @@ KP.reminders = (function () {
   function show(r) {
     if (!box) {
       box = document.createElement('div');
-      box.className = 'remind';
+      box.className = 'rmd-toast';
       box.setAttribute('role', 'status');
       document.body.appendChild(box);
     }
