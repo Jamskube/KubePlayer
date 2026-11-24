@@ -2,7 +2,7 @@
 // Each section is a list of rows; a row holds the buttons moved through with ◀ ▶, ▲ ▼ go from row to row.
 KP.screens.settings = function () {
   'use strict';
-  var A = KP.app, esc = A.esc;
+  var A = KP.app, esc = A.esc, S = KP.sysControls;
   var FITS = [['auto', 'Automatique'], ['bars', 'Bandes noires'], ['fill', 'Plein écran étiré']];
   var SECTIONS = ['Compte', 'Profils', 'Accueil', 'Lecture', 'Sous-titres', 'Direct et guide', 'Catégories masquées', 'Langues', 'Système', 'À propos'];
   var YES_NO = [[true, 'Oui'], [false, 'Non']];
@@ -22,6 +22,8 @@ KP.screens.settings = function () {
   var navs = el.querySelectorAll('.nav'), pane = $('.pane');
   var meta = null, sIdx = 0, zone = 'nav', row = 0, col = 0, rows = [], worker = null, stopClock = null, hideType = 'live';
   var P = KP.profiles, editId = null, lockType = 'live';
+  // Row label -> the control's state before the key that changed it, for one render (settle).
+  var was = {};
   // A new visit to Réglages asks for the parental code again.
   if (P) P.relock();
 
@@ -43,19 +45,23 @@ KP.screens.settings = function () {
 
   // A swallowed localStorage failure must not look saved.
   function set(k, v) {
-    if (!A.setSetting(k, v)) A.toast('Réglage non enregistré : la mémoire du téléviseur est pleine.');
+    if (!A.setSetting(k, v)) full();
     paint(true);
   }
+  function full() { A.toast('La mémoire du téléviseur est pleine.', { title: 'Réglage non enregistré' }); }
+  // A yes/no row shows a switch: one item, OK flips it.
+  function toggle(label, sub, on, run) { return { label: label, sub: sub, sw: true, items: [{ on: on, run: run }] }; }
   // A segmented choice bound to setting k; def is the value when the setting is missing.
   function choice(label, sub, k, opts, def) {
     var s = A.settings(), cur = s[k] == null ? def : s[k];
-    return { label: label, sub: sub, items: opts.map(function (o) {
+    if (opts === YES_NO) return toggle(label, sub, !!cur, function () { set(k, !cur); });
+    return { label: label, sub: sub, seg: true, items: opts.map(function (o) {
       return { text: o[1], on: o[0] === cur, run: function () { set(k, o[0]); } };
     }) };
   }
   function subChoice(label, field, opts) {
     var st = A.settings().subStyle || {}, cur = st[field] || SUB_DEF[field];
-    return { label: label, items: opts.map(function (o) {
+    return { label: label, seg: true, items: opts.map(function (o) {
       return { text: o[1], on: o[0] === cur, run: function () {
         var next = {}, old = A.settings().subStyle || {};
         Object.keys(SUB_DEF).forEach(function (f) { next[f] = old[f] || SUB_DEF[f]; });
@@ -82,14 +88,14 @@ KP.screens.settings = function () {
       if (P) profileRows(list);
     } else if (sec === 'Accueil') {
       var home = s.home || {}, type = home.type === 'series' ? 'series' : 'vod';
-      list.push({ label: 'Catégorie à la une', items: [['vod', 'Films'], ['series', 'Séries']].map(function (t) {
+      list.push({ label: 'Catégorie à la une', seg: true, items: [['vod', 'Films'], ['series', 'Séries']].map(function (t) {
         return { text: t[1], on: t[0] === type, run: function () { A.setSetting('home', { type: t[0] }); paint(true); } };
       }) });
       var catRow = { cats: true, items: [] };
       list.push(catRow);
-      list.push({ label: 'Défilement automatique de la une', items: [{ text: s.rotate === false ? 'Non' : 'Oui', on: s.rotate !== false, run: function () {
+      list.push(toggle('Défilement automatique de la une', '', s.rotate !== false, function () {
         A.setSetting('rotate', A.settings().rotate === false); paint(true);
-      } }] });
+      }));
       list.push(choice('Au démarrage', 'Proposer de reprendre la dernière chaîne regardée.', 'startLast', [['ask', 'Proposer'], ['never', 'Ne rien proposer']], 'ask'));
       KP.db.getCats(type).then(function (cats) {
         if (rows.indexOf(catRow) < 0) return;
@@ -97,10 +103,10 @@ KP.screens.settings = function () {
         catRow.items = (cats || []).map(function (c) {
           return { text: c.name, on: c.id === cur, run: function () { A.setSetting('home', { type: type, cat: c.id }); paint(true); } };
         });
-        render();
+        fill(catRow);
       });
     } else if (sec === 'Lecture') {
-      list.push({ label: 'Format d’image par défaut', sub: 'Automatique respecte la forme du film ; il se change aussi pendant la lecture.', items: FITS.map(function (f) {
+      list.push({ label: 'Format d’image par défaut', sub: 'Automatique respecte la forme du film ; il se change aussi pendant la lecture.', seg: true, items: FITS.map(function (f) {
         return { text: f[1], on: (s.fit || 'auto') === f[0], run: function () { A.setSetting('fit', f[0]); KP.player.setFit(f[0]); paint(true); } };
       }) });
       list.push(choice('Langue audio préférée', 'Choisie au lancement quand le flux la propose.', 'audioLang', [['fr', 'Français'], ['en', 'Anglais'], ['', 'Celle du flux']], ''));
@@ -127,7 +133,7 @@ KP.screens.settings = function () {
         { text: '+30 min', run: function () { set('epgOffsetMin', Math.min(EPG_MAX, off + EPG_STEP)); } }
       ] });
     } else if (sec === 'Catégories masquées') {
-      list.push({ label: 'Masquer des catégories', sub: 'Les catégories cochées disparaissent des listes et de la recherche.', items: TYPES.map(function (t) {
+      list.push({ label: 'Masquer des catégories', sub: 'Les catégories cochées disparaissent des listes et de la recherche.', seg: true, items: TYPES.map(function (t) {
         return { text: t[1], on: t[0] === hideType, run: function () { hideType = t[0]; paint(true); } };
       }) });
       var hidRow = { cats: true, items: [] }, htype = hideType;
@@ -141,8 +147,7 @@ KP.screens.settings = function () {
           var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: hidden.indexOf(c.id) >= 0, run: function () { toggleHidden(htype, c.id, it); } };
           return it;
         });
-        if (!hidRow.items.length) list.push({ label: 'Aucune catégorie synchronisée.', value: '' });
-        render();
+        if (!hidRow.items.length) { list.push({ label: 'Aucune catégorie synchronisée.', value: '' }); render(); } else fill(hidRow);
       });
     } else if (sec === 'Langues') {
       var langs = (m.langs || s.langs || []).map(function (c) { return KP.lang.label(c); }).join(', ');
@@ -151,8 +156,8 @@ KP.screens.settings = function () {
       list.push({ items: [{ text: 'Synchroniser maintenant', run: function () { A.push('sync', { langs: m.langs || s.langs || ['fr'] }); } }] });
     } else if (sec === 'Système') {
       list.push(choice('Écran de veille', 'Une horloge qui se déplace, après ce temps sans touche ni vidéo en cours.', 'screensaverMin', [[0, 'Jamais'], [5, '5 min'], [10, '10 min'], [20, '20 min']], 10));
-      list.push({ label: 'Sauvegarde', sub: 'Réglages, favoris, reprises et listes, dans Téléchargements › ' + KP.backup.FILE + '.', items: [
-        { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', run: restoreBackup }
+      list.push({ label: 'Sauvegarde', sub: 'Réglages, favoris, reprises et listes, dans Téléchargements › ' + KP.backup.FILE + '. Restaurer : maintenez OK.', items: [
+        { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', hold: true, run: restoreBackup }
       ] });
     } else {
       var c = m.counts || {};
@@ -169,7 +174,7 @@ KP.screens.settings = function () {
       list.push({ label: 'Journal des erreurs', value: errs.length ? errs.length + (errs.length > 1 ? ' erreurs' : ' erreur') : 'Aucune erreur' });
       errs.slice(0, 5).forEach(function (e) { list.push({ label: dayMonth(e.at), value: e.msg, log: true }); });
       if (errs.length) list.push({ items: [{ text: 'Effacer le journal', run: function () {
-        if (!A.save('errors', [])) A.toast('Effacement impossible.');
+        if (!A.save('errors', [])) A.toast('La mémoire du téléviseur est pleine.', { title: 'Effacement impossible' });
         paint(true);
       } }] });
     }
@@ -184,7 +189,7 @@ KP.screens.settings = function () {
     if (P && P.isChild() && !it.free) P.requirePin(it.run); else it.run();
   }
   function saved(ok) {
-    if (!ok) A.toast('Non enregistré : la mémoire du téléviseur est pleine.');
+    if (!ok) A.toast('La mémoire du téléviseur est pleine.', { title: 'Non enregistré' });
     paint(true);
   }
   function profileRows(list) {
@@ -210,7 +215,7 @@ KP.screens.settings = function () {
     var anyLock = TYPES.some(function (t) { return P.locked(t[0]).length > 0; });
     if (!pin && !anyLock) return;
     list.push({ label: 'Catégories verrouillées', sub: pin ? 'Invisibles dans les profils Enfant, avec chaque titre qu’elles contiennent.' :
-      'Invisibles dans les profils Enfant. Définissez un code pour les protéger : sans code, tout le monde peut les libérer.', items: TYPES.map(function (t) {
+      'Invisibles dans les profils Enfant. Définissez un code pour les protéger : sans code, tout le monde peut les libérer.', seg: true, items: TYPES.map(function (t) {
       return { text: t[1], on: t[0] === lockType, run: function () { lockType = t[0]; paint(true); } };
     }) });
     var lockRow = { cats: true, items: [] }, ltype = lockType;
@@ -222,11 +227,11 @@ KP.screens.settings = function () {
         var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: on.indexOf(String(c.id)) >= 0, run: guard(function () {
           if (!P.toggleLock(ltype, c.id)) { saved(false); return; }
           it.on = !it.on;
-          render();
+          fill(lockRow);
         }) };
         return it;
       });
-      render();
+      fill(lockRow);
     });
   }
   function editRows(list, e, cur, pin) {
@@ -234,28 +239,24 @@ KP.screens.settings = function () {
     list.push({ label: 'Couleur', items: P.COLORS.map(function (c, i) {
       return { text: c[1], on: e.color === i, run: function () { saved(P.update(e.id, { color: i })); } };
     }) });
-    list.push({ label: 'Type de profil', sub: 'Un profil Enfant ne voit pas les catégories verrouillées.', items: [[false, 'Adulte'], [true, 'Enfant']].map(function (o) {
+    list.push({ label: 'Type de profil', sub: 'Un profil Enfant ne voit pas les catégories verrouillées.', seg: true, items: [[false, 'Adulte'], [true, 'Enfant']].map(function (o) {
       return { text: o[1], on: e.child === o[0], run: function () { saved(P.update(e.id, { child: o[0], lock: o[0] ? false : e.lock })); } };
     }) });
-    if (pin && !e.child) list.push({ label: 'Code à l’ouverture', sub: 'Demandé quand ce profil est choisi.', items: YES_NO.map(function (o) {
-      return { text: o[1], on: e.lock === o[0], run: function () { saved(P.update(e.id, { lock: o[0] })); } };
-    }) });
+    if (pin && !e.child) list.push(toggle('Code à l’ouverture', 'Demandé quand ce profil est choisi.', !!e.lock, function () { saved(P.update(e.id, { lock: !e.lock })); }));
     if (e.child && !pin) list.push({ label: 'Sans code parental, rien ne verrouille ce profil.', value: '' });
-    if (e.id !== 1 && e.id !== cur.id) list.push({ label: 'Supprimer ce profil', sub: 'Ses favoris, reprises et listes sont effacés.', items: [{ text: 'Supprimer', run: function () {
-      A.ask('Supprimer le profil ' + e.name + ' ?', 'Ses favoris, reprises, chaînes récentes et listes seront effacés.', ['Annuler', 'Supprimer'], function (i) {
-        if (i !== 1) return;
-        if (!P.remove(e.id)) { saved(false); return; }
-        editId = null;
-        A.toast('Profil supprimé');
-        paint();
-      });
+    // Held 1.2 s (KP.ui.hold): a short press only fills and rolls back.
+    if (e.id !== 1 && e.id !== cur.id) list.push({ label: 'Supprimer ce profil', sub: 'Maintenez OK. Ses favoris, reprises, chaînes récentes et listes sont effacés.', items: [{ text: 'Supprimer', hold: true, run: function () {
+      if (!P.remove(e.id)) { saved(false); return; }
+      editId = null;
+      A.toast('Profil ' + e.name + ' supprimé');
+      paint();
     } }] });
     list.push({ items: [{ text: 'Terminé', run: function () { editId = null; paint(); } }] });
   }
   function newPin() {
     A.push('pin', { title: 'Nouveau code parental', sub: 'Quatre chiffres, à retenir.', done: function (a) {
       A.push('pin', { title: 'Confirmez le code', sub: 'Les mêmes quatre chiffres.', done: function (b) {
-        if (a !== b) { A.toast('Les deux codes diffèrent : rien n’a changé.'); return; }
+        if (a !== b) { A.toast('Les deux codes diffèrent : rien n’a changé.', { title: 'Code parental', icon: 'lock' }); return; }
         if (!P.setPin(a)) { saved(false); return; }
         A.toast('Code parental enregistré');
         paint(true);
@@ -277,7 +278,7 @@ KP.screens.settings = function () {
     cur = next[type] || (next[type] = []);
     var i = cur.indexOf(id);
     if (i >= 0) cur.splice(i, 1); else cur.push(id);
-    if (!A.setSetting('hiddenCats', next)) { A.toast('Réglage non enregistré : la mémoire du téléviseur est pleine.'); return; }
+    if (!A.setSetting('hiddenCats', next)) { full(); return; }
     it.on = i < 0;
     render();
   }
@@ -294,7 +295,7 @@ KP.screens.settings = function () {
           if (where === 'tizen') A.toast('Sauvegarde écrite dans Téléchargements › ' + KP.backup.FILE);
           else if (where === 'download') A.toast('Sauvegarde téléchargée : ' + KP.backup.FILE);
           else A.ask('Copiez cette sauvegarde (▲ ▼ pour faire défiler)', text, ['Fermer']);
-        }, function (e) { A.ask('Sauvegarde impossible', e.message || String(e), ['Fermer']); });
+        }, function (e) { A.toast(e.message || String(e), { title: 'Sauvegarde impossible' }); });
       });
   }
 
@@ -315,10 +316,11 @@ KP.screens.settings = function () {
             A.ask('Sauvegarde restaurée', 'Le compte Xtream a changé : le catalogue doit être synchronisé avant de regarder.', ['Plus tard', 'Synchroniser'], function (j) {
               if (j === 1) A.push('sync', { langs: u.settings.langs || ['fr'] });
             });
-          }, function (e) { A.toast(e.message || 'Restauration impossible.'); });
+          }, restoreFailed);
         });
-    }).catch(function (e) { A.toast(e.message || 'Restauration impossible.'); });
+    }).catch(restoreFailed);
   }
+  function restoreFailed(e) { A.toast(e.message || 'Le fichier n’a pas pu être lu.', { title: 'Restauration impossible' }); }
 
   function chooseLangs() {
     var a = account();
@@ -330,23 +332,32 @@ KP.screens.settings = function () {
       if (msg.type === 'progress') return;
       worker.terminate();
       worker = null;
-      if (msg.type !== 'langs') { A.toast(msg.message || 'Connexion impossible.'); return; }
+      if (msg.type !== 'langs') { A.toast(msg.message || 'Le serveur ne répond pas.', { title: 'Connexion impossible' }); return; }
       A.push('langs', { rows: msg.langs });
     };
     worker.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, ask: 'langs' });
   }
 
   function lab(r) { return '<span class="lab"><span>' + esc(r.label) + '</span>' + (r.sub ? '<span class="c3 small">' + esc(r.sub) + '</span>' : '') + '</span>'; }
+  function chips(r) { return r.items.map(function (it) { return '<button class="cat' + (it.on ? ' on' : '') + '">' + esc(it.text) + '</button>'; }).join(''); }
+  // A chip grid read or changed after the render: only that row is redrawn, so a segment thumb still sliding keeps going.
+  function fill(r) {
+    var box = rowEl(r);
+    if (!box) { render(); return; }
+    box.innerHTML = chips(r);
+    focusPane();
+  }
   function render() {
     pane.innerHTML = '<h2>' + SECTIONS[sIdx] + '</h2>' + rows.map(function (r) {
-      if (r.cats) return '<div class="cats">' + r.items.map(function (it) { return '<button class="cat' + (it.on ? ' on' : '') + '">' + esc(it.text) + '</button>'; }).join('') + '</div>';
+      if (r.cats) return '<div class="cats">' + chips(r) + '</div>';
       if (r.input != null) return '<div class="set choice">' + lab(r) +
         '<input class="' + (r.cls || 'tkey') + '" autocomplete="off" spellcheck="false" placeholder="Aucune" value="' + esc(r.input) + '"><span class="segs"><button class="seg">' + esc(r.items[0].text) + '</button></span></div>';
       if (!r.items) return '<div class="set' + (r.log ? ' log' : '') + '">' + lab(r) + '<span class="val">' + esc(r.value) + '</span></div>';
       if (!r.label) return '<div class="set act"><button class="btn">' + esc(r.items[0].text) + '</button></div>';
-      return '<div class="set choice">' + lab(r) +
-        '<span class="segs">' + r.items.map(function (it) { return '<button class="seg' + (it.on ? ' on' : '') + '">' + esc(it.text) + '</button>'; }).join('') + '</span></div>';
+      return '<div class="set choice' + (r.sw ? ' sw' : '') + '">' + lab(r) + S.controlHtml(r, esc) + '</div>';
     }).join('');
+    S.settle(pane.querySelectorAll('.set, .cats'), rows, was);
+    was = {};
     focusPane();
   }
 
@@ -359,15 +370,17 @@ KP.screens.settings = function () {
     var lr = live();
     if (row >= lr.length) { row = Math.max(0, lr.length - 1); col = 0; }
     rows.forEach(function (r) {
-      var box = rowEl(r), btns = box ? box.querySelectorAll('button') : [];
-      if (zone === 'pane' && lr[row] === r) col = Math.min(col, btns.length - 1);
-      A.focus(btns, zone === 'pane' && lr[row] === r ? col : -1);
+      var box = rowEl(r), btns = box ? box.querySelectorAll(S.FOCUSABLE) : [], on = zone === 'pane' && lr[row] === r;
+      if (on) col = Math.min(col, btns.length - 1);
+      A.focus(btns, on ? col : -1);
+      // A switch row lights up whole, the switch at its end.
+      if (r.sw && box) box.classList.toggle('focus', on);
     });
     reveal();
   }
   // Scrolls the pane, and a chip grid inside it, so the focused button stays in view.
   function reveal() {
-    var b = zone === 'pane' && pane.querySelector('button.focus');
+    var b = zone === 'pane' && pane.querySelector('button.focus, .kp-seg-item.focus');
     if (!b) { pane.scrollTop = 0; return; }
     var grid = b.parentNode.classList.contains('cats') ? b.parentNode : null;
     if (grid) {
@@ -380,7 +393,7 @@ KP.screens.settings = function () {
   }
   // ▲ ▼ inside a chip grid: the chip of the line above or below nearest to the current one; null past the edge.
   function gridMove(r, dir) {
-    var btns = rowEl(r).querySelectorAll('button'), cur = btns[col], best = -1, bestTop = null, bestDx = 0;
+    var btns = rowEl(r).querySelectorAll(S.FOCUSABLE), cur = btns[col], best = -1, bestTop = null, bestDx = 0;
     if (!cur) return null;
     for (var i = 0; i < btns.length; i++) {
       var t = btns[i].offsetTop;
@@ -398,10 +411,25 @@ KP.screens.settings = function () {
     render();
   }
 
+  // OK on a button or a segment item: a hold button fills first (KP.ui.hold acts on the release); a switch or a
+  // segment remembers its state so the new one slides in (settle). One action per press: OK held repeats keydown
+  // until its keyup (release), and the repeats would flip a switch back and forth or add profiles.
+  var okDown = false;
+  function press(r, it, e) {
+    if (it.hold) { KP.ui.hold(rowEl(r).querySelectorAll(S.FOCUSABLE)[col], S.HOLD_MS, function () { run(it); }); return; }
+    if (okDown || (e && e.repeat)) return;
+    okDown = true;
+    if (r.sw) was[r.label] = it.on;
+    else if (r.seg) was[r.label] = S.onIndex(r.items);
+    run(it);
+  }
+
   // Leaving the Profils section closes the profile being edited and asks for the code again next time.
   function leaveSection() { editId = null; if (P) P.relock(); }
 
-  function key(act) {
+  function key(act, e) {
+    // Any other key drops a hold in progress: it never completes on a button the focus has left.
+    if (act !== 'enter') KP.ui.cancel();
     if (act === 'back') {
       // Back in a profile being edited returns to the list of profiles.
       if (zone === 'pane' && editId != null) { editId = null; paint(); return true; }
@@ -420,15 +448,17 @@ KP.screens.settings = function () {
       else if (act === 'right') col = Math.min(r.items.length - 1, col + 1);
       else if (act === 'up' && row > 0) { row--; col = 0; }
       else if (act === 'down' && row < lr.length - 1) { row++; col = 0; }
-      else if (act === 'enter') { run(r.items[col]); return true; }
+      else if (act === 'enter') { press(r, r.items[col], e); return true; }
     }
     focusPane();
     return true;
   }
+  function release(act) { if (act === 'enter') okDown = false; }
 
   return {
     el: el,
     enter: function () {
+      okDown = false;
       stopClock = A.clock(el);
       KP.db.getMeta().then(function (m) { meta = m || null; paint(true); });
       paint(true);
@@ -458,11 +488,12 @@ KP.screens.settings = function () {
       if (!k) { A.setSetting(svc.set, ''); A.toast('Clé ' + svc.name + ' retirée'); paint(true); return; }
       A.toast('Vérification de la clé…');
       svc.check(k).then(function (res) {
-        if (res.keep && !A.setSetting(svc.set, k)) { A.toast('Réglage non enregistré : la mémoire du téléviseur est pleine.'); paint(true); return; }
-        A.toast(res.msg);
+        if (res.keep && !A.setSetting(svc.set, k)) { full(); paint(true); return; }
+        A.toast(res.msg, res.keep ? null : { title: 'Clé ' + svc.name + ' non enregistrée' });
         paint(true);
       });
     },
-    key: key
+    key: key,
+    release: release
   };
 };
