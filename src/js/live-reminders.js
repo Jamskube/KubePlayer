@@ -8,6 +8,7 @@ KP.reminders = (function () {
 
   function same(r, chId, start) { return String(r.chId) === String(chId) && r.start === start; }
   function list() { var l = KP.app.load('reminders'); return Array.isArray(l) ? l : []; }
+  function hhmm(ms) { var d = new Date(ms); return d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); }
 
   // Splits the reminders at `now`: those to announce (started, not over), those still to come; finished ones go.
   function due(l, now) {
@@ -21,24 +22,46 @@ KP.reminders = (function () {
 
   function has(chId, start) { return list().some(function (r) { return same(r, chId, start); }); }
 
-  // Adds the programme's reminder, or removes it when it was set; returns true when it is now set.
+  // Adds the programme's reminder, or removes it when it was set, and says so in a toast. Returns 'on', 'off', or
+  // 'full' when MAX reminders still to come leave no room (finished ones are dropped first).
   function toggle(ch, e) {
     var l = list();
     if (l.some(function (r) { return same(r, ch.id, e.start); })) {
       KP.app.save('reminders', l.filter(function (r) { return !same(r, ch.id, e.start); }));
-      return false;
+      KP.app.toast('Rappel annulé');
+      return 'off';
+    }
+    var now = Date.now();
+    l = l.filter(function (r) { return r.end > now; });
+    if (l.length >= MAX) {
+      KP.app.toast('Déjà ' + MAX + ' rappels : annulez-en un pour en ajouter un autre.');
+      return 'full';
     }
     l.push({ chId: ch.id, chName: ch.name, title: e.title, start: e.start, end: e.end });
     l.sort(function (a, b) { return a.start - b.start; });
-    KP.app.save('reminders', l.slice(0, MAX));
+    if (!KP.app.save('reminders', l)) { KP.app.toast('Rappel non enregistré : mémoire pleine.'); return 'full'; }
+    KP.app.toast('Rappel : ' + e.title + ' à ' + hhmm(e.start) + ' sur ' + ch.name);
     start();
-    return true;
+    return 'on';
   }
 
+  // The channel as the synced list has it (icon, number, archive), found through the live index; {id, name} else.
+  function item(r) {
+    var bare = { id: r.chId, name: r.chName };
+    if (!KP.db) return Promise.resolve(bare);
+    return KP.db.getIndex('live').then(function (rows) {
+      var row = rows.filter(function (x) { return String(x[1]) === String(r.chId); })[0];
+      return row ? KP.db.getItems('live', row[2]) : [];
+    }).then(function (l) {
+      return l.filter(function (ch) { return String(ch.id) === String(r.chId); })[0] || bare;
+    }, function () { return bare; });
+  }
+
+  // The top screen's leave() and the player's open() replace the current stream: no stop here, so a film being
+  // watched keeps its resume position.
   function open(r) {
     hide();
-    KP.player.stop();
-    KP.app.push('watch', { kind: 'live', list: [{ id: r.chId, name: r.chName }], index: 0 });
+    item(r).then(function (ch) { KP.app.push('watch', { kind: 'live', list: [ch], index: 0 }); });
   }
 
   function show(r) {
@@ -69,9 +92,11 @@ KP.reminders = (function () {
   }
 
   // Window capture runs before the app's own key handler, so OK on the toast does not also act on the screen.
+  // A dialog (quit, ask, channel options) or a text field keeps its OK.
   function onKey(e) {
     if (!shown || e.keyCode !== 13) return;
     if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    if (document.querySelector('.quit, .lmenu:not([hidden])')) return;
     e.preventDefault();
     e.stopPropagation();
     open(shown);

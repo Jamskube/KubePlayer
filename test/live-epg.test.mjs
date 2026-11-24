@@ -105,3 +105,40 @@ test('short and full: one request per channel, offset applied, full falls back t
   assert.deepEqual(calls, ['get_short_epg:5', 'get_simple_data_table:5', 'get_simple_data_table:9', 'get_short_epg:9']);
   assert.deepEqual(plain(E.pool().map((p) => p.ch.id).sort()), [5, 9]);
 });
+
+test('a failed request is not cached: full rejects, short gives [], and the next call asks again', async () => {
+  const K2 = load(['xtream.js', 'search.js', 'live-epg.js']), E2 = K2.liveEpg;
+  let fail = true, n = 0;
+  K2.app = { settings: () => ({}), api: () => { n++; return fail ? Promise.reject(new Error('net')) : Promise.resolve({ epg_listings: [{ title: 'Z', start_timestamp: 1, stop_timestamp: 2 }] }); } };
+  const ch = { id: 3, name: 'T' };
+  await assert.rejects(E2.full(ch));
+  assert.deepEqual(plain(await E2.short(ch)), []);
+  assert.equal(E2.peek(3), undefined);
+  fail = false;
+  assert.equal((await E2.full(ch))[0].title, 'Z');
+  assert.equal(n, 3);
+});
+
+test('a stale failure does not evict the newer entry; the full cache keeps the 40 most recently used', async () => {
+  const K3 = load(['xtream.js', 'search.js', 'live-epg.js']), E3 = K3.liveEpg;
+  let off = 0, rejectFirst;
+  const s0 = Math.floor(Date.now() / 1000);
+  K3.app = {
+    settings: () => ({ epgOffsetMin: off }),
+    api: (action, p) => (p.stream_id === 1 && !rejectFirst ? new Promise((_, rej) => { rejectFirst = rej; }) :
+      Promise.resolve({ epg_listings: [{ title: 'S' + p.stream_id, start_timestamp: s0, stop_timestamp: s0 + 3600 }] }))
+  };
+  const first = E3.short({ id: 1, name: 'A' });
+  off = 5; // a new offset replaces the pending entry
+  await E3.short({ id: 1, name: 'A' });
+  rejectFirst(new Error('late'));
+  await first;
+  assert.equal(E3.peek(1)[0].title, 'S1', 'the late failure left the newer entry alone');
+
+  for (let i = 100; i < 145; i++) await E3.full({ id: i, name: 'C' + i });
+  await E3.full({ id: 100, name: 'C100' }); // touched again: most recent
+  await E3.full({ id: 145, name: 'C145' });
+  const ids = E3.pool().map((p) => p.ch.id).filter((id) => id >= 100);
+  assert.ok(ids.includes(100) && ids.includes(145));
+  assert.ok(!ids.includes(101), 'the least recently used went');
+});

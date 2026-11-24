@@ -58,6 +58,10 @@ KP.screens.search = function () {
       return index(t.type).then(function (all) {
         var off = (hid[t.type] || []).map(String);
         var rows = all.filter(function (r) { return off.indexOf(String(r[2])) < 0 && !(t.type === 'live' && C.has(cust.hidden, r[1])); });
+        // A renamed channel is found by its own name too: its row goes first, find() keeps one hit per id.
+        if (t.type === 'live') {
+          rows = rows.filter(function (r) { return cust.names[r[1]]; }).map(function (r) { return [S.normalize(cust.names[r[1]]), r[1], r[2]]; }).concat(rows);
+        }
         var ids = S.find(rows, query, 50), byId = {};
         rows.forEach(function (r) { byId[r[1]] = r[2]; });
         var shown = ids.slice(0, t.type === 'live' ? CH_ROWS : PER_ROW);
@@ -142,8 +146,7 @@ KP.screens.search = function () {
     if (h.kind === 'live') A.push('watch', { kind: 'live', list: [h.ch], index: 0 });
     else if (h.kind === 'replay') A.push('watch', E.replayArg(h.ch, h.e));
     else if (h.kind === 'remind') {
-      var on = KP.reminders.toggle(h.ch, h.e);
-      A.toast(on ? 'Rappel : ' + h.e.title + ' à ' + E.hhmm(h.e.start) + ' sur ' + h.ch.name : 'Rappel annulé');
+      KP.reminders.toggle(h.ch, h.e);
     }
   }
 

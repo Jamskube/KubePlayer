@@ -4,7 +4,7 @@ var KP = self.KP || (self.KP = {});
 KP.liveEpg = (function () {
   'use strict';
 
-  var TTL = 30 * 60000, DAY = 86400000, HALF = 1800000;
+  var TTL = 30 * 60000, DAY = 86400000, HALF = 1800000, FULL_MAX = 40;
   var DAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
   var MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   var shortC = {}, fullC = {};
@@ -25,16 +25,25 @@ KP.liveEpg = (function () {
     return out.sort(function (a, b) { return a.start - b.start; });
   }
 
-  function memo(cache, ch, load) {
+  // A failed request rejects and leaves the cache, so the next look asks again instead of keeping [] for 30 min.
+  // `max` bounds the cache: past it, the least recently used channel goes.
+  function memo(cache, ch, load, max) {
     var off = offsetMs(), c = cache[ch.id];
-    if (c && Date.now() - c.at < TTL && c.off === off) return c.p;
-    c = cache[ch.id] = { at: Date.now(), off: off, ch: ch, list: null };
-    c.p = load(off).then(function (list) { c.list = list; return list; }, function () { delete cache[ch.id]; return []; });
+    if (c && Date.now() - c.at < TTL && c.off === off) { c.used = Date.now(); return c.p; }
+    c = cache[ch.id] = { at: Date.now(), used: Date.now(), off: off, ch: ch, list: null };
+    c.p = load(off).then(function (list) { c.list = list; return list; }, function (err) {
+      if (cache[ch.id] === c) delete cache[ch.id];
+      throw err;
+    });
+    var ids = Object.keys(cache);
+    if (max && ids.length > max) {
+      ids.sort(function (a, b) { return cache[a].used - cache[b].used; });
+      ids.slice(0, ids.length - max).forEach(function (id) { delete cache[id]; });
+    }
     return c.p;
   }
 
-  // On air and next (get_short_epg), from now on.
-  function short(ch) {
+  function shortP(ch) {
     return memo(shortC, ch, function (off) {
       return KP.app.api('get_short_epg', { stream_id: ch.id, limit: 6 }).then(function (r) {
         var now = Date.now();
@@ -43,12 +52,18 @@ KP.liveEpg = (function () {
     });
   }
 
-  // Every programme the panel has for the channel: the archive days back and as far ahead as it goes.
+  // On air and next (get_short_epg), from now on; [] when the request fails.
+  function short(ch) { return shortP(ch).catch(function () { return []; }); }
+
+  // Every programme the panel has for the channel: the archive days back and as far ahead as it goes; the short
+  // guide when the table is empty. Rejects on a failed request (the guide grid shows it and asks again later).
   function full(ch) {
     return memo(fullC, ch, function (off) {
-      return KP.app.api('get_simple_data_table', { stream_id: ch.id }).then(function (r) { return entries(r, off); })
-        .then(function (list) { return list.length ? list : short(ch); }, function () { return short(ch); });
-    });
+      return KP.app.api('get_simple_data_table', { stream_id: ch.id }).then(function (r) {
+        var list = entries(r, off);
+        return list.length ? list : shortP(ch);
+      });
+    }, FULL_MAX);
   }
 
   // The resolved short guide of a channel, or null while it is unknown: rows on screen read it without a request.

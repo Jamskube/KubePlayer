@@ -353,8 +353,7 @@ KP.screens.live = function () {
       var k = E.kind(ch, e, Date.now());
       if (k === 'live') { enterChannel(); return true; }
       if (k === 'remind') {
-        var on = KP.reminders.toggle(ch, e);
-        A.toast(on ? 'Rappel : ' + e.title + ' à ' + E.hhmm(e.start) : 'Rappel annulé');
+        KP.reminders.toggle(ch, e);
         timeline(E.peek(ch.id) || tl);
       }
     }
