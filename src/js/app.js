@@ -44,8 +44,11 @@ KP.app = (function () {
 
   // Screens are factories returning { el, key(action, event) -> handled, enter(), leave() }.
   // Only the top screen is in the DOM; the ones below keep their state for when Back returns to them.
+  // Every (re)insertion replays the .kp-in fade; Back drops the leaving screen at once (a reverse fade would
+  // keep two screens painted for its whole length).
   function mount(s) {
     root.innerHTML = '';
+    s.el.classList.add('kp-in');
     root.appendChild(s.el);
     if (s.enter) s.enter();
   }
@@ -84,7 +87,7 @@ KP.app = (function () {
     if (quit) { asks.push([title, sub, labels, done]); return; }
     quit = { el: document.createElement('div'), i: 0, n: labels.length, done: done };
     quit.el.className = 'quit';
-    quit.el.innerHTML = '<div class="quit-box"><h2>' + esc(title) + '</h2>' + (sub ? '<p class="c2 quit-sub">' + esc(sub) + '</p>' : '') +
+    quit.el.innerHTML = '<div class="quit-box glass-menu"><h2>' + esc(title) + '</h2>' + (sub ? '<p class="c2 quit-sub">' + esc(sub) + '</p>' : '') +
       '<div class="quit-acts">' + labels.map(function (l) { return '<button class="btn">' + esc(l) + '</button>'; }).join('') + '</div></div>';
     document.body.appendChild(quit.el);
     focus(quit.el.querySelectorAll('.btn'), 0);
@@ -133,13 +136,17 @@ KP.app = (function () {
     var cur = 0;
     RAIL.forEach(function (r, i) { if (r.id === active) cur = i; });
     // Icons only at rest; with the focus the rail widens over a dark veil and names each section.
-    var html = '<div class="rail-veil" aria-hidden="true"></div><nav class="rail glass" aria-label="Navigation principale">' + RAIL.map(function (r) {
+    var html = '<div class="rail-veil" aria-hidden="true"></div><nav class="rail glass" aria-label="Navigation principale"><span class="rail-puck"></span>' + RAIL.map(function (r) {
       return '<button class="ri' + (r.id === active ? ' on' : '') + '" aria-label="' + r.label + '">' + KP.icons[r.icon] + '<span class="rl">' + r.label + '</span></button>';
     }).join('') + '</nav>';
     return {
       html: html,
       paint: function (root, focused) {
         focus(root.querySelectorAll('.ri'), focused ? cur : -1);
+        // From the app.css rail rules (12 px padding, 64 px items, 8 px gap, 16 px before the last), not from
+        // offsetTop: a screen paints before it is in the DOM, and a puck placed at 0 would slide on first open.
+        var y = 12 + cur * 72 + (cur === RAIL.length - 1 ? 16 : 0);
+        root.querySelector('.rail-puck').style.transform = 'translateY(' + y + 'px)';
         root.querySelector('.rail').classList.toggle('open', focused);
         root.querySelector('.rail-veil').classList.toggle('open', focused);
       },
@@ -173,8 +180,13 @@ KP.app = (function () {
     return function () { clearInterval(t); };
   }
 
-  function toast(msg) {
-    toastEl.textContent = msg;
+  // toast(msg) or toast(msg, { title, icon }): the notification card; `icon` names a KP.icons entry.
+  function toast(msg, o) {
+    o = o || {};
+    var ic = o.icon && KP.icons[o.icon];
+    toastEl.innerHTML = (ic ? '<span class="kp-note-ic">' + ic + '</span>' : '') + '<div class="kp-note-tx">' +
+      (o.title ? '<div class="kp-note-tl"><b>' + esc(o.title) + '</b><span>maintenant</span></div>' : '') +
+      '<div class="kp-note-ms">' + esc(msg) + '</div></div>';
     toastEl.classList.add('on');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, 3000);
@@ -219,15 +231,24 @@ KP.app = (function () {
     if (colorShortcut(top, act)) return;
     if (top.key(act, e) === false && act === 'back') back();
   }
+  // A held key repeats keydown and ends with one keyup: KP.ui.hold, then the top screen's optional release().
+  function onKeyUp(e) {
+    var top = stack[stack.length - 1], act = KP.keys.action(e);
+    if (!act || (document.activeElement && document.activeElement.tagName === 'INPUT')) return;
+    if (KP.ui) KP.ui.release(act);
+    if (top && top.release && !quit) top.release(act, e);
+  }
 
   function start() {
     root = document.getElementById('app');
     toastEl = document.getElementById('toast');
+    toastEl.classList.add('glass');
     KP.keys.register();
     KP.player.setFit(settings().fit || "auto");
     // A poster that fails to load leaves the gradient and title under it (inline onerror is barred by the CSP).
     document.addEventListener('error', function (e) { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
     document.addEventListener('keydown', onKey);
+    document.addEventListener('keyup', onKeyUp);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) KP.player.suspend(); else KP.player.restore();
     });

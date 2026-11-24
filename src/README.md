@@ -10,9 +10,11 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `config.xml` | Tizen manifest: app id `KubPlay001.KubePlayer`, TV privileges (internet, avplay, productinfo, inputdevice), CSP (architecture §6) |
 | `index.html`, `icon.png` | The app's single page and its icon |
 | `css/app.css` | Style E from `docs/design/maquettes`, 1920×1080, within the Tizen 6.5 CSS floor |
+| `css/glass.css` | Liquid Glass foundation, loaded right after `app.css`: motion tokens, `.glass` / `.glass-video` / `.glass-menu`, notification toast, rail puck, screen enter, and the `.kp-*` controls (switch, segments, progress, slider, skeleton, empty state, marquee, hold, PIN slots, live dot, sheen, scroll edge) |
 | `css/player.css`, `css/live.css`, `css/catalog.css`, `css/system.css` | Styles of each area added in the parity sprint (`docs/sprints/orchestration-parity.md`); they may override `app.css` |
 | `css/profiles.css`, `css/services.css` | Styles of the wave 2 areas: profiles and PIN pad, Lecture avancée et services |
 | `js/app.js` | `KP.app`: screen stack (only the top screen is in the DOM), remote keys and on-screen keyboard, toast, stored account and settings, API calls |
+| `js/ui.js` | `KP.ui`: helpers of the `glass.css` controls that need JS (`seg`, `prog`, `slider`, `marquee`, `hold`/`release`) and their pure maths |
 | `js/icons.js` | `KP.icons`: the designs' stroke icons as SVG strings |
 | `js/screens/login.js` | Connexion: server, user, password; checks the account and reads the languages on offer |
 | `js/screens/langs.js` | Langues (FR-15) and the sync screen with its progress |
