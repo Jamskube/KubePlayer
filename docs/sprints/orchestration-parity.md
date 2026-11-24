@@ -56,6 +56,8 @@ Local data, in `A.load(k)` / `A.save(k, v)` (localStorage `kp.<k>`; keep each sm
 
 Watch screen arg for replay: `{ kind: 'replay', id: <stream id>, name, icon, startMs: <programme start, ms>, durMin, title }`. The URL comes from `KP.xtream.timeshiftUrl(A.account(), id, startMs, durMin, account tz offset)`.
 Remote action added by system: `prevCh` (Samsung `PreviousChannel`, desktop stand-in: key `p`).
+Colour keys (added during wave 1): when a screen does not use them, vert opens Recherche, jaune opens Direct, bleu opens Réglages. A screen that uses a colour key itself declares it on its screen object: `colors: ['green', 'yellow']`. Without that declaration app.js takes the key, even if `key()` returned true. `watch`, `trailer`, `login`, `langs` and `sync` keep every colour; Direct keeps red and green.
+Shared dialog added by system: `KP.app.ask(title, subtitle, labels, done)`, where `done(i)` receives the index of the chosen button, or -1 on Retour.
 
 ## Acceptance
 - Every feature reachable with arrow keys, OK, Back and colour keys; visible focus; French text.
