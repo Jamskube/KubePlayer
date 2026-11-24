@@ -47,7 +47,7 @@ KP.screens.actor = function (who) {
       var p = card.querySelector('.poster');
       if (it && it.icon) p.insertAdjacentHTML('beforeend', '<img src="' + esc(it.icon) + '" alt="">');
       else p.classList.remove('kp-skel');
-    });
+    }, function () { card.querySelector('.poster').classList.remove('kp-skel'); });
   }
 
   function paint() {

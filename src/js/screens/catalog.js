@@ -24,6 +24,8 @@ KP.screens.catalog = function (arg) {
     '<div class="grid"><div class="cells">' + skelCells() + '</div></div><div class="none" hidden></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
   var chipRow = $('.chiprow'), cells = $('.cells'), art = $('.art'), seg = $('.sortseg');
+  var segIdx = Math.max(0, C.sorts.map(function (s) { return s[0]; }).indexOf(sort)), sortTimer = null;
+  KP.ui.seg(seg, segIdx);
   KP.glassCat.skel(el);
   var catTimer = null, catGen = 0;
   var cats = [], catIdx = 0, chipIdx = 0, items = [], idx = 0, zone = 'grid', windowKey = '', infoTimer = null, gen = 0, stopClock = null;
@@ -93,7 +95,6 @@ KP.screens.catalog = function (arg) {
     rail.paint(el, zone === 'rail');
     paintChips();
     renderWindow();
-    KP.ui.seg(seg, sortIndex());
     seg.classList.toggle('focus', zone === 'sort');
     $('.az').hidden = sort !== 'az' || !items.length;
     if (items[idx]) $('.az b').textContent = C.initial(items[idx].name);
@@ -110,16 +111,22 @@ KP.screens.catalog = function (arg) {
     idx = keep ? Math.max(0, items.indexOf(keep)) : 0;
     windowKey = '';
   }
-  function sortIndex() { return Math.max(0, C.sorts.map(function (s) { return s[0]; }).indexOf(sort)); }
-  // Left and right on the segmented control apply the sort at once.
+  // Left and right on the segmented control move the thumb at once; the grid re-sorts once the choice rests,
+  // so running across the four choices sorts only the last one.
   function setSort(i) {
-    sort = C.sorts[i][0];
-    var all = A.load('catSort') || {};
-    all[type] = sort;
-    A.save('catSort', all);
-    arrange();
-    idx = 0;
-    peek();
+    segIdx = i;
+    KP.ui.seg(seg, i);
+    clearTimeout(sortTimer);
+    sortTimer = setTimeout(function () {
+      sort = C.sorts[i][0];
+      var all = A.load('catSort') || {};
+      all[type] = sort;
+      A.save('catSort', all);
+      arrange();
+      idx = 0;
+      peek();
+      paint();
+    }, 250);
   }
 
   // Moving along the chips opens each category after a short pause: a fast run down the row reads only the
@@ -160,7 +167,7 @@ KP.screens.catalog = function (arg) {
       if (r === 'leave') zone = items.length ? 'grid' : 'chips';
       if (act === 'back') { zone = 'grid'; }
     } else if (zone === 'sort') {
-      var si = sortIndex();
+      var si = segIdx;
       if (act === 'enter') setSort((si + 1) % C.sorts.length);
       else if (act === 'right') { if (si < C.sorts.length - 1) setSort(si + 1); }
       else if (act === 'down') zone = 'chips';

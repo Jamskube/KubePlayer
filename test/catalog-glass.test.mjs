@@ -58,6 +58,19 @@ test('posterTint: no URL resolves null without touching the DOM', async () => {
   assert.equal(await C.posterTint(''), null);
 });
 
+test('rating chips: source dimmed, whole score bright, for every label omdb.js and the fiches emit', () => {
+  const R = load(['fmt.js', 'omdb.js', 'catalog-rows.js']);
+  R.app = { esc: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;') };
+  const labels = R.omdb.labels({ imdb: 7.8, rt: 93, mc: 80 }).concat(['TMDB ' + R.fmt.rating(7.4)]);
+  assert.deepEqual(plain(labels.map(R.glassCat.rating)), [
+    '<span class="rchip"><span>IMDb</span>7,8/10</span>',
+    '<span class="rchip"><span>Rotten Tomatoes</span>93 %</span>', // omdb.js: no-break space before %
+    '<span class="rchip"><span>Metacritic</span>80</span>',
+    '<span class="rchip"><span>TMDB</span>' + R.fmt.rating(7.4) + '</span>'
+  ]);
+  assert.equal(R.glassCat.rating('Sans note'), '<span class="rchip">Sans note</span>');
+});
+
 // A fake Image that loads (or fails) on a later macrotask, and a canvas whose read may throw like a tainted one.
 function fakeDom({ fails = false, tainted = false } = {}) {
   const made = [];

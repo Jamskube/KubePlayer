@@ -134,7 +134,8 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .rl{display:none;font-size:28px;line-height:36px;font-weight:500;white-space:nowrap}
 .rail.open .ri{width:auto;justify-content:flex-start;gap:20px;padding:0 28px 0 20px}
 .rail.open .rl{display:block}
-.empty{position:absolute;top:380px;left:600px}
+/* Above where Reprendre goes (top 560) when that row comes first. */
+.empty{position:absolute;top:220px;left:600px}
 
 /* Fiches film et série */
 .film,.serie,.catalog{background:#0d0e12}

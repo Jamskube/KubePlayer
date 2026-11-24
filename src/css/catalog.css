@@ -46,6 +46,9 @@
 .poster.kp-skel .pt{visibility:hidden}
 .poster.kp-skel::after{background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.12),rgba(255,255,255,0))}
 .ep .thumb.kp-skel{background:rgba(255,255,255,.07)}
+/* Rows below the fold sweep only once the page has scrolled to them (home.js and sheetRows set .scrolled). */
+.more .kp-skel::after,.below .kp-skel::after{animation:none}
+.scrolled>.more .kp-skel::after,.scrolled>.below .kp-skel::after{animation:kp-sweep 1.6s ease-in-out infinite}
 /* The card name scrolls (KP.ui.marquee): an overflowing line starts at the left, as a marquee needs. */
 .pn.kp-marquee.run{text-align:left}
 /* Fiche ambient tint from the poster (catalog-rows.js KP.glassCat.tint): fades in once sampled. */

@@ -39,8 +39,9 @@ KP.glassCat = {
   },
   // A rating label ("IMDb 9,3/10", omdb.js labels) as a small glass chip: source dimmed, score bright.
   rating: function (label) {
-    var esc = KP.app.esc, s = String(label), at = s.lastIndexOf(' ');
-    return '<span class="rchip">' + (at > 0 ? '<span>' + esc(s.slice(0, at)) + '</span>' + esc(s.slice(at + 1)) : esc(s)) + '</span>';
+    // The score starts at the first digit after a space: "Rotten Tomatoes" | "93 %".
+    var esc = KP.app.esc, m = /^(.*?) (\d.*)$/.exec(String(label));
+    return '<span class="rchip">' + (m ? '<span>' + esc(m[1]) + '</span>' + esc(m[2]) : esc(String(label))) + '</span>';
   },
   // .kp-empty: icon (KP.icons markup), then title and help, both already escaped.
   empty: function (icon, title, help) {
@@ -101,7 +102,9 @@ KP.sheetRows = function (root, rows) {
   var box = document.createElement('div');
   box.className = 'below';
   rows.forEach(function (r) { box.appendChild(r.el); });
-  root.appendChild(box);
+  // Before the top edge and the clock, so lifted rows pass under them.
+  var edge = root.querySelector('.kp-edge');
+  if (edge && edge.parentNode === root) root.insertBefore(box, edge); else root.appendChild(box);
   var cur = 0;
 
   function shown() { return rows.filter(function (r) { return r.has(); }); }
