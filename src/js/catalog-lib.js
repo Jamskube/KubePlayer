@@ -80,8 +80,8 @@ KP.catlib = (function () {
     }));
   }
 
-  // The big picture behind a hero or a fiche: a landscape backdrop as is (wide), else the poster whole on the right,
-  // its left edge projected towards the text like an ambilight. The projection is the poster's left strip drawn
+  // The big picture behind a hero or a fiche: a landscape backdrop (wide) from 560px, else the poster whole on the
+  // right; either way its left edge is projected towards the screen's left like an ambilight, so it never stops short. The projection is the poster's left strip drawn
   // into an 8x48 canvas and stretched by CSS: the upscaling is the blur, no filter on a large surface. Drawing an
   // image needs no CORS (only reading pixels does), so any poster host works.
   function setArt(art, url, wide) {
@@ -95,9 +95,9 @@ KP.catlib = (function () {
       amb.height = 48;
       art.parentNode.insertBefore(amb, art);
     }
-    amb.classList.remove('on');
+    amb.className = wide ? 'amb wide' : 'amb';
     // The latest call wins: a poster that loads after the backdrop replaced it stays undrawn.
-    var my = amb.kpSrc = wide ? '' : url;
+    var my = amb.kpSrc = url || '';
     if (!my) return;
     var img = new Image();
     img.onload = function () {
