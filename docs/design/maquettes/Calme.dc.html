@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Accueil Calme</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#8ab8ff}a:hover{color:#b8d4ff}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; box-sizing: border-box; background: #0e1420; color: #eef2f8; font-family: 'Inter', system-ui, sans-serif; padding: 88px 120px; display: flex; flex-direction: column; gap: 64px; overflow: hidden">
+
+<header style="display: flex; align-items: flex-end; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 120px; font-weight: 300; letter-spacing: -4px; line-height: 1">20:41</span>
+<span style="font-size: 30px; color: #9fb0c8">Bonsoir · lundi 23 novembre</span>
+</div>
+<span style="font-size: 26px; color: #9fb0c8; display: flex; align-items: center; gap: 14px">
+<svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#9fb0c8" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg>
+Réglages
+</span>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px">
+<sc-for list="{{tiles}}" as="t" hint-placeholder-count="4">
+<div style="height: 320px; border-radius: 32px; background: {{t.bg}}; box-shadow: {{t.ring}}; padding: 40px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between">
+<span style="width: 72px; height: 72px; border-radius: 20px; background: {{t.iconBg}}; display: flex; align-items: center; justify-content: center; font-size: 34px; font-weight: 600; color: {{t.iconFg}}">{{t.glyph}}</span>
+<span style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 44px; font-weight: 600; letter-spacing: -1px">{{t.label}}</span>
+<span style="font-size: 24px; color: #9fb0c8">{{t.sub}}</span>
+</span>
+</div>
+</sc-for>
+</div>
+
+<section style="display: flex; flex-direction: column; gap: 24px">
+<h2 style="margin: 0; font-size: 30px; font-weight: 500; color: #c7d3e3">Continuer à regarder</h2>
+<div style="display: flex; gap: 32px">
+<sc-for list="{{continueItems}}" as="item" hint-placeholder-count="4">
+<div style="width: 390px; height: 132px; border-radius: 24px; background: rgba(255,255,255,0.05); display: flex; align-items: center; gap: 24px; padding: 0 24px; box-sizing: border-box">
+<span style="width: 84px; height: 84px; border-radius: 16px; background: {{item.tint}}"></span>
+<span style="display: flex; flex-direction: column; gap: 10px; flex-grow: 1">
+<span style="font-size: 26px; font-weight: 500">{{item.title}}</span>
+<span style="height: 6px; border-radius: 3px; background: rgba(255,255,255,0.12); display: flex"><span style="width: {{item.progress}}; border-radius: 3px; background: {{accent}}"></span></span>
+<span style="font-size: 22px; color: #9fb0c8">{{item.meta}}</span>
+</span>
+</div>
+</sc-for>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#8ab8ff","options":["#8ab8ff","#7ee0c3","#f0abfc","#fcd34d"]},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const accent = this.props.accent ?? '#8ab8ff';
+const raw = [
+['▶', 'Direct', '5 214 chaînes'],
+['◼', 'Films', '31 870 titres'],
+['❏', 'Séries', '3 402 séries'],
+['⌕', 'Recherche', 'Chaîne, film, série']
+];
+const tiles = raw.map((r, i) => ({
+glyph: r[0], label: r[1], sub: r[2],
+bg: i === 0 ? 'rgba(138,184,255,0.16)' : 'rgba(255,255,255,0.05)',
+ring: i === 0 ? '0 0 0 4px ' + accent : 'none',
+iconBg: i === 0 ? accent : 'rgba(255,255,255,0.08)',
+iconFg: i === 0 ? '#0e1420' : '#c7d3e3'
+}));
+const continueItems = [
+{ title: 'Nuit Blanche à Lyon', meta: 'Film · reste 38 min', tint: '#24304a', progress: '72%' },
+{ title: 'Le Dernier Atelier', meta: 'S2 · É4 · reste 21 min', tint: '#22383a', progress: '45%' },
+{ title: 'Ligne Rouge', meta: 'Film · reste 1 h 02', tint: '#3a2c2c', progress: '30%' },
+{ title: 'Les Cartographes', meta: 'S1 · É7 · reste 12 min', tint: '#2c3a2a', progress: '85%' }
+];
+return { accent, tiles, continueItems };
+}
+}
+</script>
+</body>
+</html>

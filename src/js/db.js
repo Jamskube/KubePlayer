@@ -98,14 +98,19 @@ KP.db = (function () {
   }
 
   var resume = {
-    // type: 'vod' or 'episode'; rec: { pos, dur, name, icon, seriesId }. Resolves 'save' | 'remove' | 'skip'.
+    // type: 'vod' or 'episode'; rec: { pos, dur, name, icon, ext, seriesId, next }. Resolves 'save' | 'remove' | 'skip'.
+    // A series keeps one place: an episode in progress, or once one is watched, a 'next:<seriesId>' entry pointing
+    // at rec.next ({ id, ext, name }); after the last episode (no rec.next) the series leaves the list.
     save: function (type, id, rec) {
       var d = resumeDecision(rec.pos, rec.dur);
       if (d === 'skip') return Promise.resolve(d);
       return tx(['resume'], 'readwrite', function (t) {
-        var s = t.objectStore('resume');
+        var s = t.objectStore('resume'), series = type === 'episode' && rec.seriesId != null;
         if (d === 'remove') s.delete(key(type, id));
-        else s.put({ pos: rec.pos, dur: rec.dur, at: Date.now(), name: rec.name, icon: rec.icon, seriesId: rec.seriesId }, key(type, id));
+        else s.put({ pos: rec.pos, dur: rec.dur, at: Date.now(), name: rec.name, icon: rec.icon, ext: rec.ext, seriesId: rec.seriesId }, key(type, id));
+        if (!series) return;
+        if (d === 'remove' && rec.next) s.put({ pos: 0, dur: 0, at: Date.now(), name: rec.next.name, icon: rec.icon, ext: rec.next.ext, seriesId: rec.seriesId, ep: rec.next.id }, key('next', rec.seriesId));
+        else s.delete(key('next', rec.seriesId));
       }).then(function () { return d; });
     },
     get: function (type, id) { return get('resume', key(type, id)); },

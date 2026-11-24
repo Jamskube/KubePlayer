@@ -93,7 +93,7 @@ export function buildCatalog({ live = 5000, vod = 30000, series = 3000, seed = 4
     c.vod.push({
       num: i, name: title(i), stream_type: 'movie', stream_id: maybeStr(100000 + i), stream_icon: icon('vod', i),
       rating: r() < 0.1 ? '' : maybeStr(rating), rating_5based: rating / 2, added: String(now - i * 60),
-      category_id: catFor(vodCatN), container_extension: pick(EXTS), custom_sid: '', direct_source: ''
+      category_id: catFor(vodCatN), container_extension: pick(EXTS), custom_sid: '', direct_source: '', tmdb: String(101000 + i)
     });
   }
   for (let i = 1; i <= series; i++) {
@@ -101,7 +101,7 @@ export function buildCatalog({ live = 5000, vod = 30000, series = 3000, seed = 4
       num: i, name: title(i), series_id: maybeStr(i), cover: icon('series', i), plot: `Résumé de la série ${i}.`,
       cast: 'Acteur Un, Actrice Deux', director: 'Réalisateur', genre: pick(WORDS), releaseDate: '2020-01-01',
       last_modified: String(now - i * 120), rating: maybeStr(Math.round(r() * 100) / 10), rating_5based: 3,
-      backdrop_path: [], youtube_trailer: '', episode_run_time: '42', category_id: catFor(seriesCatN)
+      backdrop_path: [], youtube_trailer: '', episode_run_time: '42', category_id: catFor(seriesCatN), tmdb: String(500000 + i)
     });
   }
   return c;
@@ -196,7 +196,7 @@ export function createMockServer(opts = {}) {
         const v = vodById.get(String(q.get('vod_id')));
         if (!v) return JSON.stringify({ info: [], movie_data: [] });
         return JSON.stringify({
-          info: { name: v.name, movie_image: v.stream_icon || '', plot: 'Un film de démonstration, avec des accents : été, ça, cœur.', duration_secs: 5400, duration: '01:30:00', genre: 'Drame', releasedate: '2021-06-21', cast: 'Acteur Un, Actrice Deux', director: 'Réalisatrice', rating: v.rating },
+          info: { name: v.name, movie_image: v.stream_icon || '', plot: 'Un film de démonstration, avec des accents : été, ça, cœur.', duration_secs: 5400, duration: '01:30:00', genre: 'Drame', releasedate: '2021-06-21', cast: 'Acteur Un, Actrice Deux', director: 'Réalisatrice', rating: v.rating, youtube_trailer: v.stream_id % 2 ? 'M7lc1UVf-VE' : '', tmdb_id: String(1000 + Number(v.stream_id)) },
           movie_data: { stream_id: v.stream_id, name: v.name, container_extension: v.container_extension, category_id: v.category_id }
         });
       }

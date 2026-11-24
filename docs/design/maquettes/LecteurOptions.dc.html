@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Lecteur options</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,300..700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;-webkit-font-smoothing:antialiased}
+a{color:#aac7ff}a:hover{color:#d6e3ff}
+button{font-family:inherit;color:inherit;border:none;margin:0;padding:0;background:transparent;text-align:left}
+.kp{width:1920px;height:1080px;position:relative;overflow:hidden;background:#000;color:#e6e6ec;font-family:'Roboto Flex',system-ui,sans-serif}
+.kp h1,.kp h2,.kp h3,.kp p{margin:0}
+.ico{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.c2{color:#c4c6d0}.c3{color:#9a9ca8}
+.sec{margin:24px 0 10px 8px;font-size:24px;line-height:32px;font-weight:500;color:#9a9ca8}
+.row{height:80px;box-sizing:border-box;padding:0 24px;border-radius:24px;display:flex;align-items:center;gap:18px;font-size:28px;font-weight:500}
+.row .sub{margin-left:auto;font-size:24px;font-weight:400;color:#9a9ca8;white-space:nowrap}
+.dot{width:28px;height:28px;flex-shrink:0;box-sizing:border-box;border-radius:14px;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+.row.sel .dot{box-shadow:inset 0 0 0 8px #e6e6ec}
+.row.focus{transform:scale(1.02);color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 18px 40px rgba(0,0,0,.55),0 0 56px rgba(255,255,255,.16)}
+.row.focus.sel .dot{box-shadow:inset 0 0 0 8px #0d0e12}
+.row.focus .sub{color:#55575f}
+</style>
+</helmet>
+<div class="kp">
+
+<div aria-label="Vidéo au format 2,39:1, affichée sans déformation" style="position: absolute; top: 138px; left: 0; width: 1920px; height: 804px; overflow: hidden">
+<div style="position: absolute; top: 0; left: 0; width: 1920px; height: 420px; background: linear-gradient(180deg, #070a12 0%, #0f1828 30%, #1f2e47 58%, #41516a 78%, #777f92 92%, #a59f9c 100%)"></div>
+<div style="position: absolute; top: -200px; left: 820px; width: 700px; height: 700px; border-radius: 350px; background: radial-gradient(closest-side, rgba(239,230,214,0.42) 0%, rgba(239,230,214,0.1) 45%, rgba(239,230,214,0) 100%)"></div>
+<div style="position: absolute; top: 104px; left: 1124px; width: 92px; height: 92px; border-radius: 46px; background: #f1e9da"></div>
+<div style="position: absolute; top: 420px; left: 0; width: 1920px; height: 384px; background: linear-gradient(180deg, #465369 0%, #252f3d 22%, #141922 55%, #090b10 100%)"></div>
+<div style="position: absolute; top: 420px; left: 1120px; width: 100px; height: 300px; background: linear-gradient(180deg, rgba(239,230,214,0.5) 0%, rgba(239,230,214,0.1) 55%, rgba(239,230,214,0) 100%); filter: blur(9px)"></div>
+<div style="position: absolute; top: 376px; left: 160px; width: 700px; height: 160px; border-radius: 50%; background: #0a0d14"></div>
+<div style="position: absolute; top: 226px; left: 360px; width: 22px; height: 160px; background: #0a0d14"></div>
+<div style="position: absolute; top: 200px; left: 356px; width: 30px; height: 28px; border-radius: 5px 5px 0 0; background: #0a0d14"></div>
+<div style="position: absolute; top: 206px; left: 364px; width: 14px; height: 12px; border-radius: 2px; background: #ffe7b0"></div>
+<div style="position: absolute; top: 150px; left: 300px; width: 140px; height: 140px; border-radius: 70px; background: radial-gradient(closest-side, rgba(255,231,176,0.3) 0%, rgba(255,231,176,0) 100%)"></div>
+</div>
+<div aria-hidden="true" style="position: absolute; top: 0; left: 760px; width: 1160px; height: 1080px; background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.55) 45%, rgba(0,0,0,0.7) 100%)"></div>
+
+<div style="position: absolute; top: 44px; left: 96px; display: flex; flex-direction: column">
+<span class="c2" style="font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: 0.02em">Film · 2024 · en pause</span>
+<h1 style="font-size: 44px; line-height: 52px; font-weight: 400; letter-spacing: -0.02em; color: #f6f6fa">Les Marées d’Hiver</h1>
+</div>
+
+<aside aria-label="Options de lecture" style="position: absolute; top: 40px; right: 40px; width: 640px; height: 1000px; box-sizing: border-box; padding: 36px 32px; border-radius: 36px; display: flex; flex-direction: column; background: rgba(20,21,27,0.94); box-shadow: inset 0 1px 0 rgba(255,255,255,0.16), inset 0 0 0 1px rgba(255,255,255,0.07), 0 30px 80px rgba(0,0,0,0.6); -webkit-mask-image: linear-gradient(180deg, #000 90%, rgba(0,0,0,0.25) 100%)">
+<h2 style="margin-left: 8px; font-size: 36px; line-height: 44px; font-weight: 400; letter-spacing: -0.015em; color: #f6f6fa">Options</h2>
+
+<span class="sec" style="margin-top: 28px">Format d’image</span>
+<div role="radiogroup" aria-label="Format d’image" style="display: flex; flex-direction: column; gap: 6px">
+<button class="row sel focus" role="radio" aria-checked="true"><span class="dot"></span>Automatique<span class="sub">forme d’origine</span></button>
+<button class="row" role="radio" aria-checked="false"><span class="dot"></span>Bandes noires<span class="sub">image entière</span></button>
+<button class="row" role="radio" aria-checked="false"><span class="dot"></span>Plein écran étiré<span class="sub">peut déformer</span></button>
+</div>
+<span class="c3" style="margin: 12px 0 0 8px; font-size: 24px; line-height: 32px">Retenu pour ce film. Par défaut : Réglages › Lecture.</span>
+
+<span class="sec">Audio</span>
+<div role="radiogroup" aria-label="Audio" style="display: flex; flex-direction: column; gap: 6px">
+<button class="row sel" role="radio" aria-checked="true"><span class="dot"></span>Français<span class="sub">5.1</span></button>
+<button class="row" role="radio" aria-checked="false"><span class="dot"></span>Anglais<span class="sub">stéréo</span></button>
+</div>
+
+<span class="sec">Sous-titres</span>
+<div role="radiogroup" aria-label="Sous-titres" style="display: flex; flex-direction: column; gap: 6px">
+<button class="row sel" role="radio" aria-checked="true"><span class="dot"></span>Désactivés</button>
+<button class="row" role="radio" aria-checked="false"><span class="dot"></span>Français</button>
+<button class="row" role="radio" aria-checked="false"><span class="dot"></span>Anglais</button>
+</div>
+</aside>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#aac7ff","options":["#aac7ff","#b9c3ff","#9fd3c7","#ffd6aa","#e6e6ec"]},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const accent = this.props.accent ?? '#aac7ff';
+return { accent, accentGlow: accent + '99' };
+}
+}
+</script>
+</body>
+</html>

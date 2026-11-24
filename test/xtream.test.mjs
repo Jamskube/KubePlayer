@@ -82,6 +82,24 @@ test('slim shapes tolerate strings and missing fields', () => {
   assert.deepEqual(plain(X.slimLive({ stream_id: '12', num: '3', name: ' TF1 ', stream_icon: null, tv_archive: '1', tv_archive_duration: '7' })),
     { id: 12, num: 3, name: 'TF1', icon: '', epgId: '', arch: true, archDays: 7 });
   assert.deepEqual(plain(X.slimLive({})), { id: '', num: 0, name: '', icon: '', epgId: '', arch: false, archDays: 0 });
-  assert.deepEqual(plain(X.slimVod({ stream_id: 5, name: 'F', rating: '', container_extension: null })), { id: 5, name: 'F', icon: '', rating: 0, ext: '' });
-  assert.deepEqual(plain(X.slimSeries({ series_id: '8', name: 'S', cover: 'http://i/c.jpg', rating: '7.5' })), { id: 8, name: 'S', icon: 'http://i/c.jpg', rating: 7.5 });
+  assert.deepEqual(plain(X.slimVod({ stream_id: 5, name: 'F', rating: '', container_extension: null })), { id: 5, name: 'F', icon: '', rating: 0, added: 0, ext: '' });
+  assert.deepEqual(plain(X.slimSeries({ series_id: '8', name: 'S', cover: 'http://i/c.jpg', rating: '7.5' })), { id: 8, name: 'S', icon: 'http://i/c.jpg', rating: 7.5, added: 0 });
+});
+
+test('isSeparator: panel section headers, not real channel names', () => {
+  for (const n of ['##### GENERAL #####', '===== SPORT =====', '---- FR ----', '*** INFO ***']) assert.ok(X.isSeparator(n), n);
+  for (const n of ['FR - TF1 HEVC', 'C8 - HD', '#1 Hits', 'Canal+ Sport 360']) assert.ok(!X.isSeparator(n), n);
+});
+
+test('seasons and nextEpisode: both panel shapes, season order, season boundary, last and unknown episode', () => {
+  const obj = X.seasons({ episodes: { 2: [{ id: 21 }], 1: [{ id: 11 }, { id: 12 }], 3: [] } });
+  assert.deepEqual(plain(obj.list), ['1', '2'], 'empty season dropped, numeric order');
+  assert.equal(obj.byS['2'][0].season, '2', 'episode tagged with its season');
+  const arr = X.seasons({ episodes: [[{ id: 11, season: 1 }], [{ id: 21, season: 2 }]] });
+  assert.deepEqual(plain(arr.list), ['1', '2']);
+  assert.equal(X.nextEpisode(obj, 11).id, 12);
+  assert.equal(X.nextEpisode(obj, '12').id, 21, 'crosses into the next season, id compared as text');
+  assert.equal(X.nextEpisode(obj, 21), null, 'after the last episode');
+  assert.equal(X.nextEpisode(obj, 99), null, 'unknown episode');
+  assert.deepEqual(plain(X.seasons({}).list), []);
 });

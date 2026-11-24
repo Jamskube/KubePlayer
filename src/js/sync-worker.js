@@ -102,7 +102,7 @@ KP.sync = (function () {
     });
     parts.forEach(function (part) {
       part.list.forEach(function (raw) {
-        if (!raw || typeof raw !== 'object') return;
+        if (!raw || typeof raw !== 'object' || X.isSeparator(raw.name)) return;
         // Listed under the requested category when it belongs there, possibly through category_ids only.
         var src = byId[part.cid && belongs(raw, part.cid) ? part.cid : String(raw.category_id == null ? '' : raw.category_id).trim()];
         if (langs && (!src || (src.lang && langs.indexOf(src.lang) < 0) || langs.indexOf(KP.lang.ofTitle(raw.name, src.lang)) < 0)) return;
@@ -114,7 +114,7 @@ KP.sync = (function () {
         (items[type + ':' + cat.id] || (items[type + ':' + cat.id] = [])).push(s);
         if (seen[s.id]) return;
         seen[s.id] = true;
-        flat.push({ id: s.id, name: s.name, catId: cat.id });
+        flat.push({ id: s.id, name: s.name, catId: cat.id, tmdb: s.tmdb });
       });
     });
     return {
@@ -247,7 +247,9 @@ KP.sync = (function () {
     function rank(row) { var i = FIRST.indexOf(row.code); return i < 0 ? FIRST.length : i; }
     function size(row) { return row.cats.live + row.cats.vod + row.cats.series; }
 
+    var server;
     return authenticate(env, account).then(function (a) {
+      server = a.account.server;
       return Promise.all(TYPES.map(function (t) { return fetchList(env, a.account, t.cats, null, LIST_MS); }));
     }).then(function (lists) {
       var by = {};
@@ -260,7 +262,7 @@ KP.sync = (function () {
       var rows = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) {
         return rank(a) - rank(b) || size(b) - size(a);
       });
-      var msg = { type: 'langs', langs: rows };
+      var msg = { type: 'langs', langs: rows, server: server };
       env.post(msg);
       return msg;
     }).catch(reportError(env));

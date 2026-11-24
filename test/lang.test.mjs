@@ -34,3 +34,8 @@ test('titles: a language prefix wins, anything else falls back to the category',
   assert.equal(L.label('fr'), 'Français');
   assert.equal(L.label(''), 'Langue non indiquée');
 });
+
+test('tracks: ISO 639-2 B and T codes, 2-letter codes and regions; unknown kept, undetermined empty', () => {
+  const cases = { fre: 'Français', fra: 'Français', FRE: 'Français', eng: 'Anglais', ger: 'Allemand', deu: 'Allemand', 'en-US': 'Anglais', fr: 'Français', jpn: 'JPN', und: '', '': '' };
+  for (const [code, label] of Object.entries(cases)) assert.equal(L.ofTrack(code), label, code);
+});

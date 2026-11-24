@@ -3,65 +3,35 @@
 <head>
 <meta charset="utf-8">
 <title>KubePlayer</title>
-<!-- Resolved by the TV runtime; whether avplay needs it is one of the M0 questions. 404 in Chrome, harmless. -->
 <script src="$WEBAPIS/webapis/webapis.js"></script>
-<style>
-html,body{margin:0;width:1920px;height:1080px;overflow:hidden}
-body{background:#0d0e12;color:#e6e6ec;font-family:system-ui,sans-serif;font-size:26px;line-height:34px}
-body.playing{background:transparent}
-#ui{position:absolute;top:0;left:0;width:1920px;height:1080px;box-sizing:border-box;padding:48px 72px}
-h1{margin:0 0 28px;font-size:40px;line-height:48px;font-weight:400}
-.cols{display:flex;gap:40px}
-.col{display:flex;flex-direction:column;gap:12px}
-label{display:flex;flex-direction:column;gap:6px;font-size:24px;color:#9a9ca8}
-input,button{box-sizing:border-box;height:64px;padding:0 22px;border:none;border-radius:16px;font:inherit;color:#e6e6ec;background:#1f2128;text-align:left}
-input{width:520px}
-button{width:560px}
-.focus{color:#0d0e12;background:#f4f4f8;box-shadow:0 0 0 4px #f4f4f8}
-pre{margin:0;white-space:pre-wrap;word-break:break-word;font:inherit;font-size:24px;line-height:31px}
-#info{color:#c4c6d0}
-#status{margin:0;min-height:34px;color:#aac7ff}
-#log{color:#c4c6d0}
-.help{position:absolute;left:72px;bottom:32px;margin:0;font-size:24px;color:#9a9ca8}
-#hud{display:none;position:absolute;left:72px;right:72px;bottom:48px;padding:20px 28px;border-radius:20px;background:rgba(13,14,18,.82)}
-body.playing #hud{display:block}
-body.playing #ui{visibility:hidden}
-</style>
+<link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<div id="ui">
-<h1>KubePlayer · banc d’essai M0</h1>
-<div class="cols">
-<div class="col">
-<label>Serveur Xtream<input id="server" placeholder="http://exemple.tv:8080" autocomplete="off"></label>
-<label>Utilisateur<input id="user" autocomplete="off"></label>
-<label>Mot de passe<input id="pass" type="password" autocomplete="off"></label>
-<label>Adresse du PC, pour le rapport<input id="pc" placeholder="192.168.1.20:8780" autocomplete="off"></label>
-</div>
-<div class="col">
-<button data-act="net">Test réseau</button>
-<button data-act="sync">Synchroniser (français + anglais)</button>
-<button data-act="liveTs">Direct, flux .ts</button>
-<button data-act="liveM3u8">Direct, flux .m3u8</button>
-<button data-act="film">Film de « Nouveautés »</button>
-<button data-act="fit" id="fit">Format d’image : Automatique</button>
-<button data-act="report">Envoyer le rapport au PC</button>
-<button data-act="demo">Utiliser le serveur de démo du PC</button>
-<button data-act="clear">Effacer le catalogue</button>
-</div>
-<div class="col" style="flex:1;min-width:0">
-<pre id="info"></pre>
-<p id="status"></p>
-<pre id="log"></pre>
-</div>
-</div>
-<p class="help">Haut, Bas : choisir · OK : valider · Retour : quitter. Pendant la lecture : Rouge, Vert, Jaune = format · CH+ CH− = suivant · Gauche, Droite = ±30 s · Info = pistes · Retour = arrêter.</p>
-</div>
-<div id="hud"><pre id="hudText"></pre></div>
+<div id="app"></div>
+<div id="toast" role="status"></div>
 <script src="js/xtream.js"></script>
+<script src="js/lang.js"></script>
 <script src="js/db.js"></script>
 <script src="js/keys.js"></script>
 <script src="js/player.js"></script>
-<script src="js/m0.js"></script>
+<script src="js/fmt.js"></script>
+<script src="js/tmdb.js"></script>
+<script src="js/trailer.js"></script>
+<script src="js/cast.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/app.js"></script>
+<script src="js/screens/login.js"></script>
+<script src="js/screens/langs.js"></script>
+<script src="js/screens/home.js"></script>
+<script src="js/screens/watch.js"></script>
+<script src="js/screens/settings.js"></script>
+<script src="js/screens/catalog.js"></script>
+<script src="js/screens/film.js"></script>
+<script src="js/screens/serie.js"></script>
+<script src="js/screens/live.js"></script>
+<script src="js/screens/search.js"></script>
+<script src="js/screens/trailer.js"></script>
+<script src="js/screens/actor.js"></script>
+<script src="js/search.js"></script>
 </body>
 </html>

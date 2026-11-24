@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Direct Guide TV</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2dd4bf}a:hover{color:#5eead4}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; box-sizing: border-box; background: #101214; color: #e7eaec; font-family: 'IBM Plex Sans', system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+<header style="display: flex; align-items: center; gap: 40px; padding: 36px 64px; border-bottom: 2px solid #1e2226">
+<span style="font-size: 32px; font-weight: 700">KubePlayer</span>
+<div style="display: flex; gap: 12px; font-size: 26px">
+<span style="background: {{accent}}; color: #101214; font-weight: 600; padding: 8px 22px; border-radius: 8px">Direct</span>
+<span style="color: #9aa3ab; padding: 8px 22px">Films</span>
+<span style="color: #9aa3ab; padding: 8px 22px">Séries</span>
+<span style="color: #9aa3ab; padding: 8px 22px">Recherche</span>
+</div>
+<div style="flex-grow: 1"></div>
+<span style="font-size: 28px; font-weight: 500">20:41</span>
+</header>
+
+<div style="display: flex; flex-grow: 1; min-height: 0">
+<aside style="width: 340px; border-right: 2px solid #1e2226; padding: 28px 0; display: flex; flex-direction: column; gap: 4px">
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="8">
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 40px; font-size: 26px; background: {{c.bg}}; color: {{c.fg}}; border-left: 6px solid {{c.edge}}">
+<span>{{c.name}}</span><span style="font-size: 22px; color: #8a939b">{{c.count}}</span>
+</div>
+</sc-for>
+</aside>
+
+<main style="width: 760px; border-right: 2px solid #1e2226; display: flex; flex-direction: column">
+<sc-for list="{{chans}}" as="ch" hint-placeholder-count="8">
+<div style="display: flex; align-items: center; gap: 22px; padding: 0 32px; height: 96px; box-sizing: border-box; border-bottom: 1px solid #1a1d21; background: {{ch.bg}}">
+<span style="width: 52px; font-size: 24px; color: #8a939b; text-align: right">{{ch.num}}</span>
+<span style="width: 64px; height: 64px; border-radius: 10px; background: #22272c; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; color: #c4cbd1">{{ch.logo}}</span>
+<span style="display: flex; flex-direction: column; gap: 6px; flex-grow: 1">
+<span style="font-size: 26px; font-weight: 600; color: {{ch.fg}}">{{ch.name}}</span>
+<span style="font-size: 22px; color: #9aa3ab">{{ch.now}}</span>
+<span style="height: 4px; background: #262b30; display: flex"><span style="width: {{ch.progress}}; background: {{accent}}"></span></span>
+</span>
+<span style="font-size: 20px; color: {{accent}}; font-weight: 600">{{ch.badge}}</span>
+</div>
+</sc-for>
+</main>
+
+<section style="flex-grow: 1; padding: 36px 48px; display: flex; flex-direction: column; gap: 24px">
+<div style="height: 432px; border-radius: 12px; background: #1b1f23; position: relative; display: flex; align-items: center; justify-content: center; color: #6f787f; font-size: 24px">
+<span>Aperçu vidéo de la chaîne</span>
+<span style="position: absolute; top: 20px; left: 20px; background: #dc2626; color: #ffffff; font-size: 20px; font-weight: 700; padding: 6px 14px; border-radius: 6px">EN DIRECT</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 22px; color: {{accent}}; font-weight: 600">20:30 – 21:45 · en cours</span>
+<span style="font-size: 38px; font-weight: 700">Ligue · journée 14, en direct</span>
+<span style="font-size: 24px; line-height: 1.5; color: #c4cbd1">Le choc de la journée entre les deux premiers du classement, commenté depuis le stade.</span>
+</div>
+<div style="display: flex; gap: 16px; align-items: baseline; font-size: 24px; color: #9aa3ab">
+<span style="font-weight: 600; color: #e7eaec">Ensuite</span><span>21:45 · Le débrief</span>
+</div>
+</section>
+</div>
+
+<footer style="display: flex; gap: 48px; padding: 22px 64px; border-top: 2px solid #1e2226; font-size: 22px; color: #9aa3ab">
+<span style="display: flex; align-items: center; gap: 12px"><span style="width: 22px; height: 22px; border-radius: 4px; background: #eab308"></span>Favori</span>
+<span style="display: flex; align-items: center; gap: 12px"><span style="width: 22px; height: 22px; border-radius: 4px; background: #16a34a"></span>Replay</span>
+<span style="display: flex; align-items: center; gap: 12px"><span style="border: 2px solid #9aa3ab; border-radius: 4px; padding: 0 8px; font-size: 18px">INFO</span>Programme</span>
+<span style="display: flex; align-items: center; gap: 12px"><span style="border: 2px solid #9aa3ab; border-radius: 4px; padding: 0 8px; font-size: 18px">CH ±</span>Zapper</span>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#2dd4bf","options":["#2dd4bf","#60a5fa","#f97316","#a3e635"]},"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+const accent = this.props.accent ?? '#2dd4bf';
+const catRaw = [['★ Favoris', '12'], ['Info', '148'], ['Sport', '412'], ['Cinéma', '236'], ['Jeunesse', '97'], ['Documentaires', '184'], ['Musique', '75'], ['Régions', '310']];
+const cats = catRaw.map((c, i) => ({ name: c[0], count: c[1], bg: i === 2 ? '#1a2a2a' : 'transparent', fg: i === 2 ? '#ffffff' : '#c4cbd1', edge: i === 2 ? accent : 'transparent' }));
+const chRaw = [
+['201', 'S1', 'Sport 1', 'Ligue · journée 14', '45%', 'REPLAY'],
+['202', 'S2', 'Sport 2', 'Tennis · quarts de finale', '70%', ''],
+['203', 'SX', 'Sport Extrême', 'Surf · Nazaré', '20%', 'REPLAY'],
+['204', 'RN', 'Rugby Nation', 'Avant-match', '90%', ''],
+['205', 'CY', 'Cyclo TV', 'Le résumé du jour', '35%', ''],
+['206', 'GF', 'Golf+', 'Open · 3e tour', '60%', ''],
+['207', 'MS', 'Moto Sport', 'Essais libres', '15%', 'REPLAY'],
+['208', 'BX', 'Boxe Club', 'Soirée des champions', '50%', '']
+];
+const chans = chRaw.map((c, i) => ({ num: c[0], logo: c[1], name: c[2], now: c[3], progress: c[4], badge: c[5], bg: i === 0 ? '#16302e' : 'transparent', fg: i === 0 ? '#ffffff' : '#e7eaec' }));
+return { accent, cats, chans };
+}
+}
+</script>
+</body>
+</html>

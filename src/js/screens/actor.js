@@ -1,0 +1,80 @@
+// Page acteur (FR-16). arg: { id, name, photo } from the Distribution row.
+// Lists the actor's films and series that are on the subscription, found through the TMDB ids saved at sync,
+// newest first, one card per work even when the panel has it in several versions.
+KP.screens.actor = function (who) {
+  'use strict';
+  var A = KP.app, esc = A.esc, CARD_W = 172;
+  var el = document.createElement('div');
+  el.className = 'scr actor';
+  el.innerHTML =
+    '<div class="clock glass"></div>' +
+    '<header class="who-head"><span class="face big">' + (who.photo ? '<img src="' + esc(who.photo) + '" alt="">' : '') + '</span>' +
+    '<span class="col"><span class="c2 kicker">Distribution</span><h1>' + esc(who.name) + '</h1><span class="c2 sub">Recherche dans votre abonnement…</span></span></header>' +
+    '<section class="latest works"><div class="strip"></div></section>';
+  var $ = function (s) { return el.querySelector(s); };
+  var strip = $('.strip'), works = [], cards = [], idx = 0, stopClock = null;
+
+  // TMDB id → { row, type } for the synced catalog. ponytail: rebuilt per page; cache it if the page feels slow.
+  function catalog() {
+    return Promise.all([KP.db.getIndex('vod'), KP.db.getIndex('series')]).then(function (ix) {
+      var map = {};
+      [['vod', ix[0]], ['series', ix[1]]].forEach(function (t) {
+        t[1].forEach(function (r) { var k = t[0] + r[3]; if (r[3] && !map[k]) map[k] = { type: t[0], id: r[1], cat: r[2] }; });
+      });
+      return map;
+    });
+  }
+
+  function load() {
+    Promise.all([KP.tmdb.person(who.id), catalog()]).then(function (r) {
+      var p = r[0], map = r[1];
+      works = p.works.map(function (w) { var hit = map[w.kind + w.tmdb]; return hit ? { w: w, hit: hit } : null; }).filter(Boolean);
+      if (!who.photo && p.photo) $('.face').innerHTML = '<img src="' + esc(p.photo) + '" alt="">';
+      $('.sub').textContent = works.length ? (works.length > 1 ? works.length + ' titres sur votre abonnement' : '1 titre sur votre abonnement') :
+        'Aucun de ses films ou séries n’est sur votre abonnement.';
+      strip.innerHTML = works.map(function (x) {
+        return '<div class="slot"><span class="poster"><span class="pt">' + esc(x.w.title) + '</span></span>' +
+          '<span class="pn">' + esc(x.w.title) + '</span><span class="c3 pr">' + (x.hit.type === 'vod' ? 'Film' : 'Série') + (x.w.year ? ' · ' + x.w.year : '') + '</span></div>';
+      }).join('');
+      cards = Array.prototype.slice.call(strip.children);
+      paint();
+      works.forEach(function (x, i) { poster(x, cards[i]); });
+    }, function () { $('.sub').textContent = 'TMDB ne répond pas. Réessayez dans un instant.'; });
+  }
+
+  // The panel's own item gives the poster and what the fiche needs (ext, rating…).
+  function item(x) {
+    return KP.db.getItems(x.hit.type, x.hit.cat).then(function (list) {
+      return list.filter(function (it) { return it.id === x.hit.id; })[0] || null;
+    });
+  }
+  function poster(x, card) {
+    item(x).then(function (it) {
+      x.it = it;
+      if (it && it.icon) card.querySelector('.poster').insertAdjacentHTML('beforeend', '<img src="' + esc(it.icon) + '" alt="">');
+    });
+  }
+
+  function paint() {
+    A.focus(cards, idx);
+    var shift = Math.max(0, Math.min(idx - 5, works.length - 10)) * CARD_W;
+    strip.style.transform = 'translateX(' + -shift + 'px)';
+  }
+
+  return {
+    el: el,
+    enter: function () { stopClock = A.clock(el); if (!works.length) load(); else paint(); },
+    leave: function () { if (stopClock) stopClock(); },
+    key: function (act) {
+      if (act === 'back') return false;
+      if (act === 'left') idx = Math.max(0, idx - 1);
+      else if (act === 'right') idx = Math.min(works.length - 1, idx + 1);
+      else if (act === 'enter' && works[idx]) {
+        var x = works[idx];
+        (x.it ? Promise.resolve(x.it) : item(x)).then(function (it) { if (it) A.push(x.hit.type === 'vod' ? 'film' : 'serie', it); });
+      }
+      paint();
+      return true;
+    }
+  };
+};

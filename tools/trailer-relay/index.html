@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- YouTube's embed refuses to play without a referrer (error 153). KubePlayer runs from file:// and has none, so it
+     shows this page in an iframe: published on https, it is the referrer, and it relays postMessage both ways. -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>KubePlayer · bande-annonce</title>
+<style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}</style>
+</head>
+<body>
+<script>
+(function () {
+  'use strict';
+  var YT = 'https://www.youtube-nocookie.com';
+  var m = /[?&]v=([\w-]{11})(?:&|$)/.exec(location.search);
+  if (!m) return;
+  var yt = document.createElement('iframe');
+  yt.setAttribute('allow', 'autoplay; encrypted-media');
+  yt.src = YT + '/embed/' + m[1] + '?autoplay=1&controls=0&enablejsapi=1&rel=0&iv_load_policy=3&fs=0&disablekb=1&playsinline=1&hl=fr' +
+    '&origin=' + encodeURIComponent(location.origin);
+  document.body.appendChild(yt);
+  // The player only reports its events once asked to.
+  yt.addEventListener('load', function () {
+    yt.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), YT);
+  });
+  // Player events go up to KubePlayer; KubePlayer's commands (play, pause, seek) go down to the player. Nothing else.
+  window.addEventListener('message', function (e) {
+    if (e.source === yt.contentWindow && parent !== window) parent.postMessage(e.data, '*');
+    else if (e.source === parent && parent !== window) yt.contentWindow.postMessage(e.data, YT);
+  });
+})();
+</script>
+</body>
+</html>

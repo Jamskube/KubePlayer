@@ -78,5 +78,16 @@ KP.lang = (function () {
 
   function label(code) { return LABEL[code] || code; }
 
-  return { ofCategory: ofCategory, ofTitle: ofTitle, label: label };
+  // Audio and subtitle tracks carry ISO 639-2 codes (both the B and T forms occur): 'fre', 'fra', 'eng'…
+  var ISO3 = { fre: 'fr', fra: 'fr', eng: 'en', ger: 'de', deu: 'de', spa: 'es', ita: 'it', ara: 'ar', por: 'pt', dut: 'nl', nld: 'nl',
+    tur: 'tr', pol: 'pl', rus: 'ru', gre: 'el', ell: 'el', rum: 'ro', ron: 'ro', bul: 'bg', hun: 'hu', dan: 'da', swe: 'sv', nor: 'no',
+    fin: 'fi', ice: 'is', isl: 'is', alb: 'sq', sqi: 'sq' };
+  function ofTrack(code) {
+    var c = String(code || '').toLowerCase().split(/[-_]/)[0];
+    if (c === 'und' || !c) return '';
+    c = ISO3[c] || c;
+    return LABEL[c] || c.toUpperCase();
+  }
+
+  return { ofCategory: ofCategory, ofTitle: ofTitle, label: label, ofTrack: ofTrack };
 })();

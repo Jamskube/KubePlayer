@@ -1,0 +1,40 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { load } from './load.mjs';
+
+const KP = load(['fmt.js']);
+const F = KP.fmt;
+
+test('title: language prefix and trailing year leave the displayed title', () => {
+  assert.deepEqual({ ...F.title('EN - The Secret Agent (2025)') }, { title: 'The Secret Agent', year: '2025' });
+  assert.deepEqual({ ...F.title('FR| Brume [2024]') }, { title: 'Brume', year: '2024' });
+  assert.deepEqual({ ...F.title('|FR| Le Dernier Tram') }, { title: 'Le Dernier Tram', year: '' });
+  assert.deepEqual({ ...F.title('1917') }, { title: '1917', year: '' });
+});
+
+test('ago and arrived count whole days back from now', () => {
+  const now = Date.UTC(2026, 10, 23, 20) , s = now / 1000;
+  assert.equal(F.ago(s - 3600, now), 'Nouveau');
+  assert.equal(F.arrived(s - 3600, now), 'arrivé aujourd’hui');
+  assert.equal(F.arrived(s - 86400 - 60, now), 'arrivé hier');
+  assert.equal(F.ago(s - 3 * 86400, now), '3 j');
+  assert.equal(F.arrived(s - 15 * 86400, now), 'arrivé il y a 2 semaines');
+  assert.equal(F.ago(0, now), '');
+});
+
+test('duration, clock, seconds and rating', () => {
+  assert.equal(F.duration(6720), '1 h 52');
+  assert.equal(F.duration(840), '14 min');
+  assert.equal(F.clock(2045000), '34:05');
+  assert.equal(F.clock(3725000), '1:02:05');
+  assert.equal(F.seconds('01:52:00'), 6720);
+  assert.equal(F.seconds('bad'), 0);
+  assert.equal(F.rating(6.94), '6,9/10');
+  assert.equal(F.rating(0), '');
+});
+
+test('episodeTitle drops the repeated series name and code, empty when nothing is left', () => {
+  assert.equal(F.episodeTitle({ title: 'FR| Brume - S01E02 - La Nuit' }, 'Brume'), 'La Nuit');
+  assert.equal(F.episodeTitle({ title: 'Brume S01E02' }, 'Brume'), '');
+  assert.equal(F.episodeTitle({ title: 'Le Retour' }, 'Brume'), 'Le Retour');
+});

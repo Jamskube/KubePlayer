@@ -1,0 +1,228 @@
+// Accueil (FR-18): the newest title of the chosen category in large, then "Reprendre" when there is one, then "Derniers arrivés".
+KP.screens.home = function () {
+  'use strict';
+  var A = KP.app, esc = A.esc, I = KP.icons;
+  var ROTATE_MS = 8000, ROW_N = 12, POSTER_W = 172;
+  var rail = A.rail('home');
+
+  var el = document.createElement('div');
+  el.className = 'scr home';
+  el.innerHTML =
+    '<div class="backdrop" aria-hidden="true"><div class="art"></div></div>' +
+    '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
+    '<div class="clock glass"></div>' +
+    '<section class="hero" aria-label="À la une"><span class="c2 kicker"></span><h1></h1><div class="c2 meta"></div><p class="c2 plot"></p>' +
+    '<div class="acts"><button class="btn">' + I.play + 'Regarder</button><button class="btn">Détails</button>' +
+    '<button class="btn icon" aria-label="Ajouter aux favoris">' + I.heart + '</button></div></section>' +
+    '<section class="latest" aria-label="Derniers arrivés"><h2 class="h2"></h2><div class="strip"></div></section>' +
+    '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre</h2><div class="cards"></div></section>' +
+    rail.html +
+    '<p class="empty c2" hidden></p>';
+
+  var $ = function (s) { return el.querySelector(s); };
+  var hero = $('.hero'), art = $('.art'), acts = el.querySelectorAll('.acts .btn'), strip = $('.strip');
+  var cardsBox = $('.cards');
+  var cat = null, type = 'vod', items = [], slots = [], resumes = [], cards = [];
+  var zone = 'acts', idx = { acts: 0, row: 0, resume: 0 }, featured = 0;
+  var rotate = true, timer = null, stopClock = null, heroGen = 0, F = KP.fmt;
+
+  function paintHero(i, fade) {
+    var it = items[i];
+    if (!it) return;
+    featured = i;
+    var my = ++heroGen, n = F.title(it.name);
+    slots.forEach(function (s, k) { s.classList.toggle('now', k === i); });
+    hero.classList.toggle('fading', !!fade);
+    setTimeout(function () {
+      if (my !== heroGen) return;
+      $('.kicker').textContent = 'À la une' + (it.added ? ' · ' + F.arrived(it.added) : '');
+      hero.querySelector('h1').textContent = n.title;
+      // A two-line title takes one line from the summary, so the block stays inside the safe area.
+      $('.plot').classList.toggle('two', hero.querySelector('h1').offsetHeight > 92);
+      $('.plot').textContent = '';
+      metaLine(it, n, {});
+      art.style.backgroundImage = it.icon ? 'url("' + encodeURI(it.icon) + '")' : '';
+      art.className = 'art poster-art';
+      hero.classList.remove('fading');
+      KP.db.favs.has(type, it.id).then(function (f) { if (my === heroGen) acts[2].classList.toggle('fav', f); });
+      A.info(type, it.id).then(function (r) {
+        var inf = r.info || {};
+        if (my !== heroGen) return;
+        $('.plot').textContent = inf.plot || inf.description || '';
+        metaLine(it, n, inf);
+        var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
+        if (bd) { art.style.backgroundImage = 'url("' + encodeURI(bd) + '")'; art.className = 'art'; }
+      });
+    }, fade ? 400 : 0);
+  }
+  function metaLine(it, n, inf) {
+    var parts = [type === 'vod' ? 'Film' : 'Série'];
+    var genre = String(inf.genre || '').split(/[,/]/)[0].trim();
+    if (genre) parts.push(esc(genre));
+    var year = n.year || String(inf.releasedate || inf.releaseDate || inf.release_date || '').slice(0, 4);
+    if (year) parts.push(year);
+    var dur = Number(inf.duration_secs) || 0;
+    if (dur) parts.push(F.duration(dur));
+    var rating = Number(inf.rating) || it.rating;
+    $('.meta').innerHTML = '<span>' + parts.join(' · ') + '</span>' +
+      (rating ? '<span class="sep">·</span>' + I.star + '<span>' + F.rating(rating) + '</span>' : '');
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (!rotate || items.length < 2) return;
+    timer = setTimeout(function () {
+      paintHero((featured + 1) % items.length, true);
+      schedule();
+    }, ROTATE_MS);
+  }
+
+  function paint() {
+    A.focus(acts, zone === 'acts' ? idx.acts : -1);
+    A.focus(slots, zone === 'row' ? idx.row : -1);
+    A.focus(cards, zone === 'resume' ? idx.resume : -1);
+    rail.paint(el, zone === 'rail');
+    // The strip slides by whole posters so the focused one stays in view.
+    var shift = Math.max(0, Math.min(idx.row - 6, items.length - 10)) * POSTER_W;
+    strip.style.transform = 'translateX(' + -shift + 'px)';
+  }
+
+  function buildRow() {
+    $('.latest .h2').innerHTML = 'Derniers arrivés <span class="c3">· ' + esc(cat.name) + '</span>';
+    strip.innerHTML = items.map(function (it) {
+      var t = F.title(it.name).title;
+      return '<div class="slot"><span class="poster"><span class="pt">' + esc(t) + '</span>' +
+        (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') +
+        (F.ago(it.added) === 'Nouveau' ? '<span class="age">Nouveau</span>' : '') + '</span><span class="mark"></span></div>';
+    }).join('');
+    slots = Array.prototype.slice.call(strip.children);
+  }
+
+  function buildResume() {
+    return KP.db.resume.recent(20).then(function (all) {
+      // One card per series: its newest entry, an episode in progress or the next one to watch.
+      var seen = {};
+      var list = all.filter(function (r) {
+        if (r.seriesId == null) return true;
+        if (seen[r.seriesId]) return false;
+        return (seen[r.seriesId] = true);
+      }).slice(0, 4);
+      resumes = list;
+      $('.resume').hidden = !list.length;
+      // What the household was watching comes one press under the featured title, before the new arrivals.
+      el.classList.toggle('resume-first', list.length > 0);
+      cardsBox.innerHTML = list.map(function (r) {
+        // Episode names are "Series · S1 · É3" (serie.js).
+        var parts = String(r.name).split(' · '), next = r.type === 'next';
+        var title = r.type === 'vod' ? F.title(r.name).title : parts[0], ep = parts.slice(1).join(' · ');
+        var left = r.dur ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : '';
+        var sub = r.type === 'vod' ? 'Film' + (left ? ' · ' + left : '') : ep + (next ? ' · à suivre' : left ? ' · ' + left : '');
+        return '<button class="ct"><span class="thumb">' + (r.icon ? '<img src="' + esc(r.icon) + '" alt="">' : '') + '</span>' +
+          '<span class="ctx"><span class="ctt">' + esc(title) + '</span><span class="cts">' + esc(sub) + '</span>' +
+          (next ? '' : '<span class="track"><span style="width:' + (r.dur ? Math.round(r.pos / r.dur * 100) : 0) + '%"></span></span>') + '</span></button>';
+      }).join('');
+      cards = Array.prototype.slice.call(cardsBox.children);
+    });
+  }
+
+  // The home category: the one chosen in Réglages, else "Nouveautés" among the films, else the first film category.
+  function load() {
+    var pref = A.settings().home || {};
+    rotate = A.settings().rotate !== false;
+    type = pref.type === 'series' ? 'series' : 'vod';
+    return KP.db.getCats(type).then(function (cats) {
+      cats = cats || [];
+      cat = cats.filter(function (c) { return c.id === pref.cat; })[0] ||
+        cats.filter(function (c) { return /nouveaut/i.test(c.name); })[0] || cats[0];
+      if (!cat) return [];
+      return KP.db.getItems(type, cat.id);
+    }).then(function (list) {
+      items = (list || []).slice().sort(function (a, b) { return (b.added || 0) - (a.added || 0); }).slice(0, ROW_N);
+      if (!items.length) {
+        $('.empty').hidden = false;
+        $('.empty').textContent = 'Le catalogue est vide. Relancez la synchronisation depuis Réglages.';
+        hero.hidden = true;
+        zone = 'rail';
+        paint();
+        return;
+      }
+      buildRow();
+      paintHero(0, false);
+      paint();
+      schedule();
+    });
+  }
+
+  function open(it) { A.push(type === 'vod' ? 'film' : 'serie', it); }
+
+  function play(it, from) {
+    if (type !== 'vod') { open(it); return; }
+    KP.db.resume.get('vod', it.id).then(function (r) {
+      A.push('watch', { kind: 'vod', id: it.id, ext: it.ext, name: it.name, icon: it.icon, start: from != null ? from : (r ? r.pos : 0) });
+    });
+  }
+
+  function key(act) {
+    // Any key means someone is reading or choosing: the featured title stops changing under their finger.
+    if (rotate) { rotate = false; clearTimeout(timer); }
+    if (act === 'back') {
+      if (zone !== 'acts' && items.length) { zone = 'acts'; paint(); return true; }
+      return false;
+    }
+    var hasResume = resumes.length > 0;
+    if (zone === 'rail') {
+      if (rail.key(act) === 'leave' && items.length) zone = 'acts';
+    } else if (zone === 'acts') {
+      if (act === 'left') { if (idx.acts === 0) zone = 'rail'; else idx.acts--; }
+      else if (act === 'right') idx.acts = Math.min(2, idx.acts + 1);
+      else if (act === 'down') { if (hasResume) zone = 'resume'; else { zone = 'row'; idx.row = featured; } }
+      else if (act === 'enter') {
+        var it = items[featured];
+        if (idx.acts === 0) play(it);
+        else if (idx.acts === 1) open(it);
+        else KP.db.favs.toggle({ type: type, id: it.id, name: it.name, icon: it.icon }).then(function (f) {
+          acts[2].classList.toggle('fav', f);
+          A.toast(f ? 'Ajouté aux favoris' : 'Retiré des favoris');
+        });
+      }
+    } else if (zone === 'row') {
+      if (act === 'left') { if (idx.row === 0) zone = 'rail'; else idx.row--; }
+      else if (act === 'right') idx.row = Math.min(items.length - 1, idx.row + 1);
+      else if (act === 'up') zone = hasResume ? 'resume' : 'acts';
+      else if (act === 'enter') { open(items[idx.row]); return true; }
+      // Moving in the row shows that title at once (FR-18).
+      if (zone === 'row' && idx.row !== featured) paintHero(idx.row, false);
+    } else if (zone === 'resume') {
+      if (act === 'left') { if (idx.resume === 0) zone = 'rail'; else idx.resume--; }
+      else if (act === 'right') idx.resume = Math.min(resumes.length - 1, idx.resume + 1);
+      else if (act === 'up') zone = 'acts';
+      else if (act === 'down' && items.length) { zone = 'row'; idx.row = featured; }
+      else if (act === 'enter') {
+        var r = resumes[idx.resume];
+        if (r.type === 'vod') A.push('watch', { kind: 'vod', id: r.id, ext: r.ext, name: r.name, icon: r.icon, start: r.pos });
+        else A.push('watch', { kind: 'episode', id: r.type === 'next' ? r.ep : r.id, ext: r.ext, name: r.name, icon: r.icon, seriesId: r.seriesId, start: r.pos });
+      }
+    }
+    paint();
+    return true;
+  }
+
+  var loadedFor = null;
+  return {
+    el: el,
+    enter: function () {
+      stopClock = A.clock(el);
+      buildResume().then(function () {
+        // First visit, or the home category / rotation changed in Réglages since.
+        var s = A.settings(), sig = JSON.stringify([s.home, s.rotate]);
+        if (sig !== loadedFor) { loadedFor = sig; return load(); }
+        if (zone === 'resume' && !resumes.length) zone = 'row';
+        idx.resume = Math.min(idx.resume, Math.max(0, resumes.length - 1));
+        paint();
+        schedule();
+      });
+    },
+    leave: function () { stopClock(); clearTimeout(timer); },
+    key: key
+  };
+};

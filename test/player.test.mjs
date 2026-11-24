@@ -27,10 +27,12 @@ function fakeAvplay() {
     restore() { f.restored = (f.restored || 0) + 1; },
     getTotalTrackInfo: () => [
       { index: 0, type: 'VIDEO', extra_info: '{}' },
-      { index: 1, type: 'AUDIO', extra_info: '{"language":"fra"}' },
+      { index: 1, type: 'AUDIO', extra_info: '{"language":"fra","channels":"6"}' },
       { index: 2, type: 'TEXT', extra_info: '{"track_lang":"eng"}' }
     ],
-    setSelectTrack(type, i) { f.selected = [type, i]; }
+    setSelectTrack(type, i) { f.selected = [type, i]; },
+    getCurrentStreamInfo: () => [{ index: 0, type: 'VIDEO' }, { index: 1, type: 'AUDIO' }],
+    setSilentSubtitle(on) { f.silent = on; }
   };
   return f;
 }
@@ -89,7 +91,7 @@ test('errors carry a French message', () => {
   player.open('A');
   av.prepares[0].ko({ name: 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT' });
   const err = events.find((e) => e[0] === 'error')[1];
-  assert.equal(err.message, 'format non supporté par ce téléviseur');
+  assert.equal(err.message, 'Ce téléviseur ne sait pas lire ce format.');
   assert.equal(av.live, 0, 'a failed stream is closed');
 });
 
@@ -108,7 +110,7 @@ test('watchdog: frozen position reopens once, then emits an error', (t) => {
   assert.equal(av.opened.length, 2, 'no second reopen');
   const err = events.find((e) => e[0] === 'error');
   assert.ok(err, 'error emitted after the retry also froze');
-  assert.equal(err[1].message, 'flux indisponible');
+  assert.equal(err[1].message, 'Le flux ne répond pas. Réessayez dans un instant.');
   assert.equal(av.live, 0);
 });
 
@@ -139,15 +141,17 @@ test('suspend only from READY/PLAYING/PAUSED', () => {
   player.stop();
 });
 
-test('tracks: audio and text with language, selection forwarded', () => {
+test('tracks: language, channels and the one in use; selection and subtitle hiding forwarded', () => {
   const { player, av } = setup();
   player.open('A');
   assert.deepEqual(JSON.parse(JSON.stringify(player.getTracks())), [
-    { type: 'AUDIO', index: 1, lang: 'fra' },
-    { type: 'TEXT', index: 2, lang: 'eng' }
+    { type: 'AUDIO', index: 1, lang: 'fra', channels: 6, on: true },
+    { type: 'TEXT', index: 2, lang: 'eng', channels: 0, on: false }
   ]);
   assert.equal(player.selectTrack('AUDIO', 1), true);
   assert.deepEqual(av.selected, ['AUDIO', 1]);
+  assert.equal(player.subtitles(false), true);
+  assert.equal(av.silent, true);
   player.stop();
 });
 

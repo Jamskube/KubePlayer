@@ -107,26 +107,58 @@ KP.xtream = (function () {
     };
   }
 
+  // The TMDB id rides along only when the panel gives one (97 % of films, 100 % of series on the owner's panel).
+  function withTmdb(o, raw) {
+    var t = num(raw.tmdb || raw.tmdb_id);
+    if (t > 0) o.tmdb = t;
+    return o;
+  }
+
   function slimVod(raw) {
-    return {
+    return withTmdb({
       id: id(raw.stream_id),
       name: str(raw.name),
       icon: str(raw.stream_icon),
       rating: num(raw.rating),
+      added: num(raw.added),
       ext: str(raw.container_extension).replace(/^\./, '')
-    };
+    }, raw);
   }
 
   function slimSeries(raw) {
-    return {
+    return withTmdb({
       id: id(raw.series_id),
       name: str(raw.name),
       icon: str(raw.cover),
-      rating: num(raw.rating)
-    };
+      rating: num(raw.rating),
+      added: num(raw.last_modified)
+    }, raw);
   }
 
+  // get_series_info lists episodes by season number, as an object or (some panels) an array of arrays.
+  // Returns the seasons that have episodes, in number order, each episode tagged with its season.
+  function seasons(r) {
+    var raw = (r && r.episodes) || {}, byS = {};
+    if (Array.isArray(raw)) raw.forEach(function (list) { if (list && list[0]) byS[String(list[0].season)] = list; });
+    else Object.keys(raw).forEach(function (k) { byS[k] = raw[k] || []; });
+    var list = Object.keys(byS).filter(function (s) { return byS[s].length; }).sort(function (a, b) { return Number(a) - Number(b); });
+    list.forEach(function (s) { byS[s].forEach(function (e) { e.season = e.season || s; }); });
+    return { list: list, byS: byS };
+  }
+
+  // The episode after `epId`, crossing into the next season; null after the last one or for an unknown id.
+  function nextEpisode(s, epId) {
+    var flat = [];
+    s.list.forEach(function (k) { flat = flat.concat(s.byS[k]); });
+    for (var i = 0; i < flat.length; i++) if (String(flat[i].id) === String(epId)) return flat[i + 1] || null;
+    return null;
+  }
+
+  // Panels insert fake channels like "##### GENERAL #####" as section headers; they never play.
+  function isSeparator(name) { return /#{3,}|={3,}|-{4,}|\*{3,}/.test(str(name)); }
+
   return {
+    isSeparator: isSeparator,
     normalizeServer: normalizeServer,
     apiUrl: apiUrl,
     streamUrl: streamUrl,
@@ -137,6 +169,8 @@ KP.xtream = (function () {
     slimLive: slimLive,
     slimVod: slimVod,
     slimSeries: slimSeries,
+    seasons: seasons,
+    nextEpisode: nextEpisode,
     id: id
   };
 })();

@@ -1,0 +1,163 @@
+// Films or Séries: category chips, then a poster grid. arg.type: 'vod' | 'series'.
+// The grid is virtual (architecture D5): only the rows around the focus exist, a category can hold thousands of titles.
+KP.screens.catalog = function (arg) {
+  'use strict';
+  var A = KP.app, F = KP.fmt, I = KP.icons, esc = A.esc;
+  var type = arg.type === 'series' ? 'series' : 'vod';
+  var COLS = 7, ROW_H = 354, CELL_W = 237, BEFORE = 1, AFTER = 2, INFO_MS = 400;
+  var FAV = { id: '__fav', name: 'Favoris' };
+  var rail = A.rail(type);
+
+  var el = document.createElement('div');
+  el.className = 'scr catalog';
+  el.innerHTML =
+    '<div class="backdrop" aria-hidden="true"><div class="art"></div></div>' +
+    '<div class="shade-l" aria-hidden="true"></div><div class="shade-c" aria-hidden="true"></div>' +
+    '<h1 class="page">' + (type === 'vod' ? 'Films' : 'Séries') + ' <span class="c3 sub"></span></h1><div class="clock glass"></div>' +
+    '<section class="peek"><div class="c2 meta"></div><h2></h2><p class="c2 plot"></p></section>' +
+    '<div class="chips"><div class="chiprow"></div></div>' +
+    '<div class="grid"><div class="cells"></div></div><p class="c2 none" hidden></p>' + rail.html;
+  var $ = function (s) { return el.querySelector(s); };
+  var chipRow = $('.chiprow'), cells = $('.cells'), art = $('.art');
+  var catTimer = null, catGen = 0;
+  var cats = [], catIdx = 0, chipIdx = 0, items = [], idx = 0, zone = 'grid', windowKey = '', infoTimer = null, gen = 0, stopClock = null;
+
+  function chips() { return chipRow.children; }
+  function paintChips() {
+    for (var i = 0; i < chips().length; i++) chips()[i].classList.toggle('on', i === catIdx);
+    A.focus(chips(), zone === 'chips' ? chipIdx : -1);
+    var shift = Math.max(0, chipIdx - 4);
+    chipRow.style.transform = 'translateX(' + -(chips()[shift] ? chips()[shift].offsetLeft : 0) + 'px)';
+  }
+
+  function renderWindow() {
+    var row = Math.floor(idx / COLS), from = Math.max(0, row - BEFORE) * COLS, to = Math.min(items.length, (row + AFTER + 1) * COLS);
+    var key = from + ':' + to + ':' + items.length;
+    if (key !== windowKey) {
+      windowKey = key;
+      var html = '';
+      for (var i = from; i < to; i++) {
+        var it = items[i];
+        html += '<div class="cell" data-i="' + i + '" style="transform:translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)">' +
+          '<span class="poster big"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
+          (it.icon ? '<img src="' + esc(it.icon) + '" alt="">' : '') + '</span></div>';
+      }
+      cells.innerHTML = html;
+    }
+    cells.style.transform = 'translateY(' + -row * ROW_H + 'px)';
+    var list = cells.children;
+    for (var k = 0; k < list.length; k++) list[k].classList.toggle('focus', zone === 'grid' && Number(list[k].getAttribute('data-i')) === idx);
+  }
+
+  function peek() {
+    var it = items[idx], my = ++gen;
+    clearTimeout(infoTimer);
+    if (!it) { $('.peek').hidden = true; return; }
+    $('.peek').hidden = false;
+    var n = F.title(it.name);
+    $('.peek h2').textContent = n.title;
+    $('.peek .meta').innerHTML = [n.year, it.rating ? I.star + F.rating(it.rating) : ''].filter(Boolean).join(' · ');
+    $('.peek .plot').textContent = '';
+    art.style.backgroundImage = it.icon ? 'url("' + encodeURI(it.icon) + '")' : '';
+    art.className = 'art poster-art';
+    // Fetched only once the focus rests: holding an arrow key must not fire one request per poster.
+    infoTimer = setTimeout(function () {
+      A.info(type, it.id).then(function (r) {
+        if (my !== gen) return;
+        var inf = r.info || {};
+        var genre = String(inf.genre || '').split(/\s*[,/]\s*/)[0];
+        var year = n.year || String(inf.releasedate || inf.releaseDate || inf.release_date || '').slice(0, 4);
+        var dur = Number(inf.duration_secs) || F.seconds(inf.duration);
+        var r2 = Number(inf.rating) || it.rating;
+        $('.peek .meta').innerHTML = [esc(genre), year, dur ? F.duration(dur) : '', r2 ? I.star + F.rating(r2) : ''].filter(Boolean).join(' · ');
+        $('.peek .plot').textContent = inf.plot || inf.description || '';
+        var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
+        if (bd) { art.style.backgroundImage = 'url("' + encodeURI(bd) + '")'; art.className = 'art'; }
+      });
+    }, INFO_MS);
+  }
+
+  function paint() {
+    rail.paint(el, zone === 'rail');
+    paintChips();
+    renderWindow();
+  }
+
+  // Moving along the chips opens each category after a short pause: a fast run down the row reads only the
+  // last one, and catGen drops a slower read that lands after a newer one.
+  function browseCat() {
+    clearTimeout(catTimer);
+    catTimer = setTimeout(function () { if (chipIdx !== catIdx) openCat(chipIdx); }, 250);
+  }
+
+  function openCat(i) {
+    clearTimeout(catTimer);
+    catIdx = i;
+    var my = ++catGen;
+    var c = cats[i];
+    var p = c === FAV ? KP.db.favs.list(type).then(function (l) { return l.reverse(); }) : KP.db.getItems(type, c.id);
+    return p.then(function (list) {
+      if (my !== catGen) return;
+      items = list || [];
+      idx = 0;
+      windowKey = '';
+      $('.sub').textContent = c.name;
+      $('.none').hidden = items.length > 0;
+      $('.none').textContent = c === FAV ? 'Aucun favori pour l’instant : le cœur d’une fiche en ajoute un.' : 'Rien dans cette catégorie pour l’instant. Choisissez-en une autre au-dessus.';
+      peek();
+      paint();
+    });
+  }
+
+  function open(it) {
+    if (type === 'vod') A.push('film', it);
+    else A.push('serie', it);
+  }
+
+  function key(act) {
+    if (zone === 'rail') {
+      var r = rail.key(act);
+      if (r === 'leave') zone = items.length ? 'grid' : 'chips';
+      if (act === 'back') { zone = 'grid'; }
+    } else if (zone === 'chips') {
+      if (act === 'left') { if (chipIdx === 0) zone = 'rail'; else { chipIdx--; browseCat(); } }
+      else if (act === 'right') { chipIdx = Math.min(cats.length - 1, chipIdx + 1); browseCat(); }
+      else if (act === 'down' && items.length && chipIdx === catIdx) zone = 'grid';
+      else if (act === 'down' || act === 'enter') { openCat(chipIdx).then(function () { if (items.length) { zone = 'grid'; paint(); } }); }
+      else if (act === 'back') return false;
+    } else {
+      var col = idx % COLS;
+      if (act === 'left') { if (col === 0) zone = 'rail'; else idx--; }
+      else if (act === 'right') { if (col < COLS - 1 && idx + 1 < items.length) idx++; }
+      else if (act === 'up') { if (idx < COLS) zone = 'chips'; else idx -= COLS; }
+      else if (act === 'down') idx = Math.min(items.length - 1, idx + COLS);
+      else if (act === 'chUp' || act === 'chDown') idx = Math.max(0, Math.min(items.length - 1, idx + (act === 'chDown' ? 3 : -3) * COLS));
+      else if (act === 'enter') { if (items[idx]) open(items[idx]); return true; }
+      else if (act === 'back') { if (idx > 0) { idx = 0; } else return false; }
+      if (zone === 'grid') peek();
+    }
+    paint();
+    return true;
+  }
+
+  return {
+    el: el,
+    enter: function () {
+      stopClock = A.clock(el);
+      if (cats.length) { if (cats[catIdx] === FAV) openCat(catIdx); else paint(); return; }
+      KP.db.getCats(type).then(function (list) {
+        cats = [FAV].concat(list || []);
+        chipRow.innerHTML = cats.map(function (c) {
+          return '<button class="chip">' + (c === FAV ? I.heart : '') + esc(c.name) + '</button>';
+        }).join('');
+        var start = 1;
+        cats.forEach(function (c, i) { if (i > 0 && start === 1 && /nouveaut/i.test(c.name)) start = i; });
+        chipIdx = start;
+        if (cats.length < 2) { zone = 'chips'; chipIdx = 0; }
+        return openCat(cats.length < 2 ? 0 : start);
+      });
+    },
+    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); },
+    key: key
+  };
+};

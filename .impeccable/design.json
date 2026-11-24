@@ -1,0 +1,312 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-23T20:17:46.506Z",
+  "title": "Design System: KubePlayer",
+  "extensions": {
+    "colorMeta": {
+      "progress-blue": {
+        "role": "primary",
+        "displayName": "Bleu de projection",
+        "canonical": "#aac7ff",
+        "tonalRamp": [
+          "oklch(15% 0.09 262)",
+          "oklch(25% 0.09 262)",
+          "oklch(35% 0.09 262)",
+          "oklch(45% 0.09 262)",
+          "oklch(55% 0.09 262)",
+          "oklch(70% 0.09 262)",
+          "oklch(85% 0.09 262)",
+          "oklch(95% 0.09 262)"
+        ]
+      },
+      "stage-black": {
+        "role": "neutral",
+        "displayName": "Noir de salle",
+        "canonical": "#08090c",
+        "tonalRamp": [
+          "oklch(15% 0.006 275)",
+          "oklch(25% 0.006 275)",
+          "oklch(35% 0.006 275)",
+          "oklch(45% 0.006 275)",
+          "oklch(55% 0.006 275)",
+          "oklch(70% 0.006 275)",
+          "oklch(85% 0.006 275)",
+          "oklch(95% 0.006 275)"
+        ]
+      },
+      "screen-black": {
+        "role": "neutral",
+        "displayName": "Noir d'écran",
+        "canonical": "#0b0c10",
+        "tonalRamp": [
+          "oklch(15% 0.008 275)",
+          "oklch(25% 0.008 275)",
+          "oklch(35% 0.008 275)",
+          "oklch(45% 0.008 275)",
+          "oklch(55% 0.008 275)",
+          "oklch(70% 0.008 275)",
+          "oklch(85% 0.008 275)",
+          "oklch(95% 0.008 275)"
+        ]
+      },
+      "projector-white": {
+        "role": "neutral",
+        "displayName": "Blanc projecteur",
+        "canonical": "#f4f4f8",
+        "tonalRamp": [
+          "oklch(15% 0.006 285)",
+          "oklch(25% 0.006 285)",
+          "oklch(35% 0.006 285)",
+          "oklch(45% 0.006 285)",
+          "oklch(55% 0.006 285)",
+          "oklch(70% 0.006 285)",
+          "oklch(85% 0.006 285)",
+          "oklch(95% 0.006 285)"
+        ]
+      },
+      "ink-tertiary": {
+        "role": "neutral",
+        "displayName": "Encre tertiaire",
+        "canonical": "#9a9ca8",
+        "tonalRamp": [
+          "oklch(15% 0.015 280)",
+          "oklch(25% 0.015 280)",
+          "oklch(35% 0.015 280)",
+          "oklch(45% 0.015 280)",
+          "oklch(55% 0.015 280)",
+          "oklch(70% 0.015 280)",
+          "oklch(85% 0.015 280)",
+          "oklch(95% 0.015 280)"
+        ]
+      },
+      "poster-slate": {
+        "role": "neutral",
+        "displayName": "Ardoise d'affiche",
+        "canonical": "#2c3c46",
+        "tonalRamp": [
+          "oklch(15% 0.03 230)",
+          "oklch(25% 0.03 230)",
+          "oklch(35% 0.03 230)",
+          "oklch(45% 0.03 230)",
+          "oklch(55% 0.03 230)",
+          "oklch(70% 0.03 230)",
+          "oklch(85% 0.03 230)",
+          "oklch(95% 0.03 230)"
+        ]
+      },
+      "live-red": {
+        "role": "tertiary",
+        "displayName": "Rouge direct",
+        "canonical": "#ff6b6b",
+        "tonalRamp": [
+          "oklch(15% 0.17 22)",
+          "oklch(25% 0.17 22)",
+          "oklch(35% 0.17 22)",
+          "oklch(45% 0.17 22)",
+          "oklch(55% 0.17 22)",
+          "oklch(70% 0.17 22)",
+          "oklch(85% 0.17 22)",
+          "oklch(95% 0.17 22)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Titre de la une et des fiches, deux lignes au plus."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Titre des écrans de configuration."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Titre dans le lecteur et la carte de connexion."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Résumés, boutons, lignes de réglage."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Surtitres, métadonnées, horaires ; plancher de 24 px."
+      }
+    },
+    "shadows": [
+      {
+        "name": "rest-highlight",
+        "value": "inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.06)",
+        "purpose": "Bord haut des boutons et champs au repos."
+      },
+      {
+        "name": "focus-lift",
+        "value": "0 0 0 1px rgba(255,255,255,.65), 0 18px 40px rgba(0,0,0,.5), 0 0 56px rgba(255,255,255,.16)",
+        "purpose": "Bouton, ligne ou puce focalisés."
+      },
+      {
+        "name": "image-ring",
+        "value": "0 0 0 4px #f4f4f8, 0 28px 56px rgba(0,0,0,.6)",
+        "purpose": "Affiche ou vignette focalisée."
+      },
+      {
+        "name": "glass",
+        "value": "inset 0 1px 0 rgba(255,255,255,.3), inset 0 0 0 1px rgba(255,255,255,.07), 0 30px 70px rgba(0,0,0,.55)",
+        "purpose": "Verre flouté : connexion, rail, horloge."
+      },
+      {
+        "name": "panel",
+        "value": "inset 0 1px 0 rgba(255,255,255,.16), inset 0 0 0 1px rgba(255,255,255,.07), 0 30px 80px rgba(0,0,0,.6)",
+        "purpose": "Panneau opaque au-dessus de la vidéo."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-focus",
+        "value": "cubic-bezier(.2,0,0,1)",
+        "purpose": "Courbe de la direction E pour le focus et les déplacements."
+      },
+      {
+        "name": "focus",
+        "value": "150ms",
+        "purpose": "Changement de focus (transform)."
+      },
+      {
+        "name": "move",
+        "value": "200ms",
+        "purpose": "Défilement d'une liste ou d'un panneau (translate)."
+      },
+      {
+        "name": "hero-fade",
+        "value": "400ms",
+        "purpose": "Fondu de la une toutes les 8 s."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tv-1080p",
+        "value": "1920px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Bouton",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Bouton au repos, feutré ; s'allume en blanc au focus.",
+      "html": "<button class=\"ds-btn\">Détails</button>",
+      "css": ".ds-btn{height:72px;padding:0 36px;border-radius:36px;border:none;font:500 28px/1 'Roboto Flex','SamsungOne',system-ui,sans-serif;color:#e6e6ec;background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.06);transition:transform .15s cubic-bezier(.2,0,0,1)}.ds-btn:hover,.ds-btn:focus-visible{outline:none;transform:scale(1.03);color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 18px 40px rgba(0,0,0,.5),0 0 56px rgba(255,255,255,.16)}"
+    },
+    {
+      "name": "Bouton principal",
+      "kind": "button",
+      "refersTo": "button-focus",
+      "description": "Lire, Se connecter : blanc dès le repos.",
+      "html": "<button class=\"ds-btn-primary\">Regarder</button>",
+      "css": ".ds-btn-primary{height:72px;padding:0 36px;border-radius:36px;border:none;font:600 28px/1 'Roboto Flex','SamsungOne',system-ui,sans-serif;color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);transition:transform .15s cubic-bezier(.2,0,0,1)}.ds-btn-primary:hover,.ds-btn-primary:focus-visible{outline:none;transform:scale(1.03);box-shadow:0 0 0 4px rgba(255,255,255,.35),0 20px 44px rgba(0,0,0,.55),0 0 64px rgba(255,255,255,.22)}"
+    },
+    {
+      "name": "Puce de catégorie",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Catégories et saisons ; sélectionnée en blanc à 16 %.",
+      "html": "<button class=\"ds-chip\">Nouveautés</button>",
+      "css": ".ds-chip{height:56px;padding:0 26px;border-radius:28px;border:none;font:500 26px/1 'Roboto Flex','SamsungOne',system-ui,sans-serif;color:#a3a5b0;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);transition:transform .15s cubic-bezier(.2,0,0,1)}.ds-chip:hover,.ds-chip:focus-visible{outline:none;color:#0d0e12;background:#f4f4f8;transform:scale(1.05)}"
+    },
+    {
+      "name": "Affiche",
+      "kind": "card",
+      "refersTo": "poster",
+      "description": "Affiche 2:3 avec progression ; liseré blanc de 4 px au focus.",
+      "html": "<a class=\"ds-poster\" href=\"#\" tabindex=\"0\"><span class=\"ds-poster-track\"><span></span></span></a>",
+      "css": ".ds-poster{position:relative;display:block;width:209px;height:314px;border-radius:16px;overflow:hidden;background:radial-gradient(120% 90% at 30% 18%,#6f8a96 0%,#2c3c46 52%,#0f161b 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);transition:transform .15s cubic-bezier(.2,0,0,1)}.ds-poster:hover,.ds-poster:focus-visible{outline:none;transform:scale(1.08);box-shadow:0 0 0 4px #f4f4f8,0 28px 56px rgba(0,0,0,.6)}.ds-poster-track{position:absolute;left:14px;right:14px;bottom:14px;height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden}.ds-poster-track span{display:block;width:40%;height:4px;background:#aac7ff}"
+    },
+    {
+      "name": "Champ",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Champ à libellé intégré de la connexion.",
+      "html": "<label class=\"ds-field\"><span>Identifiant</span><input value=\"demo\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;justify-content:center;width:648px;height:96px;padding:0 20px 0 28px;box-sizing:border-box;border-radius:24px;background:rgba(255,255,255,.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),inset 0 0 0 1px rgba(255,255,255,.07);font-family:'Roboto Flex','SamsungOne',system-ui,sans-serif}.ds-field span{font-size:24px;line-height:28px;color:#9a9ca8}.ds-field input{font:500 28px/36px 'Roboto Flex','SamsungOne',system-ui,sans-serif;color:#f1f1f6;background:transparent;border:none;outline:none;padding:0}.ds-field:focus-within{background:rgba(255,255,255,.12);box-shadow:0 0 0 3px #f4f4f8,0 16px 36px rgba(0,0,0,.45)}"
+    },
+    {
+      "name": "Ligne de chaîne",
+      "kind": "custom",
+      "refersTo": "list-row-focus",
+      "description": "Ligne du Direct ; toute la ligne s'inverse au focus.",
+      "html": "<button class=\"ds-row\"><b>101</b><span>France 2</span><em>Journal de 20 h</em></button>",
+      "css": ".ds-row{display:flex;align-items:center;gap:18px;width:608px;height:88px;padding:0 20px;border:none;border-radius:22px;background:transparent;color:#e6e6ec;font:500 28px/1 'Roboto Flex','SamsungOne',system-ui,sans-serif;text-align:left;transition:transform .12s cubic-bezier(.2,0,0,1)}.ds-row b{font-weight:500;color:#9a9ca8;font-variant-numeric:tabular-nums}.ds-row em{font-style:normal;font-size:24px;color:#9a9ca8;margin-left:auto}.ds-row:hover,.ds-row:focus-visible{outline:none;color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e4e5ee 100%);box-shadow:0 0 0 1px rgba(255,255,255,.65),0 20px 44px rgba(0,0,0,.55)}.ds-row:hover b,.ds-row:hover em,.ds-row:focus-visible b,.ds-row:focus-visible em{color:#55575f}"
+    },
+    {
+      "name": "Barre de lecture",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Piste blanche du lecteur ; le curseur grossit au focus.",
+      "html": "<div class=\"ds-seek\" tabindex=\"0\"><i class=\"ds-seek-fill\"></i><i class=\"ds-seek-knob\"></i></div>",
+      "css": ".ds-seek{position:relative;width:640px;height:20px;outline:none}.ds-seek::before{content:'';position:absolute;top:7px;left:0;right:0;height:6px;border-radius:3px;background:rgba(255,255,255,.22)}.ds-seek-fill{position:absolute;top:7px;left:0;width:640px;height:6px;border-radius:3px;background:#f4f4f8;transform-origin:0 0;transform:scaleX(.35)}.ds-seek-knob{position:absolute;top:-2px;left:212px;width:24px;height:24px;border-radius:12px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.45),0 0 18px rgba(255,255,255,.35);transition:transform .15s cubic-bezier(.2,0,0,1)}.ds-seek:hover .ds-seek-knob,.ds-seek:focus-visible .ds-seek-knob{transform:scale(1.33);box-shadow:0 0 0 6px rgba(255,255,255,.25),0 4px 14px rgba(0,0,0,.45)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "La salle avant la séance",
+    "overview": "KubePlayer est une salle de cinéma presque noire. La seule lumière vient de l'écran, c'est-à-dire des affiches, des fonds et de la vidéo, et de ce que la télécommande désigne. Au repos, tout ce qui appartient à l'interface est feutré : surfaces à peine plus claires que le noir, texte gris clair, aucune couleur décorative. Au focus, l'élément s'allume : il devient blanc, grandit un peu et se détache par une ombre profonde. Le spectateur, à 3 m, sait toujours où il est parce qu'une seule chose brille.\n\nLa mise en page est fixe, en 1920×1080, pensée pour un écran de salon et jamais pour une fenêtre redimensionnable. Le contenu s'aligne sur un bord gauche à 192 px ; la zone sûre est de 40 px ; le lecteur s'étend jusqu'à 96 px des bords. L'image d'un titre occupe toute la largeur et se fond dans le noir par des voiles, sans bord visible. La densité reste basse : une rangée d'affiches, une ligne de chaînes, un panneau à la fois.\n\nLe système refuse ce que `PRODUCT.md` nomme : les lecteurs IPTV classiques (tuiles colorées, menus chargés, logos partout, look des années 2015), les box opérateur (grilles denses, bandeaux bleus, typographie petite et serrée) et les tableaux de bord (chiffres, compteurs et statistiques mis en avant).\n\nLe moteur impose sa loi : Chromium M85 au minimum (Tizen 6.5). Pas de `inset`, pas de `aspect-ratio`, pas de `linear()`, pas de filtre SVG ; on n'anime que `transform` et `opacity` ; `backdrop-filter` sur deux éléments fixes au plus, jamais au-dessus de la vidéo. L'arrière-plan de la page reste transparent pendant la lecture, parce que `avplay` dessine sous toute la page.",
+    "keyCharacteristics": [
+      "Scène presque noire (`#08090c` à `#0b0c10`), vignette sombre aux coins.",
+      "Le focus est une lumière : inversion blanche, échelle 1,03 à 1,08, ombre profonde, halo discret.",
+      "La couleur vient des images ; l'accent bleu ne sert qu'à la progression.",
+      "Grands titres fins (graisse 300, tracking −0,03 em), texte jamais sous 24 px.",
+      "Capsules et coins généreux (14 à 44 px), aucun angle vif.",
+      "Mouvements courts sur `transform` et `opacity` uniquement."
+    ],
+    "rules": [
+      {
+        "name": "The Single Light Rule",
+        "body": "L'accent bleu ne sert qu'à la progression, sur moins de 2 % de l'écran. Sa rareté est le système : s'il apparaît sur un bouton, c'est une erreur.",
+        "section": "colors"
+      },
+      {
+        "name": "The Images Bring the Color Rule",
+        "body": "Aucune surface de l'interface n'est teintée. Les halos d'ambiance (bleu `rgba(150,170,230,.16)`, ambre `rgba(200,150,120,.1)`) sont des lumières diffuses derrière le contenu, jamais des aplats.",
+        "section": "colors"
+      },
+      {
+        "name": "The 24 px Floor Rule",
+        "body": "Rien sous 24 px, nulle part (NFR-11 du PRD). Une pastille d'ancienneté, une étiquette d'affiche ou un point d'état n'y font pas exception.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Time Rule",
+        "body": "L'horloge, les durées et les horaires utilisent `font-variant-numeric: tabular-nums`, pour que les chiffres ne bougent pas pendant qu'ils changent.",
+        "section": "typography"
+      },
+      {
+        "name": "The Lit by Focus Rule",
+        "body": "Une surface au repos n'a pas d'ombre portée. L'ombre profonde et le halo arrivent avec le focus et repartent avec lui.",
+        "section": "elevation"
+      },
+      {
+        "name": "The No Glass over Video Rule",
+        "body": "Rien ne floute la vidéo. Au-dessus de la lecture, les commandes sont des surfaces sombres translucides ou opaques.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** garder un seul focus fort par écran : inversion blanche, ou liseré blanc de 4 px pour une image, plus une échelle de 1,03 à 1,08.",
+      "**Do** réserver le bleu de projection (`#aac7ff`) aux barres de progression.",
+      "**Do** aligner le contenu sur le bord gauche à 192 px, avec titre à gauche et horloge à droite sur la même ligne (haut 40 px, hauteur 56 px).",
+      "**Do** animer uniquement `transform` et `opacity`, en 120 à 250 ms pour le focus et les déplacements, et en 400 ms pour les fondus de la une. Courbe retenue par la direction E : `cubic-bezier(.2,0,0,1)`.",
+      "**Do** laisser l'image du titre porter la couleur : fond pleine largeur, fondu par des voiles, jamais encadré.",
+      "**Do** doubler toute information portée par la couleur d'un mot ou d'une icône : le point rouge du direct accompagne une chaîne déjà nommée."
+    ],
+    "donts": [
+      "**Don't** ressembler aux lecteurs IPTV classiques (IPTV Smarters, IBO Player, Smart IPTV) : tuiles colorées, menus chargés, logos partout, look des années 2015.",
+      "**Don't** ressembler à une box opérateur : grilles denses, bandeaux bleus, typographie petite et serrée.",
+      "**Don't** ressembler à un tableau de bord : chiffres, compteurs et statistiques mis en avant. Les comptes du catalogue restent dans Réglages > À propos.",
+      "**Don't** écrire un texte sous 24 px, ni un gris plus sombre que `#9a9ca8` sur le noir.",
+      "**Don't** mettre de flou au-dessus de la vidéo, ni plus de deux `backdrop-filter` par écran.",
+      "**Don't** utiliser `inset`, `aspect-ratio`, `linear()` ni de filtre SVG : le plancher est Chromium M85.",
+      "**Don't** animer `box-shadow`, `width`, `height` ou `top` : si une ombre doit apparaître, on anime l'opacité d'un calque.",
+      "**Don't** réutiliser un nom de classe CSS d'un autre écran (`.bar`, `.sel`, `.head`, `.big`) : les classes sont globales et les collisions ont déjà cassé le lecteur.",
+      "**Don't** teinter une surface d'interface. Si un écran a l'air d'une app Android de 2015, c'est qu'il y a de la couleur ailleurs que dans les images."
+    ]
+  }
+}

@@ -18,7 +18,8 @@ Survey date: 2026-11-23. Clones are `--depth 1` of the default branch on that da
 | IPTV-Tizen-TV, TVapp, hackTV | vanilla | hls.js / avplay | partial | none | Skip (no license or obsolete) |
 | en-tvplayer, VexonTV, sky-iptv-tizen | vanilla/Preact | avplay/shaka | live or M3U only | MIT | Skip |
 
-No source in repo: aquaplay-samsung, floh-iptv, Lumio-IPTV, tizen-iptv-player. ottplay-foss loads remote JS over HTTP: do not study. dearbulut/tizen-xtream-iptv: 404.
+No source in repo: floh-iptv, Lumio-IPTV, tizen-iptv-player. ottplay-foss loads remote JS over HTTP: do not study. dearbulut/tizen-xtream-iptv: 404.
+aquaplay-samsung has no source but publishes its unencrypted `.wgt` in GitHub releases (freeware, all rights reserved: read only). v1.0.53 is unpacked in `samples/aquaplay-tizen/` (sha256 0daacb78...3e88). It has no trailer feature: no `trailer` or `youtube` string in its code (checked 2026-11-24).
 
 ### What to read, by topic
 - Xtream client: `clones/OpenIPTV/src/services/xtream.ts` (stream URL with `encodeURIComponent` ~l.312, parallel category fetch ~l.291, `get_short_epg` ~l.563); `clones/chouette-tv/app/js/xtream.js` (all list actions ~l.325-380, `get_vod_info`/`get_series_info` ~l.458/483).

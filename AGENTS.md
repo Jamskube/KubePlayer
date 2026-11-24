@@ -41,7 +41,7 @@ Tizen Studio 6.1 CLI lives in `C:\tizen-studio`; put `tools\ide\bin` and `tools`
 - NEVER: use syntax newer than ES2017 in `src/` (no `?.`, `??`, class fields), nor `import`/`export`: Tizen 5.5 runs Chromium M69, whose workers cannot load modules. Each file is a classic script exposing `KP.<name>`. See `docs/planning/architecture.md` D1.
 - NEVER: in CSS, use `inset`, `aspect-ratio`, `linear()` or SVG filters; animate only `transform`/`opacity`. `backdrop-filter` only on 1-2 static elements, never over video (architecture §8bis). Target floor is Tizen 6.5 / Chromium M85, to confirm on the TV at M0.
 - NEVER: open a second stream before closing the current one; the provider allows one connection (single `player` module).
-- NEVER: load code from outside the `.wgt` (no CDN, no remote script, no OTA update).
+- NEVER: load code from outside the `.wgt` (no CDN, no remote script, no OTA update). Sole exception, asked by the owner on 2026-11-23: trailers play in an `<iframe>` showing the owner's relay page (`tools/trailer-relay`, published at `https://jamskube.github.io/kp-trailer/`), which embeds YouTube's player; driven by `postMessage`, no remote code runs in the app's page. Remote frames also need `tizen:allow-navigation` in `config.xml`.
 - NEVER: copy code from GPL or unlicensed repos in `research/clones/`; MIT code only, with attribution in `NOTICE.md`.
 - NEVER: hardcode a stream format; Xtream serves live as `.ts`/`.m3u8` and VOD with the file's own extension (`container_extension`).
 

@@ -24,10 +24,11 @@ KP.player = (function () {
   }
   function setState(s) { if (s !== state) { state = s; emit('state', s); } }
 
+  // Shown as is to the viewer: a sentence, never the code.
   function messageFor(code) {
-    if (/NOT_SUPPORTED|UNSUPPORTED|NotSupported|CODEC|FORMAT/i.test(code)) return 'format non supporté par ce téléviseur';
-    if (/CONNECTION|NETWORK|INVALID_URI|TIMEOUT|STALL/i.test(code)) return 'flux indisponible';
-    return 'erreur de lecture';
+    if (/NOT_SUPPORTED|UNSUPPORTED|NotSupported|CODEC|FORMAT/i.test(code)) return 'Ce téléviseur ne sait pas lire ce format.';
+    if (/CONNECTION|NETWORK|INVALID_URI|TIMEOUT|STALL/i.test(code)) return 'Le flux ne répond pas. Réessayez dans un instant.';
+    return 'La lecture a échoué. Réessayez dans un instant.';
   }
 
   // The avplay picture lives on a hardware plane bound to this element; there must be exactly one.
@@ -53,7 +54,7 @@ KP.player = (function () {
     v.addEventListener('ended', function () { call('onstreamcompleted'); });
     return {
       open: function (u) { v.src = u; st = 'IDLE'; },
-      setDisplayRect: function () {},
+      setDisplayRect: function (x, y, w, h) { v.style.left = x + 'px'; v.style.top = y + 'px'; v.style.width = w + 'px'; v.style.height = h + 'px'; },
       setDisplayMethod: function (m) { v.style.objectFit = m === FIT.fill ? 'fill' : 'contain'; },
       setListener: function (l) { L = l || {}; },
       prepareAsync: function (ok, ko) {
@@ -75,7 +76,9 @@ KP.player = (function () {
       suspend: function () { v.pause(); },
       restore: function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); },
       getTotalTrackInfo: function () { return []; },
-      setSelectTrack: function () {}
+      setSelectTrack: function () {},
+      setSilentSubtitle: function () {},
+      getCurrentStreamInfo: function () { return []; }
     };
   }
 
@@ -144,7 +147,9 @@ KP.player = (function () {
         onbufferingcomplete: guard(function () { if (state === 'buffering') setState('playing'); }),
         oncurrentplaytime: guard(function (ms) { emit('time', Number(ms) || 0); }),
         onstreamcompleted: guard(function () { stopWatch(); gen++; closeCurrent(); setState('idle'); emit('ended'); }),
-        onerror: guard(function (e) { fail(my, e); })
+        onerror: guard(function (e) { fail(my, e); }),
+        // avplay hands subtitle text to the app, which draws it: nothing shows on screen by itself.
+        onsubtitlechange: function (ms, text) { if (my === gen) emit('subtitle', { text: String(text || ''), ms: Number(ms) || 0 }); }
       });
       p.prepareAsync(guard(function () {
         try {
@@ -173,6 +178,12 @@ KP.player = (function () {
   function zap(u, o) {
     clearTimeout(zapTimer);
     zapTimer = setTimeout(function () { open(u, o); }, ZAP_MS);
+  }
+
+  // Moves the picture without reopening the stream: the Direct preview going full screen and back.
+  function setRect(r) {
+    opts.rect = r;
+    try { if (av) av.setDisplayRect(r.x, r.y, r.w, r.h); } catch (e) { /* not open yet: start() applies opts.rect */ }
   }
 
   function stop() {
@@ -230,20 +241,25 @@ KP.player = (function () {
     return av && state !== 'idle' ? applyFit(av) : fit;
   }
 
-  function trackLang(extra) {
-    try { var x = JSON.parse(extra); return String(x.language || x.track_lang || ''); } catch (e) { return ''; }
-  }
+  function extra(s) { try { return JSON.parse(s) || {}; } catch (e) { return {}; } }
   function getTracks() {
-    var out = [];
+    var out = [], cur = {};
+    try { (backend().getCurrentStreamInfo() || []).forEach(function (t) { cur[t.type] = Number(t.index); }); } catch (e) { /* no stream */ }
     try {
       (backend().getTotalTrackInfo() || []).forEach(function (t) {
-        if (t.type === 'AUDIO' || t.type === 'TEXT') out.push({ type: t.type, index: Number(t.index), lang: trackLang(t.extra_info) });
+        if (t.type !== 'AUDIO' && t.type !== 'TEXT') return;
+        var x = extra(t.extra_info);
+        out.push({ type: t.type, index: Number(t.index), lang: String(x.language || x.track_lang || ''), channels: Number(x.channels) || 0, on: cur[t.type] === Number(t.index) });
       });
     } catch (e) { /* no stream */ }
     return out;
   }
   function selectTrack(type, index) {
     try { backend().setSelectTrack(type, index); return true; } catch (e) { return false; }
+  }
+  // on: false hides the text track (no more 'subtitle' events), true shows the selected one.
+  function subtitles(on) {
+    try { backend().setSilentSubtitle(!on); return true; } catch (e) { return false; }
   }
 
   return {
@@ -261,7 +277,9 @@ KP.player = (function () {
     restore: restore,
     getTracks: getTracks,
     selectTrack: selectTrack,
+    subtitles: subtitles,
     setFit: setFit,
+    setRect: setRect,
     state: function () { return state; }
   };
 })();

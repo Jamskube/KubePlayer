@@ -6,7 +6,7 @@ Third-party code copied or adapted into KubePlayer. Only MIT-licensed sources (a
 - URL: https://github.com/Knikt/APL-TV
 - License: MIT
 - Copyright (c) 2026 Knikt (Gero Corp.)
-- Used in: `src/js/xtream.js`: server clock offset (`time_now` read as UTC minus `timestamp_now`, rounded to 15 min; `app/js/data.js`) and the timeshift stamp in server time with the TV's offset as fallback (`app/js/live.js`).
+- Used in: `src/js/xtream.js`: server clock offset (`time_now` read as UTC minus `timestamp_now`, rounded to 15 min; `app/js/data.js`) and the timeshift stamp in server time with the TV's offset as fallback (`app/js/live.js`). `src/js/trailer.js`: trailer hand-over to TizenTube when installed, else to the YouTube app (`launchAppControl` with a `v=` payload; `app/js/sports.js`), and the order in which TMDB videos are tried: trailer in the viewer's language, then its teaser, then the English trailer, official first (`app/js/meta.js`).
 
 ## OpenIPTV
 - URL: https://github.com/shayanline/OpenIPTV

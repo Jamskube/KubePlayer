@@ -8,7 +8,8 @@ KP.search = (function () {
   }
 
   function buildIndex(items, catKey) {
-    return items.map(function (it) { return [normalize(it.name), it.id, it[catKey]]; });
+    // A fourth cell, the TMDB id, when known: the actor page finds the subscription's titles through it.
+    return items.map(function (it) { var r = [normalize(it.name), it.id, it[catKey]]; if (it.tmdb) r.push(it.tmdb); return r; });
   }
 
   // Ranking: name starts with the query, then a word starts with it, then anywhere. Server order within a tier.
