@@ -18,7 +18,7 @@ KP.posterRow = function (title) {
     list = l || [];
     if (heading) el.querySelector('.h2').innerHTML = heading;
     strip.innerHTML = list.map(function (x) {
-      return '<div class="slot' + (x.logo ? ' logo' : '') + '"><span class="poster' + (x.logo ? ' logo' : '') + '"><span class="pt">' + esc(x.title) + '</span>' +
+      return '<div class="slot' + (x.logo ? ' chl' : '') + '"><span class="poster"><span class="pt">' + esc(x.title) + '</span>' +
         (x.img ? '<img src="' + esc(x.img) + '" alt="">' : '') + (x.tick ? KP.catlib.TICK : '') + '</span>' +
         '<span class="pn">' + esc(x.title) + '</span>' + (x.sub ? '<span class="c3 pr">' + esc(x.sub) + '</span>' : '') + '</div>';
     }).join('');
