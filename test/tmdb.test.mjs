@@ -47,6 +47,18 @@ test('person: films and series once each, newest first, crew and other media lef
   assert.deepEqual(p.works.map((w) => w.kind + ':' + w.tmdb), ['series:20', 'vod:10', 'vod:11']);
 });
 
+test('people: actors only, 10 at most, photo when TMDB has one; the name goes in the query', async () => {
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: 100 + i, name: 'Robert ' + i, known_for_department: 'Acting', profile_path: i ? '/r' + i + '.jpg' : null }));
+  const { KP, asked } = withAnswers({
+    '/search/person': { results: [{ id: 1, name: 'Robert Director', known_for_department: 'Directing', profile_path: '/d.jpg' }].concat(many) }
+  });
+  const list = plain(await KP.tmdb.people('Robert Pattinson'));
+  assert.equal(list.length, 10);
+  assert.deepEqual(list[0], { id: 100, name: 'Robert 0', photo: '' });
+  assert.equal(list[1].photo, 'https://image.tmdb.org/t/p/w185/r1.jpg');
+  assert.ok(asked[0].includes('query=Robert%20Pattinson'));
+});
+
 test('age rating: Belgium, then France, then the US; empty certifications skipped', () => {
   const { KP } = withAnswers({});
   const T = KP.tmdb;

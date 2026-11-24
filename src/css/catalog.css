@@ -70,5 +70,10 @@
 /* Top edge: shown while the page scrolls (home rows, lifted fiche, search results), under the clock. */
 .scr>.kp-edge{opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .scrolled>.kp-edge{opacity:1}
+/* Recherche: 8 rows of keys plus the 3 wide ones (Tout effacer added) keep clear of the tip. */
+.search .keys{gap:10px}
+.search .key{height:62px}
+.search .key.wide{grid-column:span 2}
+.search .tip{top:892px}
 .search>.kp-edge{top:120px;left:856px;width:1064px;height:140px}
 .sempty{display:flex;justify-content:center;padding-top:200px}

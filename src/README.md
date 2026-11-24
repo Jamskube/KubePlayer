@@ -30,10 +30,10 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/screens/actor.js` | Page acteur (FR-16): the actor's films and series that are on the subscription (TMDB ids saved at sync), newest first; OK opens the sheet |
 | `js/screens/live.js` | Direct (FR-6): category chips, virtual channel list, preview window, guide of the focused channel |
 | `js/screens/trailer.js` | Bande-annonce in the app: YouTube embed player in an iframe, OK pause, ◀ ▶ 10 s; a refused video gives way to the next candidate, after the last OK opens the YouTube app |
-| `js/screens/search.js` | Recherche: on-screen keyboard (remote digits too), results by type with the match in bold |
+| `js/screens/search.js` | Recherche: on-screen keyboard (letters, digits, punctuation, Espace, Effacer, Tout effacer; remote digits too), results by type with the match in bold, and actors from TMDB (OK opens their page) |
 | `js/fmt.js` | `KP.fmt`, pure: title without language prefix and year, durations, clock, rating, "arrivé il y a" |
 | `js/trailer.js` | `KP.trailer`: trailer candidates, TMDB's first in APL-TV's order (MIT) then the panel's; hand-over to TizenTube or the YouTube app, the fallback of `screens/trailer.js` |
-| `js/tmdb.js` | `KP.tmdb`: TMDB with the owner's key (Réglages > Lecture): videos, cast, an actor's titles, a sheet's details with its IMDb id; answers kept in memory |
+| `js/tmdb.js` | `KP.tmdb`: TMDB with the owner's key (Réglages > Lecture): videos, cast, an actor's titles, actors by name, a sheet's details with its IMDb id; answers kept in memory |
 | `js/cast.js` | `KP.cast`: the Distribution row shared by the film and series sheets; hidden without a key or a TMDB id |
 | `m0.html` | M0 test bench page, kept for measurements on the TV |
 | `js/m0.js` | `KP.m0`, throwaway M0 bench (architecture §8): device facts, fr+en sync timing, live `.ts`/`.m3u8` and film playback, picture format, redacted report POSTed to the PC's mock server; "Test réseau" tries page/worker × fetch/XHR |

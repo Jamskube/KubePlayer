@@ -8,6 +8,7 @@ test('normalize: case, accents, ligatures, spaces', () => {
   assert.equal(S.normalize('  Été   À  ÇA  '), 'ete a ca');
   assert.equal(S.normalize('Cœur Ænéide'), 'coeur aeneide');
   assert.equal(S.normalize(null), '');
+  assert.equal(S.normalize('L’Arme fatale'), "l'arme fatale", 'the apostrophe of the keyboard finds the typographic one');
 });
 
 const items = [

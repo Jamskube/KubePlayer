@@ -1,4 +1,4 @@
-// Page acteur (FR-16). arg: { id, name, photo } from the Distribution row.
+// Page acteur (FR-16). arg: { id, name, photo, kicker? } from the Distribution row or Recherche.
 // Lists the actor's films and series that are on the subscription, found through the TMDB ids saved at sync,
 // newest first, one card per work even when the panel has it in several versions.
 KP.screens.actor = function (who) {
@@ -9,7 +9,7 @@ KP.screens.actor = function (who) {
   el.innerHTML =
     '<div class="clock glass"></div>' +
     '<header class="who-head"><span class="face big">' + (who.photo ? '<img src="' + esc(who.photo) + '" alt="">' : '') + '</span>' +
-    '<span class="col"><span class="c2 kicker">Distribution</span><h1>' + esc(who.name) + '</h1><span class="c2 sub">Recherche dans votre abonnement…</span></span></header>' +
+    '<span class="col"><span class="c2 kicker">' + esc(who.kicker || 'Distribution') + '</span><h1>' + esc(who.name) + '</h1><span class="c2 sub">Recherche dans votre abonnement…</span></span></header>' +
     '<section class="latest works"><div class="strip">' +
     KP.glassCat.skelRow(10, '<div class="slot"><span class="poster kp-skel"></span></div>') + '</div></section>';
   var $ = function (s) { return el.querySelector(s); };

@@ -4,7 +4,7 @@ KP.search = (function () {
 
   function normalize(s) {
     return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-      .replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/\s+/g, ' ').trim();
+      .replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[\u2018\u2019\u02bc]/g, "'").replace(/\s+/g, ' ').trim();
   }
 
   function buildIndex(items, catKey) {

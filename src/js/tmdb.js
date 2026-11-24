@@ -60,6 +60,15 @@ KP.tmdb = (function () {
     });
   }
 
+  // Actors whose name matches (Recherche), TMDB's popularity order, 10 at most: { id, name, photo }.
+  // ponytail: actors only, since person() lists the roles played; directors need its crew side first.
+  function people(q) {
+    return get('/search/person', 'language=fr-FR&include_adult=false&query=' + encodeURIComponent(q)).then(function (j) {
+      return ((j && j.results) || []).filter(function (p) { return p.known_for_department === 'Acting'; }).slice(0, 10)
+        .map(function (p) { return { id: p.id, name: p.name || '', photo: img(p.profile_path) }; });
+    });
+  }
+
   // Age rating, Belgium first, then France, then the United States: { country, cert } or null.
   var CERT_COUNTRIES = ['BE', 'FR', 'US'];
   function certification(j, tv) {
@@ -109,6 +118,6 @@ KP.tmdb = (function () {
     });
   }
 
-  return { enabled: enabled, testKey: testKey, videos: videos, cast: cast, person: person, img: img,
+  return { enabled: enabled, testKey: testKey, videos: videos, cast: cast, person: person, people: people, img: img,
     details: details, collection: collection, certification: certification, certLabel: certLabel };
 })();

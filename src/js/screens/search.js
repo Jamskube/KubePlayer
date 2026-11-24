@@ -1,12 +1,14 @@
 // Recherche: an on-screen keyboard (the remote has no letters) and results by type. Accents and case are ignored.
 // Programmes are searched in the guide this session already loaded (Direct, guide grid): no request of their own.
+// With a TMDB key, actors whose name matches come as a row of their own; OK opens their page (actor.js).
 // With nothing typed, the last searches come back (data key recentSearches).
 KP.screens.search = function () {
   'use strict';
   var A = KP.app, F = KP.fmt, I = KP.icons, S = KP.search, E = KP.liveEpg, C = KP.liveCustom, esc = A.esc;
   // HITS: every film or series S.find returns is shown; its row slides sideways with the focus (paint).
   var COLS = 6, HITS = 50, CH_ROWS = 4, PROG_ROWS = 4, RECENT_MAX = 8, DEBOUNCE_MS = 300;
-  var KEYS = 'abcdefghijklmnopqrstuvwxyz1234567890'.split('').concat(['Espace', 'Effacer']);
+  var KEYS = "abcdefghijklmnopqrstuvwxyz1234567890.,'-&:!?+/()".split('').concat(['Espace', 'Effacer', 'Tout effacer']);
+  var WIDE = 3, PEOPLE_MIN = 3;
   var TYPES = [{ type: 'vod', title: 'Films' }, { type: 'series', title: 'Séries' }, { type: 'live', title: 'Chaînes' }];
   var rail = A.rail('search');
 
@@ -16,9 +18,9 @@ KP.screens.search = function () {
     '<h1 class="page">Recherche</h1>' +
     '<div class="field"><span class="q"></span></div>' +
     '<div class="keys">' + KEYS.map(function (k) {
-      return '<button class="key' + (k.length > 1 ? ' wide' : '') + '">' + (k === 'Effacer' ? I.erase + 'Effacer' : k) + '</button>';
+      return '<button class="key' + (k.length > 1 ? ' wide' : '') + '">' + (k === 'Effacer' ? I.erase + 'Effacer' : esc(k)) + '</button>';
     }).join('') + '</div>' +
-    '<p class="c3 tip">Films, séries, chaînes, et programmes des chaînes déjà vues dans le Direct ou le guide. Les accents et les majuscules sont ignorés. Les chiffres de la télécommande s’écrivent aussi.</p>' +
+    '<p class="c3 tip">Films, séries, chaînes, ' + (KP.tmdb.enabled() ? 'acteurs, ' : '') + 'et programmes des chaînes déjà vues dans le Direct ou le guide. Les accents et les majuscules sont ignorés. Les chiffres de la télécommande s’écrivent aussi.</p>' +
     '<section class="results"></section><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
@@ -31,7 +33,7 @@ KP.screens.search = function () {
     var k = type + ':' + catId;
     return itemsByCat[k] || (itemsByCat[k] = KP.db.getItems(type, catId));
   }
-  function isCol(r) { return r && r.type !== 'vod' && r.type !== 'series'; }
+  function isCol(r) { return r && r.type !== 'vod' && r.type !== 'series' && r.type !== 'people'; }
 
   function recent() { var l = A.load('recentSearches'); return Array.isArray(l) ? l : []; }
   function remember(q) {
@@ -56,6 +58,8 @@ KP.screens.search = function () {
     if (S.normalize(query).length < 2) { found = recentGroup(); render(); return; }
     // FR-14: hidden categories and hidden channels stay out of the results.
     var hid = A.settings().hiddenCats || {}, cust = C.norm(A.load('liveCustom'));
+    // Asked at once, shown once the catalogue's own results are on screen: TMDB never holds them back.
+    var peopleP = KP.tmdb.enabled() && S.normalize(query).length >= PEOPLE_MIN ? KP.tmdb.people(query.trim()).catch(function () { return []; }) : null;
     Promise.all(TYPES.map(function (t) {
       return index(t.type).then(function (all) {
         var off = (hid[t.type] || []).map(String);
@@ -86,7 +90,20 @@ KP.screens.search = function () {
       res.push({ type: 'prog', title: 'Programmes', total: progs.length, list: progs.slice(0, PROG_ROWS) });
       found = res.filter(function (r) { return r.list.length; });
       render();
+      if (peopleP) peopleP.then(function (list) { if (my === gen && list.length) addPeople(list); });
     });
+  }
+
+  // Actors go right after the films and series; a focus further down keeps its place.
+  function addPeople(list) {
+    var at = found.filter(function (r) { return r.type === 'vod' || r.type === 'series'; }).length;
+    found.splice(at, 0, { type: 'people', title: 'Acteurs', total: list.length, list: list });
+    if (zone === 'results' && sec >= at) sec++;
+    render();
+  }
+
+  function initials(name) {
+    return String(name).split(/[\s-]+/).filter(Boolean).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
   }
 
   function progLine(h) {
@@ -119,6 +136,12 @@ KP.screens.search = function () {
             '<span class="txt"><span class="name">' + highlight(F.title(ch.name).title) + '</span></span></button>';
         }).join('') + '</div>';
       }
+      if (r.type === 'people') {
+        return html + '<div class="hits">' + r.list.map(function (p) {
+          return '<div class="hit item"><span class="poster face kp-sheen' + (p.photo ? ' kp-skel"><img src="' + esc(p.photo) + '" alt="" loading="lazy">' : '"><span class="pt initials">' + esc(initials(p.name)) + '</span>') +
+            '</span><span class="rt">' + highlight(p.name) + '</span></div>';
+        }).join('') + '</div>';
+      }
       return html + '<div class="hits">' + r.list.map(function (it) {
         return '<div class="hit item"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
           (it.icon ? '<img src="' + esc(KP.catlib.thumb(it.icon, 'w185')) + '" alt="" loading="lazy">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + '</span><span class="rt">' + highlight(F.title(it.name).title) + '</span></div>';
@@ -149,6 +172,7 @@ KP.screens.search = function () {
 
   function type(k) {
     if (k === 'Effacer') query = query.slice(0, -1);
+    else if (k === 'Tout effacer') query = '';
     else if (k === 'Espace') { if (query && query.slice(-1) !== ' ') query += ' '; }
     else if (query.length < 40) query += k;
     $('.q').textContent = query || ' ';
@@ -172,20 +196,20 @@ KP.screens.search = function () {
     if (r.type === 'vod') A.push('film', it);
     else if (r.type === 'series') A.push('serie', it);
     else if (r.type === 'prog') openProg(it);
+    else if (r.type === 'people') A.push('actor', { id: it.id, name: it.name, photo: it.photo, kicker: 'Filmographie' });
     else A.push('watch', { kind: 'live', list: r.list, index: pos });
   }
 
-  // Key grid: 6 columns, the last row holds two wide keys of 3 columns each.
+  // Key grid: 6 columns; the last row holds the WIDE keys (Espace, Effacer, Tout effacer), 2 columns each.
   function keyMove(act) {
-    var letters = KEYS.length - 2, row = Math.floor(kIdx / COLS), col = kIdx % COLS;
-    if (kIdx >= letters) { row = letters / COLS; col = kIdx === letters ? 0 : 3; }
-    if (act === 'left') { if (col === 0) zone = 'rail'; else kIdx = kIdx >= letters ? letters : kIdx - 1; }
+    var letters = KEYS.length - WIDE, rows = letters / COLS, wide = kIdx >= letters, span = COLS / WIDE;
+    var row = wide ? rows : Math.floor(kIdx / COLS), col = wide ? (kIdx - letters) * span : kIdx % COLS;
+    if (act === 'left') { if (col === 0) zone = 'rail'; else kIdx--; }
     else if (act === 'right') {
-      if (kIdx === letters) kIdx++;
-      else if (col === COLS - 1 || kIdx === letters + 1) { if (found.length) { zone = 'results'; sec = 0; pos = 0; } }
+      if (wide ? kIdx === KEYS.length - 1 : col === COLS - 1) { if (found.length) { zone = 'results'; sec = 0; pos = 0; } }
       else kIdx++;
-    } else if (act === 'up') { if (row > 0) kIdx = kIdx >= letters ? (row - 1) * COLS + col : kIdx - COLS; }
-    else if (act === 'down') { if (kIdx < letters) kIdx = row + 1 < letters / COLS ? kIdx + COLS : (col < 3 ? letters : letters + 1); }
+    } else if (act === 'up') { if (wide) kIdx = (rows - 1) * COLS + col; else if (row > 0) kIdx -= COLS; }
+    else if (act === 'down') { if (!wide) kIdx = row + 1 < rows ? kIdx + COLS : letters + Math.floor(col / span); }
   }
 
   function key(act) {
