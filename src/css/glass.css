@@ -18,17 +18,22 @@
 .quit-box{animation:kp-pop var(--t-mid) var(--spring)}
 @keyframes kp-pop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
 
-/* Notification (app.js toast): top right, slides in from the right. Over video it keeps the rims, never the blur. */
-#toast{position:absolute;top:40px;right:40px;min-width:360px;max-width:680px;box-sizing:border-box;padding:22px 26px;border-radius:36px;display:flex;align-items:center;gap:22px;opacity:0;transform:translateX(48px);transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease);z-index:10;pointer-events:none}
-#toast.on{opacity:1;transform:none}
-body.video #toast{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.04) 100%),rgba(16,17,22,.82)}
+/* Notification (app.js toast, class .glass): top right, fades in with a small slide. It takes the clock's place
+   while shown (body.toasting hides the clock), so the screen keeps two blurred elements. Over video there is
+   nothing to blur (avplay is another plane): rims on an opaque base. */
+#toast{position:absolute;top:40px;right:40px;min-width:360px;max-width:680px;box-sizing:border-box;padding:22px 26px;border-radius:36px;display:flex;align-items:center;gap:22px;opacity:0;transform:translateX(48px);visibility:hidden;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease),visibility 0s linear var(--t-mid);z-index:10;pointer-events:none}
+#toast.on{opacity:1;transform:none;visibility:visible;transition:opacity var(--t-mid) var(--ease),transform var(--t-mid) var(--ease)}
+body.video #toast{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.03) 100%),rgba(28,29,36,.94)}
+/* visibility drops the hidden blur from rendering once the fade is over. */
+.clock{transition:opacity var(--t-fast) var(--ease)}
+body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast) var(--ease),visibility 0s linear var(--t-fast)}
 .kp-note-ic{flex:none;width:72px;height:72px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:#fff;background:linear-gradient(135deg,#ff8a3d,#d2365f)}
 .kp-note-ic svg{width:36px;height:36px}
 .kp-note-tx{flex:1;min-width:0}
 .kp-note-tl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:26px;line-height:34px;font-weight:700;color:#f6f6fa}
 .kp-note-tl b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kp-note-tl span{flex:none;font-size:22px;font-weight:400;color:#a4a6b2}
-.kp-note-ms{font-size:26px;line-height:34px;color:#e6e6ec;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.kp-note-ms{font-size:26px;line-height:34px;color:#e6e6ec;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 .kp-note-tl+.kp-note-ms{color:#c4c6d0}
 
 /* Rail focus: one puck slides under the items (app.js rail). */
@@ -43,8 +48,8 @@ body.video #toast{-webkit-backdrop-filter:none;backdrop-filter:none;background:l
 .kp-switch.on::before{opacity:1}
 .kp-switch.on::after{transform:translateX(27px)}
 
-/* Segmented: KP.ui.seg(el, i) sizes items and thumb once, then translates the thumb. */
-.kp-seg{position:relative;display:flex;flex-shrink:0;padding:4px;border-radius:36px;background:rgba(255,255,255,.10);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+/* Segmented: equal columns from the grid; KP.ui.seg(el, i) gives the thumb 1/n of the width and translates it. */
+.kp-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex-shrink:0;padding:4px;border-radius:36px;background:rgba(255,255,255,.10);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
 .kp-seg.focus{box-shadow:0 0 0 3px #f4f4f8,0 16px 36px rgba(0,0,0,.5)}
 .kp-seg-thumb{position:absolute;top:4px;left:4px;height:64px;border-radius:32px;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.3);transition:transform var(--t-mid) var(--spring)}
 .kp-seg-item{position:relative;height:64px;box-sizing:border-box;padding:0 28px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;color:#c4c6d0;white-space:nowrap}

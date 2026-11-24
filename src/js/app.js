@@ -55,6 +55,8 @@ KP.app = (function () {
   function unmountTop() {
     var top = stack[stack.length - 1];
     if (top && top.leave) top.leave();
+    // An unfinished hold dies with its screen; KP.ui.busy() still swallows OK until it is released.
+    if (KP.ui) KP.ui.cancel();
   }
   function show(name, arg) {
     while (stack.length) { unmountTop(); stack.pop(); }
@@ -131,6 +133,9 @@ KP.app = (function () {
     { id: 'series', label: 'Séries', icon: 'series', go: function () { section('catalog', { type: 'series' }); } },
     { id: 'settings', label: 'Réglages', icon: 'settings', go: function () { push('settings'); } }
   ];
+  // Copy of the app.css rail rules (.rail padding and gap, .ri height, .ri:last-child margin). The puck is placed
+  // from them, not from offsetTop: a screen paints before it is in the DOM, and a puck at 0 would slide on first open.
+  var RAIL_PX = { pad: 12, item: 64, gap: 8, last: 16 };
   // The side rail shared by the main sections. key() handles up/down/enter while the rail has focus.
   function rail(active) {
     var cur = 0;
@@ -143,9 +148,7 @@ KP.app = (function () {
       html: html,
       paint: function (root, focused) {
         focus(root.querySelectorAll('.ri'), focused ? cur : -1);
-        // From the app.css rail rules (12 px padding, 64 px items, 8 px gap, 16 px before the last), not from
-        // offsetTop: a screen paints before it is in the DOM, and a puck placed at 0 would slide on first open.
-        var y = 12 + cur * 72 + (cur === RAIL.length - 1 ? 16 : 0);
+        var y = RAIL_PX.pad + cur * (RAIL_PX.item + RAIL_PX.gap) + (cur === RAIL.length - 1 ? RAIL_PX.last : 0);
         root.querySelector('.rail-puck').style.transform = 'translateY(' + y + 'px)';
         root.querySelector('.rail').classList.toggle('open', focused);
         root.querySelector('.rail-veil').classList.toggle('open', focused);
@@ -180,6 +183,8 @@ KP.app = (function () {
     return function () { clearInterval(t); };
   }
 
+  // Long enough to read: 3 s plus 40 ms per character, 8 s at most.
+  function toastMs(msg, title) { return Math.min(8000, 3000 + 40 * (String(msg || '').length + String(title || '').length)); }
   // toast(msg) or toast(msg, { title, icon }): the notification card; `icon` names a KP.icons entry.
   function toast(msg, o) {
     o = o || {};
@@ -187,9 +192,14 @@ KP.app = (function () {
     toastEl.innerHTML = (ic ? '<span class="kp-note-ic">' + ic + '</span>' : '') + '<div class="kp-note-tx">' +
       (o.title ? '<div class="kp-note-tl"><b>' + esc(o.title) + '</b><span>maintenant</span></div>' : '') +
       '<div class="kp-note-ms">' + esc(msg) + '</div></div>';
+    // The toast is blurred glass in the clock's spot: the clock steps aside so the screen keeps two blurs.
     toastEl.classList.add('on');
+    document.body.classList.add('toasting');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, 3000);
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove('on');
+      document.body.classList.remove('toasting');
+    }, toastMs(msg, o.title));
   }
 
   // Colour buttons that open a section from anywhere (red, favourites, depends on the screen). Screens that use a
@@ -227,11 +237,13 @@ KP.app = (function () {
     var act = KP.keys.action(e);
     if (!act || !top) return;
     e.preventDefault();
+    if (act === 'enter' && KP.ui && KP.ui.busy()) return;    // OK repeats of a hold (ui.js)
     if (quit) { quitKey(act); return; }
     if (colorShortcut(top, act)) return;
     if (top.key(act, e) === false && act === 'back') back();
   }
   // A held key repeats keydown and ends with one keyup: KP.ui.hold, then the top screen's optional release().
+  // A release may come with no matching press (the keydown that woke the screensaver was swallowed).
   function onKeyUp(e) {
     var top = stack[stack.length - 1], act = KP.keys.action(e);
     if (!act || (document.activeElement && document.activeElement.tagName === 'INPUT')) return;
@@ -271,7 +283,7 @@ KP.app = (function () {
 
   return {
     load: load, save: save, esc: esc, account: account, settings: settings, setSetting: setSetting, api: api,
-    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, start: start
+    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, start: start
   };
 })();
 KP.screens = KP.screens || {};

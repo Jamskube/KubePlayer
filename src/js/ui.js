@@ -5,27 +5,15 @@ KP.ui = (function () {
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
-  // Segments share the widest item's width, so the thumb is sized once and only translates.
-  function segGeom(widths, index) {
-    var w = Math.max.apply(null, widths.concat(0));
-    return { w: w, x: clamp(index, 0, widths.length - 1) * w };
-  }
-  // .kp-seg > .kp-seg-thumb + .kp-seg-item…: marks items[index] .on and slides the thumb under it.
+  var SEG_PAD = 4;                                       // .kp-seg padding in glass.css
+  // .kp-seg > .kp-seg-thumb + .kp-seg-item…: the grid makes the items equal, so the thumb is 1/n of the
+  // inner width and moves by whole widths. Nothing is measured: it works detached or hidden.
   function seg(el, index) {
     var items = el.querySelectorAll('.kp-seg-item'), thumb = el.querySelector('.kp-seg-thumb');
-    if (!el.kpSegW) {
-      var ws = [];
-      for (var i = 0; i < items.length; i++) ws.push(items[i].offsetWidth);
-      var w = segGeom(ws, 0).w;
-      // Not in the DOM yet (width 0): measured on the next call.
-      if (w) {
-        el.kpSegW = w;
-        for (var j = 0; j < items.length; j++) items[j].style.width = w + 'px';
-        thumb.style.width = w + 'px';
-      }
-    }
-    for (var k = 0; k < items.length; k++) items[k].classList.toggle('on', k === index);
-    thumb.style.transform = 'translateX(' + clamp(index, 0, items.length - 1) * (el.kpSegW || 0) + 'px)';
+    var i = clamp(index, 0, items.length - 1);
+    for (var k = 0; k < items.length; k++) items[k].classList.toggle('on', k === i);
+    thumb.style.width = 'calc((100% - ' + SEG_PAD * 2 + 'px) / ' + items.length + ')';
+    thumb.style.transform = 'translateX(' + i * 100 + '%)';
   }
 
   // .kp-prog > i: the fill scales from the left.
@@ -70,31 +58,33 @@ KP.ui = (function () {
   }
 
   // .kp-hold > i + span: the fill is a CSS transition of `ms`, so it costs no JS per frame. OK held on Tizen
-  // repeats keydown: a running or finished hold ignores them until release('enter') (app.js keyup).
-  var held = null;
-  function hold(el, ms, done) {
-    if (held && held.el === el) return;
-    release('enter');
-    var h = held = { el: el, timer: 0, fired: false };
-    el.firstElementChild.style.transitionDuration = ms + 'ms';
-    el.classList.add('holding');
-    h.timer = setTimeout(function () {
-      h.fired = true;
-      el.classList.remove('holding');
-      el.firstElementChild.style.transitionDuration = '';
-      done();
-    }, ms);
-  }
-  function release(act) {
-    if (act !== 'enter' || !held) return;
+  // repeats keydown; busy() stays true from the press to the OK keyup, even after done(), and app.js swallows
+  // those repeats, so a screen never sees them (nor restarts the hold on markup it rebuilt).
+  var held = null, busy = false;
+  function stop() {
+    if (!held) return;
     clearTimeout(held.timer);
     held.el.classList.remove('holding');
     held.el.firstElementChild.style.transitionDuration = '';
     held = null;
   }
+  function hold(el, ms, done) {
+    stop();
+    busy = true;
+    var h = held = { el: el, timer: 0 };
+    el.firstElementChild.style.transitionDuration = ms + 'ms';
+    el.classList.add('holding');
+    h.timer = setTimeout(function () { stop(); done(); }, ms);
+  }
+  // app.js keyup. A release may come with no matching press (a key that woke the screensaver).
+  function release(act) {
+    if (act !== 'enter') return;
+    stop();
+    busy = false;
+  }
 
   return {
-    seg: seg, segGeom: segGeom, prog: prog, slider: slider, sliderGeom: sliderGeom,
-    marquee: marquee, marqueeTime: marqueeTime, hold: hold, release: release
+    seg: seg, prog: prog, slider: slider, sliderGeom: sliderGeom, marquee: marquee, marqueeTime: marqueeTime,
+    hold: hold, release: release, cancel: stop, busy: function () { return busy; }
   };
 })();
