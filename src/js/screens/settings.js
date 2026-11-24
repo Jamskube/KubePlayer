@@ -2,7 +2,7 @@
 // Each section is a list of rows; a row holds the buttons moved through with ◀ ▶, ▲ ▼ go from row to row.
 KP.screens.settings = function () {
   'use strict';
-  var A = KP.app, esc = A.esc, S = KP.screens.settings;
+  var A = KP.app, esc = A.esc, S = KP.sysControls;
   var FITS = [['auto', 'Automatique'], ['bars', 'Bandes noires'], ['fill', 'Plein écran étiré']];
   var SECTIONS = ['Compte', 'Profils', 'Accueil', 'Lecture', 'Sous-titres', 'Direct et guide', 'Catégories masquées', 'Langues', 'Système', 'À propos'];
   var YES_NO = [[true, 'Oui'], [false, 'Non']];
@@ -55,13 +55,13 @@ KP.screens.settings = function () {
   function choice(label, sub, k, opts, def) {
     var s = A.settings(), cur = s[k] == null ? def : s[k];
     if (opts === YES_NO) return toggle(label, sub, !!cur, function () { set(k, !cur); });
-    return { label: label, sub: sub, items: opts.map(function (o) {
+    return { label: label, sub: sub, seg: true, items: opts.map(function (o) {
       return { text: o[1], on: o[0] === cur, run: function () { set(k, o[0]); } };
     }) };
   }
   function subChoice(label, field, opts) {
     var st = A.settings().subStyle || {}, cur = st[field] || SUB_DEF[field];
-    return { label: label, items: opts.map(function (o) {
+    return { label: label, seg: true, items: opts.map(function (o) {
       return { text: o[1], on: o[0] === cur, run: function () {
         var next = {}, old = A.settings().subStyle || {};
         Object.keys(SUB_DEF).forEach(function (f) { next[f] = old[f] || SUB_DEF[f]; });
@@ -88,7 +88,7 @@ KP.screens.settings = function () {
       if (P) profileRows(list);
     } else if (sec === 'Accueil') {
       var home = s.home || {}, type = home.type === 'series' ? 'series' : 'vod';
-      list.push({ label: 'Catégorie à la une', items: [['vod', 'Films'], ['series', 'Séries']].map(function (t) {
+      list.push({ label: 'Catégorie à la une', seg: true, items: [['vod', 'Films'], ['series', 'Séries']].map(function (t) {
         return { text: t[1], on: t[0] === type, run: function () { A.setSetting('home', { type: t[0] }); paint(true); } };
       }) });
       var catRow = { cats: true, items: [] };
@@ -103,10 +103,10 @@ KP.screens.settings = function () {
         catRow.items = (cats || []).map(function (c) {
           return { text: c.name, on: c.id === cur, run: function () { A.setSetting('home', { type: type, cat: c.id }); paint(true); } };
         });
-        render();
+        fill(catRow);
       });
     } else if (sec === 'Lecture') {
-      list.push({ label: 'Format d’image par défaut', sub: 'Automatique respecte la forme du film ; il se change aussi pendant la lecture.', items: FITS.map(function (f) {
+      list.push({ label: 'Format d’image par défaut', sub: 'Automatique respecte la forme du film ; il se change aussi pendant la lecture.', seg: true, items: FITS.map(function (f) {
         return { text: f[1], on: (s.fit || 'auto') === f[0], run: function () { A.setSetting('fit', f[0]); KP.player.setFit(f[0]); paint(true); } };
       }) });
       list.push(choice('Langue audio préférée', 'Choisie au lancement quand le flux la propose.', 'audioLang', [['fr', 'Français'], ['en', 'Anglais'], ['', 'Celle du flux']], ''));
@@ -133,7 +133,7 @@ KP.screens.settings = function () {
         { text: '+30 min', run: function () { set('epgOffsetMin', Math.min(EPG_MAX, off + EPG_STEP)); } }
       ] });
     } else if (sec === 'Catégories masquées') {
-      list.push({ label: 'Masquer des catégories', sub: 'Les catégories cochées disparaissent des listes et de la recherche.', items: TYPES.map(function (t) {
+      list.push({ label: 'Masquer des catégories', sub: 'Les catégories cochées disparaissent des listes et de la recherche.', seg: true, items: TYPES.map(function (t) {
         return { text: t[1], on: t[0] === hideType, run: function () { hideType = t[0]; paint(true); } };
       }) });
       var hidRow = { cats: true, items: [] }, htype = hideType;
@@ -147,8 +147,7 @@ KP.screens.settings = function () {
           var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: hidden.indexOf(c.id) >= 0, run: function () { toggleHidden(htype, c.id, it); } };
           return it;
         });
-        if (!hidRow.items.length) list.push({ label: 'Aucune catégorie synchronisée.', value: '' });
-        render();
+        if (!hidRow.items.length) { list.push({ label: 'Aucune catégorie synchronisée.', value: '' }); render(); } else fill(hidRow);
       });
     } else if (sec === 'Langues') {
       var langs = (m.langs || s.langs || []).map(function (c) { return KP.lang.label(c); }).join(', ');
@@ -216,7 +215,7 @@ KP.screens.settings = function () {
     var anyLock = TYPES.some(function (t) { return P.locked(t[0]).length > 0; });
     if (!pin && !anyLock) return;
     list.push({ label: 'Catégories verrouillées', sub: pin ? 'Invisibles dans les profils Enfant, avec chaque titre qu’elles contiennent.' :
-      'Invisibles dans les profils Enfant. Définissez un code pour les protéger : sans code, tout le monde peut les libérer.', items: TYPES.map(function (t) {
+      'Invisibles dans les profils Enfant. Définissez un code pour les protéger : sans code, tout le monde peut les libérer.', seg: true, items: TYPES.map(function (t) {
       return { text: t[1], on: t[0] === lockType, run: function () { lockType = t[0]; paint(true); } };
     }) });
     var lockRow = { cats: true, items: [] }, ltype = lockType;
@@ -228,11 +227,11 @@ KP.screens.settings = function () {
         var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: on.indexOf(String(c.id)) >= 0, run: guard(function () {
           if (!P.toggleLock(ltype, c.id)) { saved(false); return; }
           it.on = !it.on;
-          render();
+          fill(lockRow);
         }) };
         return it;
       });
-      render();
+      fill(lockRow);
     });
   }
   function editRows(list, e, cur, pin) {
@@ -240,7 +239,7 @@ KP.screens.settings = function () {
     list.push({ label: 'Couleur', items: P.COLORS.map(function (c, i) {
       return { text: c[1], on: e.color === i, run: function () { saved(P.update(e.id, { color: i })); } };
     }) });
-    list.push({ label: 'Type de profil', sub: 'Un profil Enfant ne voit pas les catégories verrouillées.', items: [[false, 'Adulte'], [true, 'Enfant']].map(function (o) {
+    list.push({ label: 'Type de profil', sub: 'Un profil Enfant ne voit pas les catégories verrouillées.', seg: true, items: [[false, 'Adulte'], [true, 'Enfant']].map(function (o) {
       return { text: o[1], on: e.child === o[0], run: function () { saved(P.update(e.id, { child: o[0], lock: o[0] ? false : e.lock })); } };
     }) });
     if (pin && !e.child) list.push(toggle('Code à l’ouverture', 'Demandé quand ce profil est choisi.', !!e.lock, function () { saved(P.update(e.id, { lock: !e.lock })); }));
@@ -340,9 +339,17 @@ KP.screens.settings = function () {
   }
 
   function lab(r) { return '<span class="lab"><span>' + esc(r.label) + '</span>' + (r.sub ? '<span class="c3 small">' + esc(r.sub) + '</span>' : '') + '</span>'; }
+  function chips(r) { return r.items.map(function (it) { return '<button class="cat' + (it.on ? ' on' : '') + '">' + esc(it.text) + '</button>'; }).join(''); }
+  // A chip grid read or changed after the render: only that row is redrawn, so a segment thumb still sliding keeps going.
+  function fill(r) {
+    var box = rowEl(r);
+    if (!box) { render(); return; }
+    box.innerHTML = chips(r);
+    focusPane();
+  }
   function render() {
     pane.innerHTML = '<h2>' + SECTIONS[sIdx] + '</h2>' + rows.map(function (r) {
-      if (r.cats) return '<div class="cats">' + r.items.map(function (it) { return '<button class="cat' + (it.on ? ' on' : '') + '">' + esc(it.text) + '</button>'; }).join('') + '</div>';
+      if (r.cats) return '<div class="cats">' + chips(r) + '</div>';
       if (r.input != null) return '<div class="set choice">' + lab(r) +
         '<input class="' + (r.cls || 'tkey') + '" autocomplete="off" spellcheck="false" placeholder="Aucune" value="' + esc(r.input) + '"><span class="segs"><button class="seg">' + esc(r.items[0].text) + '</button></span></div>';
       if (!r.items) return '<div class="set' + (r.log ? ' log' : '') + '">' + lab(r) + '<span class="val">' + esc(r.value) + '</span></div>';
@@ -373,7 +380,7 @@ KP.screens.settings = function () {
   }
   // Scrolls the pane, and a chip grid inside it, so the focused button stays in view.
   function reveal() {
-    var b = zone === 'pane' && pane.querySelector('button.focus, .kp-seg.focus');
+    var b = zone === 'pane' && pane.querySelector('button.focus, .kp-seg-item.focus');
     if (!b) { pane.scrollTop = 0; return; }
     var grid = b.parentNode.classList.contains('cats') ? b.parentNode : null;
     if (grid) {
@@ -404,17 +411,23 @@ KP.screens.settings = function () {
     render();
   }
 
-  // OK on a button: a hold button fills first; a switch remembers its state so the new one slides in (settle).
-  function press(r, it) {
+  // OK on a button or a segment item: a hold button fills first (KP.ui.hold acts on the release); a switch or a
+  // segment remembers its state so the new one slides in (settle). One action per press: OK held repeats keydown
+  // until its keyup (release), and the repeats would flip a switch back and forth or add profiles.
+  var okDown = false;
+  function press(r, it, e) {
     if (it.hold) { KP.ui.hold(rowEl(r).querySelectorAll(S.FOCUSABLE)[col], S.HOLD_MS, function () { run(it); }); return; }
+    if (okDown || (e && e.repeat)) return;
+    okDown = true;
     if (r.sw) was[r.label] = it.on;
+    else if (r.seg) was[r.label] = S.onIndex(r.items);
     run(it);
   }
 
   // Leaving the Profils section closes the profile being edited and asks for the code again next time.
   function leaveSection() { editId = null; if (P) P.relock(); }
 
-  function key(act) {
+  function key(act, e) {
     // Any other key drops a hold in progress: it never completes on a button the focus has left.
     if (act !== 'enter') KP.ui.cancel();
     if (act === 'back') {
@@ -429,24 +442,23 @@ KP.screens.settings = function () {
       else if ((act === 'right' || act === 'enter') && live().length) { zone = 'pane'; row = 0; col = 0; }
     } else {
       var lr = live(), r = lr[row], g = r && r.cats && (act === 'up' || act === 'down') ? gridMove(r, act === 'down' ? 1 : -1) : null;
-      var pick = r && S.isSeg(r) ? S.segPick(r.items, act) : null;
       if (!r) zone = 'nav';
       else if (g !== null) col = g;
-      else if (pick === -1) zone = 'nav';
-      else if (pick !== null) { was[r.label] = S.onIndex(r.items); run(r.items[pick]); return true; }
       else if (act === 'left') { if (col > 0) col--; else zone = 'nav'; }
       else if (act === 'right') col = Math.min(r.items.length - 1, col + 1);
       else if (act === 'up' && row > 0) { row--; col = 0; }
       else if (act === 'down' && row < lr.length - 1) { row++; col = 0; }
-      else if (act === 'enter') { press(r, r.items[col]); return true; }
+      else if (act === 'enter') { press(r, r.items[col], e); return true; }
     }
     focusPane();
     return true;
   }
+  function release(act) { if (act === 'enter') okDown = false; }
 
   return {
     el: el,
     enter: function () {
+      okDown = false;
       stopClock = A.clock(el);
       KP.db.getMeta().then(function (m) { meta = m || null; paint(true); });
       paint(true);
@@ -481,61 +493,7 @@ KP.screens.settings = function () {
         paint(true);
       });
     },
-    key: key
+    key: key,
+    release: release
   };
 };
-
-// Row controls shared with services.js. A row of 2 to 4 items that each say whether they are the current one is a
-// choice: a .kp-seg the focus takes whole, ◀ ▶ select (and save) the neighbour, OK the next one round.
-(function (S) {
-  'use strict';
-  S.HOLD_MS = 1200;
-  S.FOCUSABLE = 'button, .kp-seg';
-  S.isSeg = function (r) {
-    return !r.sw && !r.cats && !!r.items && r.items.length >= 2 && r.items.length <= 4 &&
-      r.items.every(function (it) { return typeof it.on === 'boolean'; });
-  };
-  S.onIndex = function (items) {
-    for (var i = 0; i < items.length; i++) if (items[i].on) return i;
-    return -1;
-  };
-  // The item a key selects in a choice row; -1: ◀ past the first (the focus leaves the row); null: nothing to do.
-  S.segPick = function (items, act) {
-    var i = S.onIndex(items);
-    if (act === 'enter') return (i + 1) % items.length;
-    if (act !== 'left' && act !== 'right') return null;
-    var j = i + (act === 'left' ? -1 : 1);
-    if (j < 0) return -1;
-    return j < items.length ? j : null;
-  };
-  S.controlHtml = function (r, esc) {
-    if (r.sw) return '<button class="kp-switch" role="switch"></button>';
-    if (S.isSeg(r)) return '<span class="kp-seg" role="radiogroup"><span class="kp-seg-thumb"></span>' +
-      r.items.map(function (it) { return '<span class="kp-seg-item">' + esc(it.text) + '</span>'; }).join('') + '</span>';
-    return '<span class="segs">' + r.items.map(function (it) {
-      var t = esc(it.text);
-      return '<button class="seg' + (it.on ? ' on' : '') + (it.hold ? ' kp-hold' : '') + '">' + (it.hold ? '<i></i><span>' + t + '</span>' : t) + '</button>';
-    }).join('') + '</span>';
-  };
-  // Puts switches and segment thumbs where they belong. A control the last key changed (was[label]) is drawn in
-  // its old state first, then moved after one style flush, so its transition runs although the markup is new.
-  S.settle = function (boxes, rows, was) {
-    var later = [];
-    rows.forEach(function (r, i) {
-      var box = boxes[i], from = was[r.label];
-      if (r.sw) {
-        var sw = box.querySelector('.kp-switch'), on = r.items[0].on;
-        sw.setAttribute('aria-checked', String(on));
-        sw.classList.toggle('on', from != null ? from : on);
-        if (from != null && from !== on) later.push(function () { sw.classList.toggle('on', on); });
-      } else if (S.isSeg(r)) {
-        var seg = box.querySelector('.kp-seg'), to = S.onIndex(r.items);
-        KP.ui.seg(seg, from != null ? from : to);
-        if (from != null && from !== to) later.push(function () { KP.ui.seg(seg, to); });
-      }
-    });
-    if (!later.length) return;
-    void boxes[0].offsetWidth;
-    later.forEach(function (f) { f(); });
-  };
-})(KP.screens.settings);

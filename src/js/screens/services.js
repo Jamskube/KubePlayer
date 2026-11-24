@@ -2,7 +2,7 @@
 // Simkl client_id, PIN pairing and unpairing. Rows as in Réglages: ▲ ▼ from row to row, ◀ ▶ inside a row.
 KP.screens.services = function () {
   'use strict';
-  var A = KP.app, esc = A.esc, S = KP.screens.settings;
+  var A = KP.app, esc = A.esc, S = KP.sysControls;
 
   var el = document.createElement('div');
   el.className = 'scr svc';
@@ -21,7 +21,7 @@ KP.screens.services = function () {
   function full() { A.toast('La mémoire du téléviseur est pleine.', { title: 'Réglage non enregistré' }); }
   function choice(label, sub, k, opts, def) {
     var s = A.settings(), cur = s[k] == null ? def : s[k];
-    return { label: label, sub: sub, items: opts.map(function (o) { return { text: o[1], on: o[0] === cur, run: function () { set(k, o[0]); } }; }) };
+    return { label: label, sub: sub, seg: true, items: opts.map(function (o) { return { text: o[1], on: o[0] === cur, run: function () { set(k, o[0]); } }; }) };
   }
   function field(label, sub, k) {
     var v = A.settings()[k] || '';
@@ -111,14 +111,17 @@ KP.screens.services = function () {
   function key(act) {
     if (!pairEl.hidden) { if (act === 'back') closePair(); return true; }
     if (act === 'back') return false;
-    var lr = live(), r = lr[row], pick = r && S.isSeg(r) ? S.segPick(r.items, act) : null;
-    // A choice row: ◀ ▶ select and save the neighbour, OK the next one round.
-    if (pick !== null && pick >= 0) { was[r.label] = S.onIndex(r.items); r.items[pick].run(); return true; }
+    var lr = live(), r = lr[row];
     if (act === 'up' && row > 0) { row--; col = 0; }
     else if (act === 'down' && row < lr.length - 1) { row++; col = 0; }
     else if (act === 'left') col = Math.max(0, col - 1);
     else if (act === 'right' && r) col = Math.min(r.items.length - 1, col + 1);
-    else if (act === 'enter' && r) { r.items[col].run(); return true; }
+    else if (act === 'enter' && r) {
+      // A segment keeps its old position for one render so the thumb slides to the saved one (sys-controls settle).
+      if (r.seg) was[r.label] = S.onIndex(r.items);
+      r.items[col].run();
+      return true;
+    }
     focusRow();
     return true;
   }
