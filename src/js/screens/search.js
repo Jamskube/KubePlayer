@@ -155,9 +155,11 @@ KP.screens.search = function () {
             '</span><span class="rt">' + highlight(p.name) + '</span></div>';
         }).join('') + '</div>';
       }
+      var w = KP.catlib.watched();
       return html + '<div class="hits">' + r.list.map(function (it) {
-        return '<div class="hit item"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
-          (it.icon ? '<img src="' + esc(KP.catlib.thumb(it.icon, 'w185')) + '" alt="" loading="lazy">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + '</span><span class="rt">' + highlight(F.title(it.name).title) + '</span></div>';
+        var vu = r.type === 'vod' && KP.catlib.isWatched('vod', it.id, w);
+        return '<div class="hit item"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + (vu ? ' seen' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
+          (it.icon ? '<img src="' + esc(KP.catlib.thumb(it.icon, 'w185')) + '" alt="" loading="lazy">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + (vu ? KP.catlib.TICK : '') + '</span><span class="rt">' + highlight(F.title(it.name).title) + '</span></div>';
       }).join('') + '</div>';
     }).join('') + '</div>';
     sec = Math.min(sec, Math.max(0, found.length - 1));

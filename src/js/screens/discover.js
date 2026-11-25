@@ -31,7 +31,7 @@ KP.screens.discover = function () {
   function itemCard(type, it, why) {
     var n = F.title(it.name);
     return { type: type, id: it.id, title: n.title, lang: C.langTag(it.name), sub: kind(type) + (n.year ? ' · ' + n.year : ''), img: it.icon,
-      rate: it.rating, why: why, meta: meta(type, n.year, it.rating), run: function () { open(type, it); } };
+      rate: it.rating, tick: type === 'vod' && !!ctx.w['vod:' + it.id], why: why, meta: meta(type, n.year, it.rating), run: function () { open(type, it); } };
   }
   function workCard(type, w, v, why) {
     return { type: type, id: v.id, title: w.title, sub: kind(type) + (w.year ? ' · ' + w.year : ''), img: w.poster, rate: w.vote, why: why,
@@ -57,6 +57,7 @@ KP.screens.discover = function () {
       .sort(function (a, b) { return (b.x.at || 0) - (a.x.at || 0); })
       // A title the panel dropped since it was saved is left out (its fiche could not open).
       .filter(function (e) { var en = entry(e.t, e.x.id); return en && (!KP.profiles || KP.profiles.allowed(e.t, { id: e.x.id, cat: en.cat })); });
+    list = C.seenLast(list, function (e) { return e.t === 'vod' && !!ctx.w['vod:' + e.x.id]; });
     return { key: 'later', title: 'À voir', cards: list.map(function (e) { return itemCard(e.t, e.x, 'Dans votre liste « À voir »'); }) };
   }
 

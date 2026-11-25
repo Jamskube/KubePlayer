@@ -217,6 +217,8 @@ KP.catlib = (function () {
   // Watched marks: { 'vod:<id>': 1, 'episode:<id>': 1 }.
   function watched() { return app().load('watched') || {}; }
   function isWatched(kind, id, map) { return !!(map || watched())[kind + ':' + id]; }
+  // Watched films after the others, each part in its own order: they stay in the row, the rest comes first.
+  function seenLast(list, isSeen) { return list.filter(function (x) { return !isSeen(x); }).concat(list.filter(isSeen)); }
   // Returns the save's boolean: false when localStorage refused it.
   function setWatched(keys, on) {
     var m = watched();
@@ -421,7 +423,7 @@ KP.catlib = (function () {
 
   return {
     sortItems: sortItems, initial: initial, letterJump: letterJump, year: year,
-    watched: watched, isWatched: isWatched, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
+    watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,

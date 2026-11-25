@@ -19,18 +19,18 @@ KP.screens.actor = function (who) {
   function load() {
     var C = KP.catlib;
     Promise.all([KP.tmdb.person(who.id), C.tmdbMap('vod'), C.tmdbMap('series'), KP.db.getMeta()]).then(function (r) {
-      var p = r[0], maps = { vod: r[1], series: r[2] }, langs = r[3] && r[3].langs;
+      var p = r[0], maps = { vod: r[1], series: r[2] }, langs = r[3] && r[3].langs, seen = C.watched();
       // One card per work; it opens the version in the owner's first synced language (FR-16).
       works = p.works.map(function (w) {
         var vs = maps[w.kind][w.tmdb] || [], v = vs.length && C.pickVersion(vs, langs);
-        return v ? { w: w, hit: { type: w.kind, id: v.id, cat: v.cat } } : null;
+        return v ? { w: w, hit: { type: w.kind, id: v.id, cat: v.cat }, vu: w.kind === 'vod' && vs.some(function (x) { return C.isWatched('vod', x.id, seen); }) } : null;
       }).filter(Boolean);
       if (!who.photo && p.photo) $('.face').innerHTML = '<img src="' + esc(p.photo) + '" alt="">';
       $('.sub').textContent = works.length ? (works.length > 1 ? works.length + ' titres sur votre abonnement' : '1 titre sur votre abonnement') :
         'Aucun de ses films ou séries n’est sur votre abonnement.';
       strip.innerHTML = works.map(function (x) {
         // Grey until the panel's own item gives (or not) its poster.
-        return '<div class="slot"><span class="poster kp-sheen kp-skel"><span class="pt">' + esc(x.w.title) + '</span></span>' +
+        return '<div class="slot"><span class="poster kp-sheen kp-skel' + (x.vu ? ' seen' : '') + '"><span class="pt">' + esc(x.w.title) + '</span>' + (x.vu ? C.TICK : '') + '</span>' +
           '<span class="pn kp-marquee"><span>' + esc(x.w.title) + '</span></span><span class="c3 pr">' + (x.hit.type === 'vod' ? 'Film' : 'Série') + (x.w.year ? ' · ' + x.w.year : '') + '</span></div>';
       }).join('');
       cards = Array.prototype.slice.call(strip.children);
@@ -45,7 +45,7 @@ KP.screens.actor = function (who) {
     item(x).then(function (it) {
       x.it = it;
       var p = card.querySelector('.poster');
-      if (it && it.icon) p.insertAdjacentHTML('beforeend', '<img src="' + esc(KP.catlib.thumb(it.icon, 'w185')) + '" alt="">');
+      if (it && it.icon) p.querySelector('.pt').insertAdjacentHTML('afterend', '<img src="' + esc(KP.catlib.thumb(it.icon, 'w185')) + '" alt="">');
       else p.classList.remove('kp-skel');
     }, function () { card.querySelector('.poster').classList.remove('kp-skel'); });
   }

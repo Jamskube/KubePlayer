@@ -66,7 +66,7 @@ KP.posterRow = function (title) {
     list = l || [];
     if (heading) el.querySelector('.h2').innerHTML = heading;
     strip.innerHTML = list.map(function (x) {
-      return '<div class="slot' + (x.logo ? ' chl' : '') + '"><span class="poster kp-sheen' + (x.img ? ' kp-skel' : '') + '"><span class="pt">' + esc(x.title) + '</span>' +
+      return '<div class="slot' + (x.logo ? ' chl' : '') + '"><span class="poster kp-sheen' + (x.img ? ' kp-skel' : '') + (x.tick ? ' seen' : '') + '"><span class="pt">' + esc(x.title) + '</span>' +
         (x.img ? '<img src="' + esc(KP.catlib.thumb(x.img, 'w185')) + '" alt="" loading="lazy">' : '') + (x.lang ? '<span class="lchip">' + esc(x.lang) + '</span>' : '') + KP.catlib.rateChip(x.rate) + (x.tick ? KP.catlib.TICK : '') + '</span>' +
         '<span class="pn kp-marquee"><span>' + esc(x.title) + '</span></span>' + (x.sub ? '<span class="c3 pr">' + esc(x.sub) + '</span>' : '') + '</div>';
     }).join('');
@@ -155,12 +155,13 @@ KP.sheetExtras = function (type, root) {
       if (it) A.push(type === 'vod' ? 'film' : 'serie', it);
     });
   }
-  function cards(list) {
-    var w = C.watched();
-    return list.slice(0, 20).map(function (x) {
+  // Titres similaires puts the watched films last; Saga keeps its release order.
+  function cards(list, seenLast) {
+    var w = C.watched(), out = list.map(function (x) {
       return { title: x.w.title, sub: x.w.year, img: x.w.poster, run: function () { open(x.versions); },
         tick: type === 'vod' && x.versions.some(function (v) { return C.isWatched('vod', v.id, w); }) };
     });
+    return (seenLast ? C.seenLast(out, function (c) { return c.tick; }) : out).slice(0, 20);
   }
 
   // info: the panel's info, whose own IMDb id goes before TMDB's; TMDB's serves when the panel's gives no rating.
@@ -182,7 +183,7 @@ KP.sheetExtras = function (type, root) {
       var d = r[0], map = r[1];
       show(d);
       ownRatings.then(function (got) { if (!got && d.imdb && d.imdb !== own) ratings(d.imdb); });
-      similar.set(cards(C.inCatalog(d.similar, map, tmdbId)));
+      similar.set(cards(C.inCatalog(d.similar, map, tmdbId), true));
       if (d.collection) {
         KP.tmdb.collection(d.collection.id).then(function (c) {
           saga.set(cards(C.inCatalog(c.parts, map, tmdbId)), 'Saga <span class="c3">· ' + esc(c.name || d.collection.name) + '</span>');

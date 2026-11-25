@@ -98,7 +98,8 @@ KP.screens.home = function () {
     clearTimeout(timer);
     if (!rotate || items.length < 2) return;
     timer = setTimeout(function () {
-      if (zone !== 'more') paintHero((featured + 1) % items.length, true);
+      var next = fresh(featured + 1);
+      if (zone !== 'more' && next !== featured) paintHero(next, true);
       schedule();
     }, ROTATE_MS);
   }
@@ -127,8 +128,20 @@ KP.screens.home = function () {
   }
   // What the active profile may see (profiles.js: a child profile loses the locked categories).
   function allowed(kind, list) { return KP.profiles ? KP.profiles.filter(kind, list) : list; }
-  function shownItems(type, list) {
-    return allowed(type, C.without(list, C.hiddenCats(type), 'cat')).slice(0, ROW_N);
+  // Watched films go to the end before the cut: a row shows them only when it has room left.
+  function shownItems(type, list, w) {
+    var l = allowed(type, C.without(list, C.hiddenCats(type), 'cat'));
+    if (type === 'vod') l = C.seenLast(l, function (it) { return C.isWatched('vod', it.id, w); });
+    return l.slice(0, ROW_N);
+  }
+  // The featured title: the first one from i not watched, or i when they all are.
+  function fresh(i) {
+    var w = C.watched();
+    for (var k = 0; k < items.length; k++) {
+      var j = (i + k) % items.length;
+      if (type !== 'vod' || !C.isWatched('vod', items[j].id, w)) return j;
+    }
+    return i % items.length;
   }
   var moreTimer = null, moreFor = null;
   function buildMore() {
@@ -144,11 +157,11 @@ KP.screens.home = function () {
         // Back on Accueil with the same rows, ticks and profile: the ~150 posters stay as they are.
         if (moreFor && moreFor.vod === r[0] && moreFor.series === r[1] && moreFor.sig === sig) return;
         moreFor = { vod: r[0], series: r[1], sig: sig };
-        topVod.set(shownItems('vod', r[0].top).map(function (it) { return card('vod', it, w); }));
-        topSeries.set(shownItems('series', r[1].top).map(function (it) { return card('series', it, w); }));
+        topVod.set(shownItems('vod', r[0].top, w).map(function (it) { return card('vod', it, w); }));
+        topSeries.set(shownItems('series', r[1].top, w).map(function (it) { return card('series', it, w); }));
         r[0].decades.forEach(function (d, i) {
           if (!decRows[i]) { decRows[i] = KP.posterRow(''); more.push(decRows[i]); $('.more').appendChild(decRows[i].el); }
-          decRows[i].set(shownItems('vod', d.items).map(function (it) { return card('vod', it, w); }), 'Films · ' + esc(d.label));
+          decRows[i].set(shownItems('vod', d.items, w).map(function (it) { return card('vod', it, w); }), 'Films · ' + esc(d.label));
         });
         paint();
       }, function () { /* no rows: the catalogue could not be read */ });
@@ -170,11 +183,12 @@ KP.screens.home = function () {
   }
 
   function buildRow() {
+    var w = C.watched();
     $('.latest .h2').innerHTML = 'Derniers arrivés <span class="c3">· ' + esc(cat.name) + '</span>';
     strip.innerHTML = items.map(function (it) {
-      var t = F.title(it.name).title;
-      return '<div class="slot"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(t) + '</span>' +
-        (it.icon ? '<img src="' + esc(C.thumb(it.icon, 'w185')) + '" alt="">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + '</span><span class="mark"></span></div>';
+      var t = F.title(it.name).title, vu = type === 'vod' && C.isWatched('vod', it.id, w);
+      return '<div class="slot"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + (vu ? ' seen' : '') + '"><span class="pt">' + esc(t) + '</span>' +
+        (it.icon ? '<img src="' + esc(C.thumb(it.icon, 'w185')) + '" alt="">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + (vu ? C.TICK : '') + '</span><span class="mark"></span></div>';
     }).join('');
     slots = Array.prototype.slice.call(strip.children);
   }
@@ -234,7 +248,7 @@ KP.screens.home = function () {
       hero.hidden = $('.latest').hidden = false;
       $('.empty').hidden = true;
       buildRow();
-      paintHero(0, false);
+      paintHero(fresh(0), false);
       paint();
       schedule();
     });

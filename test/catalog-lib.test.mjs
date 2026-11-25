@@ -74,6 +74,13 @@ test('home rows skip hidden categories before deduplicating, and rescan when the
   assert.equal(scans, 2);
 });
 
+test('seenLast: watched ones after the others, each part in its own order', () => {
+  const { C } = lib();
+  const l = [{ id: 1 }, { id: 2, s: 1 }, { id: 3 }, { id: 4, s: 1 }];
+  assert.deepEqual(plain(C.seenLast(l, (x) => x.s).map((x) => x.id)), [1, 3, 2, 4]);
+  assert.deepEqual(plain(C.seenLast([], (x) => x.s)), []);
+});
+
 test('hidden categories filter by id, whatever the id type', () => {
   const { C } = lib({}, { hiddenCats: { vod: ['7'] } });
   assert.deepEqual(C.without([{ id: '7' }, { id: '8' }], C.hiddenCats('vod')).map((x) => x.id), ['8']);
