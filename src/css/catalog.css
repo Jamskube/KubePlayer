@@ -28,7 +28,9 @@
 .home .latest,.home .resume{transition:transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
 .home .hero{transition:opacity .4s cubic-bezier(.2,0,0,1),transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
 .slot.chl .poster{width:224px;height:126px;border-radius:16px;background:#1b1d24}
-.slot.chl .poster img{object-fit:contain;padding:14px;box-sizing:border-box}
+/* The card's own colour behind the logo hides the name under it (as .logo in Direct); a logo that fails is removed
+   (app.js), and the name shows. */
+.slot.chl .poster img{object-fit:contain;padding:14px;box-sizing:border-box;background:#1b1d24}
 .slot.chl .pn{width:224px}
 .prow .slot{gap:6px}
 .prow .strip{padding-left:12px}
