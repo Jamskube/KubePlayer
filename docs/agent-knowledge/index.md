@@ -3,7 +3,7 @@
 
 # Project lessons index (KubePlayer)
 
-Records: **4** · active 4
+Records: **6** · active 6
 
 | ID | Rule | scope | severity | status | verified | retrieved | distill |
 |---|---|---|---|---|---|---|---|
@@ -11,3 +11,5 @@ Records: **4** · active 4
 | [LES-20261125-001](records/LES-20261125-001.md) | Normalize every AVPlay text cue (trailing `\r\u0000`, `<br>`, empty lines) before testing or drawing it | player | warning | active | — | — | — |
 | [LES-20261125-002](records/LES-20261125-002.md) | Subtitles over the whole app that the app cannot hide are the TV’s own captions: check its caption setting first | player | warning | active | — | — | — |
 | [LES-20261125-003](records/LES-20261125-003.md) | Every feature reachable with arrows, OK and Back; hints name only those keys (no Info, no ◀◀ ▶▶ on the remote) | ui | warning | active | — | — | — |
+| [LES-20261125-004](records/LES-20261125-004.md) | Keep `will-change: transform` on every block that slides on each key. Without it Chromium promotes the block f… | performance | warning | active | — | — | — |
+| [LES-20261125-005](records/LES-20261125-005.md) | No `infinite` animation outside a loading skeleton: give it a count (live dot 6, marquee 3). At rest, `documen… | performance | warning | active | — | — | — |
