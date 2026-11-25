@@ -63,7 +63,7 @@ KP.screens.serie = function (it) {
       var ei = e.info || {}, r = resumes[e.id], dur = F.infoSeconds(ei), vu = !!seen[C.epKey(e)];
       var state = r ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : vu ? 'Vu' : '';
       // The panel gives TMDB stills at w185 (185x104) for this 400x225 card: w500 is the first width that covers it.
-      return '<div class="ep"><span class="thumb kp-sheen' + (ei.movie_image ? ' kp-skel"><img src="' + esc(C.thumb(ei.movie_image, 'w500')) + '" alt="">' : '">') +
+      return '<div class="ep"><span class="thumb kp-sheen' + (ei.movie_image ? ' kp-skel"><img src="' + esc(C.thumb(ei.movie_image, 'w500')) + '" alt="" loading="lazy">' : '">') +
         (r && r.dur ? '<span class="pbar">' + C.prog(r.pos, r.dur) + '</span>' : '') + (vu ? C.TICK : '') + '</span>' +
         '<span class="ept">' + epTitle(e) + '</span>' +
         '<span class="epm">' + [dur ? F.duration(dur) : '', state].filter(Boolean).join(' · ') + '</span>' +
@@ -197,6 +197,8 @@ KP.screens.serie = function (it) {
   var loaded = false;
   function load() {
     return Promise.all([A.info('series', it.id), KP.db.favs.has('series', it.id), C.versions('series', it)]).then(function (r) {
+      // Left before the answer came: nothing drawn or asked further, and the next enter loads again.
+      if (!el.isConnected) { loaded = false; return; }
       inf = r[0].info || {};
       fav = r[1];
       versions = r[2];

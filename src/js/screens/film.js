@@ -115,6 +115,9 @@ KP.screens.film = function (it) {
       Promise.all([
         KP.db.resume.get('vod', it.id), KP.db.favs.has('vod', it.id), A.info('vod', it.id), C.versions('vod', it)
       ]).then(function (r) {
+        // Left before the answer came (Back, or Play at once): nothing to draw, no backdrop, TMDB or OMDb asked. enter
+        // asks again if the screen comes back.
+        if (!el.isConnected) return;
         resume = r[0] || null;
         fav = r[1];
         inf = r[2].info || {};

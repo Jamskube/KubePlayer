@@ -57,7 +57,7 @@ KP.screens.catalog = function (arg) {
     paint();
     return true;
   }
-  var cats = [], catIdx = 0, chipIdx = 0, items = [], idx = 0, zone = 'grid', windowKey = '', infoTimer = null, gen = 0, stopClock = null;
+  var cats = [], catIdx = 0, chipIdx = 0, items = [], idx = 0, zone = 'grid', windowKey = '', made = {}, infoTimer = null, gen = 0, stopClock = null;
 
   // Two rows of grey posters until the first category is read.
   function skelCells() {
@@ -68,8 +68,14 @@ KP.screens.catalog = function (arg) {
   function chips() { return chipRow.children; }
   function renderChips() {
     chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + (c === FAV ? I.heart : '') + esc(c.name) + '</button>'; }).join('');
+    chipsKey = '';
   }
+  // paint() runs on every grid key; the chips change only with these, and their offsetLeft read forces a layout.
+  var chipsKey = '';
   function paintChips() {
+    var k = [zone === 'chips', chipIdx, catIdx, moving, chips().length].join();
+    if (k === chipsKey) return;
+    chipsKey = k;
     for (var i = 0; i < chips().length; i++) {
       chips()[i].classList.toggle('on', i === catIdx);
       chips()[i].classList.toggle('moving', moving && i === chipIdx);
@@ -84,15 +90,22 @@ KP.screens.catalog = function (arg) {
     var row = Math.floor(idx / COLS), from = Math.max(0, row - BEFORE) * COLS, to = Math.min(items.length, (row + AFTER + 1) * COLS);
     var key = from + ':' + to + ':' + items.length;
     if (key !== windowKey) {
+      // A new list ('' from arrange) starts empty; otherwise the cells still in the window are kept as they are
+      // (picture loaded, nothing to lay out again) and only the row that came in is built.
+      if (!windowKey) { cells.innerHTML = ''; made = {}; }
       windowKey = key;
+      for (var j in made) if (Number(j) < from || Number(j) >= to) { cells.removeChild(made[j]); delete made[j]; }
       var html = '';
       for (var i = from; i < to; i++) {
+        if (made[i]) continue;
         var it = items[i];
         html += '<div class="cell" data-i="' + i + '" style="transform:translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)">' +
           '<span class="poster big kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
           (it.icon ? '<img src="' + esc(C.thumb(it.icon, 'w342')) + '" alt="">' : '') + C.langChip(it.name) + C.rateChip(it.rating) + (type === 'vod' && seen['vod:' + it.id] ? C.TICK : '') + '</span></div>';
       }
-      cells.innerHTML = html;
+      var box = document.createElement('div');
+      box.innerHTML = html;
+      while (box.firstChild) { made[box.firstChild.getAttribute('data-i')] = box.firstChild; cells.appendChild(box.firstChild); }
     }
     cells.style.transform = 'translateY(' + -row * ROW_H + 'px)';
     var list = cells.children;
@@ -112,9 +125,11 @@ KP.screens.catalog = function (arg) {
     $('.peek h2').textContent = n.title;
     $('.peek .meta').innerHTML = [n.year, it.rating ? I.star + F.rating(it.rating) : ''].filter(Boolean).join(' · ');
     $('.peek .plot').textContent = '';
-    C.setArt(art, it.icon, false);
-    // Fetched only once the focus rests: holding an arrow key must not fire one request per poster.
+    C.cancelArt(art);
+    // Fetched only once the focus rests: holding an arrow key must not fire one request per poster, nor download and
+    // decode one full-size poster per key. Shown as before: at once on an empty backdrop, else 1.2 s after the key.
     infoTimer = setTimeout(function () {
+      C.setArt(art, it.icon, false, $('.backdrop .art.shown') ? C.POSTER_WAIT_UP - INFO_MS : 0);
       A.info(type, it.id).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};

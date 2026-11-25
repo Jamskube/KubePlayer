@@ -130,15 +130,20 @@ KP.screens.home = function () {
   function shownItems(type, list) {
     return allowed(type, C.without(C.without(list, C.hiddenTitles(type)), C.hiddenCats(type), 'cat')).slice(0, ROW_N);
   }
+  var moreTimer = null, moreFor = null;
   function buildMore() {
     var recent = allowed('live', (A.load('recentLive') || []).filter(function (c) { return c && c.id != null; })).slice(0, ROW_N);
     chRow.set(recent.map(function (c, i) {
       return { title: c.name || '', img: c.icon, logo: true, run: function () { A.push('watch', { kind: 'live', list: recent, index: i, id: c.id, name: c.name, icon: c.icon }); } };
     }));
     // The scan runs once per sync; it waits for the home screen to be drawn and idle.
-    setTimeout(function () {
+    clearTimeout(moreTimer);
+    moreTimer = setTimeout(function () {
       Promise.all([C.homeRows('vod'), C.homeRows('series')]).then(function (r) {
-        var w = C.watched();
+        var w = C.watched(), sig = JSON.stringify([w, C.hiddenTitles('vod'), C.hiddenTitles('series'), KP.profiles ? [KP.profiles.active().id, KP.profiles.state().locks] : 0]);
+        // Back on Accueil with the same rows, ticks, hidden titles and profile: the ~150 posters stay as they are.
+        if (moreFor && moreFor.vod === r[0] && moreFor.series === r[1] && moreFor.sig === sig) return;
+        moreFor = { vod: r[0], series: r[1], sig: sig };
         topVod.set(shownItems('vod', r[0].top).map(function (it) { return card('vod', it, w); }));
         topSeries.set(shownItems('series', r[1].top).map(function (it) { return card('series', it, w); }));
         r[0].decades.forEach(function (d, i) {
@@ -321,7 +326,7 @@ KP.screens.home = function () {
         schedule();
       }).then(buildMore);
     },
-    leave: function () { stopClock(); clearTimeout(timer); clearTimeout(heroTimer); if (menu) { menu.close(); menu = null; } },
+    leave: function () { stopClock(); clearTimeout(timer); clearTimeout(heroTimer); clearTimeout(moreTimer); if (menu) { menu.close(); menu = null; } },
     key: key
   };
 };

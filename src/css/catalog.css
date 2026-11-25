@@ -56,6 +56,8 @@
 .ep .thumb.kp-skel{background:rgba(255,255,255,.07)}
 /* Rows below the fold sweep only once the page has scrolled to them (home.js and sheetRows set .scrolled). */
 .more .kp-skel::after,.below .kp-skel::after{animation:none}
+/* The grid builds a row of cells per key while scrolling: grey placeholders there, no sweep restarting on each. */
+.grid .kp-skel::after{animation:none}
 .scrolled>.more .kp-skel::after,.scrolled>.below .kp-skel::after{animation:kp-sweep 1.6s ease-in-out infinite}
 /* The card name scrolls (KP.ui.marquee): an overflowing line starts at the left, as a marquee needs. */
 .pn.kp-marquee.run{text-align:left}

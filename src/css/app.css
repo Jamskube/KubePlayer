@@ -92,7 +92,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .home{background:#0d0e12}
 .backdrop{position:absolute;top:0;left:0;width:1920px;height:820px;overflow:hidden}
 /* The left edge melts into the projection (.proj.wide) instead of stopping at 560px. */
-.art{position:absolute;top:0;left:560px;width:1360px;height:820px;background-size:cover;background-position:50% 30%;opacity:0;visibility:hidden;transition:opacity .5s cubic-bezier(.2,0,0,1),visibility 0s linear .5s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%)}
+.art{position:absolute;top:0;left:560px;width:1360px;height:820px;background-size:cover;background-position:50% 30%;opacity:0;visibility:hidden;transition:opacity .5s cubic-bezier(.2,0,0,1),visibility 0s linear .5s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%);will-change:opacity}
 /* No backdrop: the 2:3 poster whole on the right, its left edge melting into the projection (.amb). */
 .art.poster-art{left:1373px;width:547px;height:820px;background-position:50% 20%;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 22%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 22%)}
 /* Ambilight: the poster's left strip (catlib.setArt, an 8x48 canvas) stretched towards the text, fading out. */
@@ -101,7 +101,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .art.shown,.proj.shown{visibility:visible;transition:opacity .5s cubic-bezier(.2,0,0,1)}
 .art.shown{opacity:1}
 .art.poster-art.shown{opacity:.8}
-.proj{position:absolute;top:0;left:560px;width:900px;height:820px;opacity:0;visibility:hidden;transition:opacity .5s cubic-bezier(.2,0,0,1),visibility 0s linear .5s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%)}
+.proj{position:absolute;top:0;left:560px;width:900px;height:820px;opacity:0;visibility:hidden;transition:opacity .5s cubic-bezier(.2,0,0,1),visibility 0s linear .5s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%);will-change:opacity}
 .proj.shown{opacity:.55}
 .proj.wide{left:0;width:820px}
 .shade-l{position:absolute;top:0;left:0;width:1920px;height:820px;background:linear-gradient(90deg,rgba(13,14,18,.96) 0%,rgba(13,14,18,.86) 30%,rgba(13,14,18,.42) 55%,rgba(13,14,18,0) 75%)}
@@ -122,7 +122,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .latest{position:absolute;top:560px;left:168px;width:1752px;height:340px;box-sizing:border-box;padding-left:24px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
 .h2{font-size:28px;line-height:40px;font-weight:500}
 .h2 .c3{font-weight:400}
-.strip{display:flex;gap:22px;padding-left:4px;transition:transform .25s cubic-bezier(.2,0,0,1)}
+.strip{display:flex;gap:22px;padding-left:4px;transition:transform .25s cubic-bezier(.2,0,0,1);will-change:transform}
 .slot{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:6px}
 .poster{position:relative;display:block;width:150px;height:225px;border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 30% 18%,#6f8a96 0%,#2c3c46 52%,#0f161b 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);transition:transform var(--t-mid) var(--spring)}
 .poster img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
@@ -131,7 +131,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .slot.now .mark{background:#f4f4f8}
 .slot.now .poster{box-shadow:0 0 0 3px rgba(244,244,248,.55),0 16px 36px rgba(0,0,0,.5)}
 /* Focus: the poster lifts on a soft shadow (swapped, never transitioned) and the sheen crosses it once. */
-.slot.focus .poster,.item.focus .poster{transform:translateY(-6px) scale(1.06);box-shadow:0 0 0 4px #f4f4f8,0 26px 48px -10px rgba(0,0,0,.7),0 8px 18px -4px rgba(0,0,0,.4)}
+.slot.focus .poster,.item.focus .poster{transform:translateY(-6px) scale(1.06);box-shadow:0 0 0 4px #f4f4f8}
 .resume{position:absolute;top:888px;left:192px;width:1728px;display:flex;flex-direction:column;gap:16px}
 .cards{display:flex;gap:24px}
 .resume-first .resume{top:560px}
@@ -180,11 +180,11 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .serie .sheet h1{white-space:nowrap;text-overflow:ellipsis}
 .serie .sheet h1.long{font-size:60px}
 .eps{position:absolute;top:616px;left:168px;width:1752px;height:464px;box-sizing:border-box;padding:16px 0 0 24px;overflow:hidden}
-.eprow{display:flex;gap:32px;padding:16px 0 0 8px;transition:transform .25s cubic-bezier(.2,0,0,1)}
+.eprow{display:flex;gap:32px;padding:16px 0 0 8px;transition:transform .25s cubic-bezier(.2,0,0,1);will-change:transform}
 .ep{flex-shrink:0;width:400px;display:flex;flex-direction:column}
 .ep .thumb{width:400px;height:225px;border-radius:20px;background:radial-gradient(130% 130% at 28% 18%,#6f8a96 0%,#2c3c46 50%,#0f161b 100%);transition:transform .15s cubic-bezier(.2,0,0,1)}
 .ep .thumb img{width:400px;height:225px}
-.ep.focus .thumb{transform:translateY(-6px) scale(1.05);box-shadow:0 0 0 4px #f4f4f8,0 30px 56px -12px rgba(0,0,0,.7),0 10px 20px -6px rgba(0,0,0,.4)}
+.ep.focus .thumb{transform:translateY(-6px) scale(1.05);box-shadow:0 0 0 4px #f4f4f8}
 .ept{margin-top:22px;font-size:28px;line-height:32px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;white-space:pre}
 .epm{font-size:24px;line-height:30px;color:#9a9ca8}
 .epp{margin-top:10px;font-size:24px;line-height:32px;height:96px;overflow:hidden;opacity:0;transition:opacity .2s cubic-bezier(.2,0,0,1)}
@@ -192,7 +192,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .pbar{position:absolute;left:14px;right:14px;bottom:12px}
 .none{position:absolute;top:640px;left:192px;font-size:28px}
 /* Distribution (cast.js): below the fold; the fiche lifts while the row has the focus. */
-.castrow{position:absolute;top:1100px;left:168px;width:1752px;height:400px;box-sizing:border-box;padding-left:24px;display:flex;flex-direction:column;gap:16px;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,#000 86%,rgba(0,0,0,0) 100%)}
+.castrow{position:absolute;top:1100px;left:168px;width:1752px;height:400px;box-sizing:border-box;padding-left:24px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
 .film .sheet,.serie .sheet,.serie .seasons,.serie .eps,.serie .none,.castrow{transition:transform .3s cubic-bezier(.2,0,0,1)}
 .low .sheet,.low .seasons,.low .eps,.low .none,.low .castrow{transform:translateY(-440px)}
 .pn,.pr{display:block;width:150px;font-size:24px;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
@@ -229,12 +229,12 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .chips{position:absolute;top:444px;left:168px;width:1752px;height:88px;overflow:hidden}
 .chips .chiprow{display:flex;gap:12px;padding:16px 0 0 30px;transition:transform .2s cubic-bezier(.2,0,0,1)}
 .grid{position:absolute;top:508px;left:160px;width:1760px;height:572px;overflow:hidden}
-.cells{position:relative;top:24px;left:16px;transition:transform .2s cubic-bezier(.2,0,0,1)}
+.cells{position:relative;top:24px;left:16px;transition:transform .2s cubic-bezier(.2,0,0,1);will-change:transform}
 .cell{position:absolute;top:16px;left:16px;transition:opacity .2s}
 /* Rows above the focused one fade while they slide up, instead of showing cut under the chips (catalog.js). */
 .cell.gone{opacity:0}
 .poster.big{width:209px;height:314px;border-radius:16px}
-.cell.focus .poster{transform:translateY(-8px) scale(1.08);box-shadow:0 0 0 4px #f4f4f8,0 32px 60px -12px rgba(0,0,0,.72),0 10px 22px -6px rgba(0,0,0,.42)}
+.cell.focus .poster{transform:translateY(-8px) scale(1.08);box-shadow:0 0 0 4px #f4f4f8}
 .cell.focus{z-index:2}
 .catalog .none{top:580px;left:688px}
 

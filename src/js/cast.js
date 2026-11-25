@@ -20,7 +20,7 @@ KP.cast = function (kind, tmdbId) {
     return KP.tmdb.cast(kind, tmdbId).then(function (list) {
       people = list;
       strip.innerHTML = list.map(function (p) {
-        return '<div class="slot"><span class="poster face kp-sheen' + (p.photo ? ' kp-skel">' + '<img src="' + esc(p.photo) + '" alt="">' : '"><span class="pt initials">' + esc(initials(p.name)) + '</span>') + '</span>' +
+        return '<div class="slot"><span class="poster face kp-sheen' + (p.photo ? ' kp-skel">' + '<img src="' + esc(p.photo) + '" alt="" loading="lazy">' : '"><span class="pt initials">' + esc(initials(p.name)) + '</span>') + '</span>' +
           '<span class="pn kp-marquee"><span>' + esc(p.name) + '</span></span><span class="c3 pr">' + esc(p.role) + '</span></div>';
       }).join('');
       cards = Array.prototype.slice.call(strip.children);

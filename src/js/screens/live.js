@@ -101,9 +101,11 @@ KP.screens.live = function () {
       badges + '<span class="fkey"><span class="gdot"></span>' + (favIds[ch.id] ? 'Retirer' : 'Favori') + '</span></button>';
   }
 
+  function firstRow() { return Math.max(0, Math.min(idx - 3, chans.length - VISIBLE)); }
   function renderRows() {
     // Only the rows around the focus exist: a category can hold hundreds of channels (architecture D5).
-    var first = Math.max(0, Math.min(idx - 3, chans.length - VISIBLE)), last = Math.min(chans.length, first + VISIBLE + 1);
+    var first = firstRow(), last = Math.min(chans.length, first + VISIBLE + 1);
+    drawn = { chans: chans, first: first, focus: zone === 'list' ? idx : -1, playing: playing };
     var html = '';
     for (var i = first; i < last; i++) html += rowHtml(chans[i], i, first);
     rows.innerHTML = html;
@@ -131,10 +133,13 @@ KP.screens.live = function () {
     A.focus(blks, zone === 'tl' ? tIdx : -1);
   }
 
+  // paint() runs on every key; a move in the timeline, the chips or the rail leaves the rows as they are. Every other
+  // change to them (favourite, playing channel, new list) calls renderRows itself.
+  var drawn = {};
   function paint() {
     rail.paint(el, zone === 'rail');
     paintChips();
-    renderRows();
+    if (drawn.chans !== chans || drawn.first !== firstRow() || drawn.focus !== (zone === 'list' ? idx : -1) || drawn.playing !== playing) renderRows();
     paintTimeline();
   }
 

@@ -26,7 +26,7 @@ KP.screens.search = function () {
   KP.glassCat.skel(el);
   var keys = el.querySelectorAll('.key');
   var query = '', kIdx = 0, zone = 'keys', sec = 0, pos = 0, found = [], timer = null, gen = 0, stopClock = null;
-  var indexes = {}, itemsByCat = {};
+  var indexes = {}, itemsByCat = {}, pools = {};
 
   function index(type) { return indexes[type] || (indexes[type] = KP.db.getIndex(type)); }
   function items(type, catId) {
@@ -53,6 +53,28 @@ KP.screens.search = function () {
     return esc(name.slice(0, i)) + '<span class="hl">' + esc(name.slice(i, i + q.length)) + '</span>' + esc(name.slice(i + q.length));
   }
 
+  // What a query is matched against, with each id's category: the same for every letter typed, so kept while the
+  // hidden categories and channels and the renamed channels stay the same. A child profile filters again each time
+  // (its locked ids may still be on their way); the main one asks restricted() once, not twice per row of the index.
+  function pool(type, all, hid, cust) {
+    var guard = !!(KP.profiles && KP.profiles.restricted()), off = (hid[type] || []).map(String);
+    var sig = JSON.stringify([off, type === 'live' ? [cust.hidden, cust.names] : 0]), p = pools[type];
+    if (p && p.all === all && p.sig === sig && !guard) return p;
+    var rows = all.filter(function (r) {
+      return off.indexOf(String(r[2])) < 0 && !(type === 'live' && C.has(cust.hidden, r[1])) &&
+        (!guard || KP.profiles.allowed(type, { id: r[1], cat: r[2] }));
+    });
+    // A renamed channel is found by its own name too: its row goes first, find() keeps one hit per id.
+    if (type === 'live') {
+      rows = rows.filter(function (r) { return cust.names[r[1]]; }).map(function (r) { return [S.normalize(cust.names[r[1]]), r[1], r[2]]; }).concat(rows);
+    }
+    var byId = {};
+    rows.forEach(function (r) { byId[r[1]] = r[2]; });
+    p = { all: all, sig: sig, rows: rows, byId: byId };
+    if (!guard) pools[type] = p;
+    return p;
+  }
+
   function run() {
     var my = ++gen;
     if (S.normalize(query).length < 2) { found = recentGroup(); render(); return; }
@@ -62,18 +84,9 @@ KP.screens.search = function () {
     var peopleP = KP.tmdb.enabled() && S.normalize(query).length >= PEOPLE_MIN ? KP.tmdb.people(query.trim()).catch(function () { return []; }) : null;
     Promise.all(TYPES.map(function (t) {
       return index(t.type).then(function (all) {
-        var off = (hid[t.type] || []).map(String);
-        var rows = all.filter(function (r) {
-          return off.indexOf(String(r[2])) < 0 && !(t.type === 'live' && C.has(cust.hidden, r[1])) &&
-            (!KP.profiles || KP.profiles.allowed(t.type, { id: r[1], cat: r[2] }));
-        });
-        // A renamed channel is found by its own name too: its row goes first, find() keeps one hit per id.
-        if (t.type === 'live') {
-          rows = rows.filter(function (r) { return cust.names[r[1]]; }).map(function (r) { return [S.normalize(cust.names[r[1]]), r[1], r[2]]; }).concat(rows);
-        }
+        var p = pool(t.type, all, hid, cust), byId = p.byId;
         // One more than shown, to tell "50" from "more than 50".
-        var ids = S.find(rows, query, HITS + 1), byId = {};
-        rows.forEach(function (r) { byId[r[1]] = r[2]; });
+        var ids = S.find(p.rows, query, HITS + 1);
         var shown = ids.slice(0, t.type === 'live' ? CH_ROWS : HITS);
         return Promise.all(shown.map(function (id) {
           return items(t.type, byId[id]).then(function (list) {

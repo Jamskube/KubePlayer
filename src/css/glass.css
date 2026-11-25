@@ -100,9 +100,10 @@ body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast
 .kp-pin-slot.on::after{content:'';width:20px;height:20px;border-radius:10px;background:#fff;animation:kp-dot .22s cubic-bezier(.3,1.6,.5,1)}
 @keyframes kp-dot{from{transform:scale(0)}to{transform:scale(1)}}
 
-/* Live: the text is the caller's (« EN DIRECT »), the dot breathes. */
+/* Live: the text is the caller's (« EN DIRECT »), the dot breathes three times (~10 s) then stays lit: an
+   endless loop would keep the TV drawing frames over the video with nothing changing. */
 .kp-live{display:inline-flex;align-items:center;gap:10px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:.06em;color:#ff6b6b}
-.kp-live::before{content:'';width:12px;height:12px;border-radius:6px;background:#ff453a;animation:kp-breathe 1.6s ease-in-out infinite alternate}
+.kp-live::before{content:'';width:12px;height:12px;border-radius:6px;background:#ff453a;animation:kp-breathe 1.6s ease-in-out 6 alternate}
 @keyframes kp-breathe{from{opacity:1}to{opacity:.3}}
 
 /* Sheen: a light band crosses the element once when it or its parent takes .focus. */
