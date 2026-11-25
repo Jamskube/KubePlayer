@@ -434,7 +434,7 @@ KP.screens.watch = function (arg) {
     upState = 'on';
     upLeft = UP_S;
     $('.un-t').textContent = nextEp.label + (nextEp.title ? ' · ' + nextEp.title : '');
-    $('.un-img').innerHTML = nextEp.img ? '<img src="' + esc(nextEp.img) + '" alt="">' : '';
+    $('.un-img').innerHTML = nextEp.img ? '<img src="' + esc(KP.catlib.thumb(nextEp.img, 'w342')) + '" alt="">' : '';
     up.hidden = false;
     skipEl.hidden = true;
     osd.classList.remove('on');

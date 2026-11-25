@@ -62,7 +62,8 @@ KP.screens.serie = function (it) {
     $('.eprow').innerHTML = eps.map(function (e) {
       var ei = e.info || {}, r = resumes[e.id], dur = F.infoSeconds(ei), vu = !!seen[C.epKey(e)];
       var state = r ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : vu ? 'Vu' : '';
-      return '<div class="ep"><span class="thumb kp-sheen' + (ei.movie_image ? ' kp-skel"><img src="' + esc(ei.movie_image) + '" alt="">' : '">') +
+      // The panel gives TMDB stills at w185 (185x104) for this 400x225 card: w500 is the first width that covers it.
+      return '<div class="ep"><span class="thumb kp-sheen' + (ei.movie_image ? ' kp-skel"><img src="' + esc(C.thumb(ei.movie_image, 'w500')) + '" alt="">' : '">') +
         (r && r.dur ? '<span class="pbar">' + C.prog(r.pos, r.dur) + '</span>' : '') + (vu ? C.TICK : '') + '</span>' +
         '<span class="ept">' + epTitle(e) + '</span>' +
         '<span class="epm">' + [dur ? F.duration(dur) : '', state].filter(Boolean).join(' · ') + '</span>' +
