@@ -146,7 +146,11 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .ct .kp-prog{margin-top:10px}
 .rail{position:absolute;top:272px;left:40px;width:88px;box-sizing:border-box;padding:12px 0;border-radius:44px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .ri{position:relative;width:64px;height:64px;border-radius:32px;display:flex;align-items:center;justify-content:center;color:#c9cbd5}
-.ri:last-child{margin-top:16px}
+/* The bottom group (the profile from two profiles on, Réglages) stands apart; RAIL_PX in app.js copies these
+   sizes. The rail stays centred: 7 entries from 272px, 8 from 236px. */
+.ri.who,.ri.who[hidden]+.ri{margin-top:16px}
+.rail.has-who{top:236px}
+.ri-av{width:40px;height:40px;flex:none;border-radius:50%;background-size:cover;background-position:50% 50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;color:#0d0e12}
 .ri.on{color:#fff;background:linear-gradient(180deg,#5d606a 0%,#43464e 100%)}
 /* The focus is the puck under the item (glass.css .rail-puck). */
 .ri.focus{color:#0d0e12;background:none}
@@ -156,6 +160,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .rail.open{width:300px;padding:12px;align-items:stretch}
 .rl{display:none;font-size:28px;line-height:36px;font-weight:500;white-space:nowrap}
 .rail.open .ri{width:auto;justify-content:flex-start;gap:20px;padding:0 28px 0 20px}
+.rail.open .ri.who{padding-left:15px;gap:15px}
 .rail.open .rl{display:block}
 /* Above where Reprendre goes (top 560) when that row comes first. */
 .empty{position:absolute;top:220px;left:600px}

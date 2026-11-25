@@ -130,37 +130,71 @@ KP.app = (function () {
     { id: 'home', label: 'Accueil', icon: 'home', go: function () { section('home'); } },
     { id: 'discover', label: 'Découvrir', icon: 'discover', go: function () { section('discover'); } },
     { id: 'live', label: 'Direct', icon: 'live', go: function () { section('live'); } },
-    { id: 'vod', label: 'Films', icon: 'films', go: function () { section('catalog', { type: 'vod' }); } },
-    { id: 'series', label: 'Séries', icon: 'series', go: function () { section('catalog', { type: 'series' }); } },
+    { id: 'vod', label: 'Films', icon: 'films', scr: 'catalog', go: function () { section('catalog', { type: 'vod' }); } },
+    { id: 'series', label: 'Séries', icon: 'series', scr: 'catalog', go: function () { section('catalog', { type: 'series' }); } },
+    // From two profiles on: the one watching (railWho); OK opens « Qui regarde ? ».
+    { id: 'who', label: 'Changer de profil', scr: 'profiles', go: function () { push('profiles'); } },
     { id: 'settings', label: 'Réglages', icon: 'settings', go: function () { push('settings'); } }
   ];
-  // Copy of the app.css rail rules (.rail padding and gap, .ri height, .ri:last-child margin). The puck is placed
+  // Copy of the app.css rail rules (.rail padding and gap, .ri height, .ri.who margin). The puck is placed
   // from them, not from offsetTop: a screen paints before it is in the DOM, and a puck at 0 would slide on first open.
-  var RAIL_PX = { pad: 12, item: 64, gap: 8, last: 16 };
+  var RAIL_PX = { pad: 12, item: 64, gap: 8, low: 16 };
+  // From two profiles on, the rail shows the one watching.
+  function railWho() {
+    var P = KP.profiles;
+    return P && KP.screens.profiles && P.list().length > 1 ? P.active() : null;
+  }
   // The side rail shared by the main sections. key() handles up/down/enter while the rail has focus.
   function rail(active) {
-    var cur = 0;
-    RAIL.forEach(function (r, i) { if (r.id === active) cur = i; });
+    var cur = 0, who = null, whoSig = '';
+    function items() { return who ? RAIL : RAIL.filter(function (r) { return r.id !== 'who'; }); }
+    items().forEach(function (r, i) { if (r.id === active) cur = i; });
+    // Réglages can add, rename or remove a profile while this screen waits under it: checked on every paint, the
+    // button is rewritten only when what it shows changed, and the focus stays on the same entry.
+    function syncWho(root) {
+      var p = railWho(), sig = p ? [p.id, p.name, p.avatar, p.color].join('|') : '';
+      if (sig === whoSig) return;
+      var was = items()[cur], btn = root.querySelector('.ri.who');
+      who = p;
+      whoSig = sig;
+      btn.hidden = !p;
+      // paint() marks visible entries only: a hidden button would keep an old focus.
+      if (!p) btn.classList.remove('focus');
+      root.querySelector('.rail').classList.toggle('has-who', !!p);
+      if (p) {
+        var P = KP.profiles;
+        btn.setAttribute('aria-label', 'Profil ' + p.name + ', changer de profil');
+        btn.innerHTML = '<span class="ri-av" style="' + (p.avatar ? 'background-image:url(' + P.avatarUrl(p.avatar) + ')">' :
+          'background-color:' + P.color(p) + '">' + esc(p.name.charAt(0).toUpperCase())) + '</span><span class="rl">' + esc(p.name) + '</span>';
+      }
+      var k = items().indexOf(was);
+      cur = k >= 0 ? k : Math.min(cur, items().length - 1);
+    }
     // Icons only at rest; with the focus the rail widens over a dark veil and names each section.
     var html = '<div class="rail-veil" aria-hidden="true"></div><nav class="rail glass" aria-label="Navigation principale"><span class="rail-puck"></span>' + RAIL.map(function (r) {
+      if (r.id === 'who') return '<button class="ri who" hidden></button>';
       return '<button class="ri' + (r.id === active ? ' on' : '') + '" aria-label="' + r.label + '">' + KP.icons[r.icon] + '<span class="rl">' + r.label + '</span></button>';
     }).join('') + '</nav>';
     return {
       html: html,
       paint: function (root, focused) {
-        focus(root.querySelectorAll('.ri'), focused ? cur : -1);
-        var y = RAIL_PX.pad + cur * (RAIL_PX.item + RAIL_PX.gap) + (cur === RAIL.length - 1 ? RAIL_PX.last : 0);
+        syncWho(root);
+        // The bottom group (the profile, Réglages) stands apart by RAIL_PX.low.
+        var low = items().length - (who ? 2 : 1);
+        focus(root.querySelectorAll('.ri:not([hidden])'), focused ? cur : -1);
+        var y = RAIL_PX.pad + cur * (RAIL_PX.item + RAIL_PX.gap) + (cur >= low ? RAIL_PX.low : 0);
         root.querySelector('.rail-puck').style.transform = 'translateY(' + y + 'px)';
         root.querySelector('.rail').classList.toggle('open', focused);
         root.querySelector('.rail-veil').classList.toggle('open', focused);
       },
       key: function (act) {
+        var list = items(), r = list[cur];
         if (act === 'up') cur = Math.max(0, cur - 1);
-        else if (act === 'down') cur = Math.min(RAIL.length - 1, cur + 1);
+        else if (act === 'down') cur = Math.min(list.length - 1, cur + 1);
         else if (act === 'enter') {
-          if (RAIL[cur].id === active) return 'leave';
-          if (!KP.screens[RAIL[cur].id === 'vod' || RAIL[cur].id === 'series' ? 'catalog' : RAIL[cur].id]) toast('L’écran « ' + RAIL[cur].label + ' » arrive bientôt.');
-          else RAIL[cur].go();
+          if (r.id === active) return 'leave';
+          if (!KP.screens[r.scr || r.id]) toast('L’écran « ' + r.label + ' » arrive bientôt.');
+          else r.go();
         } else if (act === 'right') return 'leave';
         return 'stay';
       }
