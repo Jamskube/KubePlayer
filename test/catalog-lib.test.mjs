@@ -74,16 +74,25 @@ test('home rows skip hidden categories before deduplicating, and rescan when the
   assert.equal(scans, 2);
 });
 
-test('hidden titles toggle and hidden categories filter by id, whatever the id type', () => {
-  const { C, store } = lib({}, { hiddenCats: { vod: ['7'] } });
-  assert.equal(C.toggleHidden('vod', 42), true);
-  assert.equal(C.isHidden('vod', '42'), true);
-  assert.deepEqual(C.without([{ id: 42 }, { id: 43 }], C.hiddenTitles('vod')).map((x) => x.id), [43]);
+test('hidden categories filter by id, whatever the id type', () => {
+  const { C } = lib({}, { hiddenCats: { vod: ['7'] } });
   assert.deepEqual(C.without([{ id: '7' }, { id: '8' }], C.hiddenCats('vod')).map((x) => x.id), ['8']);
   assert.deepEqual(C.without([{ id: 1, cat: '7' }], C.hiddenCats('vod'), 'cat'), []);
   assert.deepEqual(C.without([{ id: 1 }], C.hiddenCats('series')).length, 1, 'no setting: nothing hidden');
-  assert.equal(C.toggleHidden('vod', '42'), false);
-  assert.deepEqual(plain(store.hiddenTitles), { vod: [] });
+});
+
+test('À voir: added newest first with what a fiche needs, removed whatever the id type; a refused write changes nothing', () => {
+  const { C, store, KP } = lib();
+  assert.equal(C.toggleWatchlist('vod', { id: 42, name: 'FR - Heat (1995)', icon: 'h.jpg', rating: 8, ext: 'mkv', tmdb: 949 }), true);
+  assert.equal(C.toggleWatchlist('vod', { id: 43, name: 'Ran (1985)' }), true);
+  assert.deepEqual(plain(C.watchlist('vod').map((x) => x.id)), [43, 42]);
+  assert.equal(C.watchlist('vod')[1].tmdb, 949);
+  assert.equal(C.inWatchlist('vod', '42'), true);
+  assert.equal(C.toggleWatchlist('vod', { id: '42' }), false);
+  assert.deepEqual(plain(store.watchlist.vod.map((x) => x.id)), [43]);
+  assert.deepEqual(plain(C.watchlist('series')), []);
+  KP.app.save = () => false;
+  assert.equal(C.toggleWatchlist('vod', { id: 44, name: 'X' }), false, 'not saved: not in the list');
 });
 
 test('home rows: best rated first, unrated and duplicates left out, decades only with enough titles', () => {
@@ -141,8 +150,6 @@ test('similar and saga titles kept to the catalogue, once each, without the titl
   const kept = C.inCatalog(works, map, 12);
   assert.deepEqual(kept.map((x) => x.w.tmdb), [11, 10]);
   assert.equal(kept[0].versions.length, 2);
-  const shown = C.inCatalog(works, map, 12, { 2: true, 1: true });
-  assert.deepEqual(shown.map((x) => x.w.tmdb + ':' + x.versions.map((v) => v.id)), ['11:3'], 'hidden versions and fully hidden works left out');
 });
 
 test('orderCats: the saved order first, unknown categories after in panel order; saveOrder round-trips', () => {

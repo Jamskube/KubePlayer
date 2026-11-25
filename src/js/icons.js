@@ -26,6 +26,7 @@ KP.icons = (function () {
     heart: ico('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"></path>', 28),
     search: ico('<circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path>'),
     home: ico('<path d="M4 10.8 12 4.5l8 6.3V19a1 1 0 0 1-1 1h-4.2v-5.2H9.2V20H5a1 1 0 0 1-1-1z"></path>'),
+    discover: ico('<circle cx="12" cy="12" r="8.5"></circle><path d="M15.6 8.4l-2.2 5-5 2.2 2.2-5z"></path>'),
     live: ico('<rect x="3" y="7.5" width="18" height="12" rx="2.5"></rect><path d="M8.5 3.5 12 7l3.5-3.5"></path>'),
     films: ico('<rect x="4" y="4" width="16" height="16" rx="2.5"></rect><path d="M8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"></path>'),
     series: ico('<rect x="3" y="9" width="18" height="11" rx="2.5"></rect><path d="M6.5 6h11M9.5 3h5"></path>'),

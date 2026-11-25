@@ -28,6 +28,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/screens/catalog.js` | Films / Séries: category chips, virtual 7-column poster grid, peek of the focused title |
 | `js/screens/film.js` | Film sheet: plot, cast, Regarder / Reprendre, Bande-annonce, favourite; ▲ from the buttons reaches a cut plot (OK reads it whole); ▼ reaches the Distribution row |
 | `js/screens/serie.js` | Series sheet: season chips, episode row with each episode's summary (the panel's, else TMDB's), Reprendre the last episode; ▲ from the buttons reaches a cut plot, ▼ from an episode its cut summary (OK reads it whole); ▼ again reaches the Distribution row |
+| `js/screens/discover.js` | Découvrir: the À voir list, then suggestions from what the profile watches (TMDB recommendations of its titles kept to the catalogue, best rated of its categories), the focused title on top with its reason |
 | `js/screens/actor.js` | Page acteur (FR-16): the actor's films and series that are on the subscription (TMDB ids saved at sync), newest first; OK opens the sheet |
 | `js/screens/live.js` | Direct (FR-6): category chips, virtual channel list, preview window, guide of the focused channel |
 | `js/screens/trailer.js` | Bande-annonce in the app: YouTube embed player in an iframe, OK pause, ◀ ▶ 10 s; a refused video gives way to the next candidate, after the last OK opens the YouTube app |
@@ -52,7 +53,8 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/sys-errors.js` | `KP.errlog`: window errors and unhandled rejections kept in `errors` (30 at most), Xtream credentials and query strings masked; shown in Réglages > À propos |
 | `js/sys-backup.js` | `KP.backup`: backup and restore as JSON (Tizen Téléchargements, Chrome download/upload), secrets left out unless confirmed, restored values checked against their expected types |
 | `js/sys-boot.js` | `KP.sys`: at start, expiry warning (7 days, once a day) and "Reprendre {chaîne} ?" offer; screensaver after `screensaverMin` idle minutes |
-| `js/catalog-lib.js` | `KP.catlib`, pure: category sort and letter jump, watched marks, hidden titles and categories, home rows (best rated, decades), TMDB id to catalogue versions; poster colour sampling (`tintOf`, memoised `posterTint`), `.kp-prog` markup, `sorts` |
+| `js/discover.js` | `KP.discover`, pure: seeds from what the profile watches, likes or saved, TMDB recommendations merged into one ranking, its favourite categories |
+| `js/catalog-lib.js` | `KP.catlib`, pure: category sort and letter jump, watched marks, the À voir list, hidden categories, home rows (best rated, decades), TMDB id to catalogue versions; poster colour sampling (`tintOf`, memoised `posterTint`), `.kp-prog` markup, `sorts` |
 | `js/catalog-rows.js` | `KP.posterRow`, `KP.sheetRows`, `KP.sheetExtras`: poster rows under a sheet (similar titles, saga), TMDB extras of a sheet (age rating, vote) and its OMDb ratings (panel IMDb id first, else TMDB's), the Info menu `KP.catmenu`; `KP.glassCat`: poster skeletons, focused-name marquee, empty states, ambient tint, rating chips |
 | `js/omdb.js` | `KP.omdb`: IMDb, Rotten Tomatoes and Metacritic ratings from OMDb with the owner's key; cached in memory and in `kp.omdb` (300 ids, 7 days), stops for the UTC day after a quota error |
 | `js/live-epg.js` | `KP.liveEpg`: guide data shared by Direct, the guide and Recherche: memoised requests, `epgOffsetMin`, programme search, grid slicing, replay arguments |

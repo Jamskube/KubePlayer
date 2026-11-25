@@ -155,11 +155,11 @@ KP.screens.catalog = function (arg) {
     if (items[idx]) $('.az b').textContent = C.initial(items[idx].name);
   }
 
-  // The category as shown: hidden titles left out, then sorted. The focus stays on the same title when it can.
+  // The category as shown: filtered, then sorted. The focus stays on the same title when it can.
   function arrange() {
     var keep = items[idx], c = cats[catIdx];
     seen = C.watched();
-    items = C.without(raw, C.hiddenTitles(type));
+    items = raw;
     // A child profile also loses the titles listed in a locked category (profiles.js).
     if (KP.profiles) items = KP.profiles.filter(type, items);
     if (lang) items = items.filter(function (it) { return C.langTag(it.name) === lang; });

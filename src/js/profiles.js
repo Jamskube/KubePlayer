@@ -9,7 +9,7 @@ KP.profiles = (function () {
   var MAX = 5, TRIES = 3, WAIT_MS = 30000;
   var TYPES = ['live', 'vod', 'series'];
   // Per-profile data keys (app.js load/save) and settings (app.js settings/setSetting). The rest stays shared.
-  var SCOPED = ['recentLive', 'prevLive', 'liveCustom', 'recentSearches', 'hiddenTitles', 'watched', 'subOffset', 'reminders'];
+  var SCOPED = ['recentLive', 'prevLive', 'liveCustom', 'recentSearches', 'watchlist', 'watched', 'subOffset', 'reminders'];
   var PSET = ['lastLive', 'liveCat'];
   // Pictures in img/avatars/ (see its README); '' shows the initial on the profile's colour.
   var AVATARS = ['renard', 'astronaute', 'chat', 'robot', 'panda', 'dino', 'hibou', 'pieuvre'];

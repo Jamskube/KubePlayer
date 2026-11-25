@@ -80,7 +80,7 @@ test('details: vote, rating, saga and recommendations in one request; /similar o
   const { KP, asked } = withAnswers({
     '/movie/5/similar': { results: [{ id: 8, title: 'Sim', release_date: '2010-01-01' }] },
     '/movie/5?': { vote_average: 7.4, vote_count: 900, belongs_to_collection: { id: 3, name: 'Saga X' }, recommendations: { results: [] }, release_dates: { results: [] } },
-    '/movie/6?': { vote_average: 6, recommendations: { results: [{ id: 9, title: 'Rec', poster_path: '/r.jpg' }] } },
+    '/movie/6?': { vote_average: 6, recommendations: { results: [{ id: 9, title: 'Rec', poster_path: '/r.jpg', vote_average: 7.1 }] } },
     '/collection/3': { name: 'Saga X', parts: [{ id: 2, title: 'Deux', release_date: '2005-01-01' }, { id: 1, title: 'Un', release_date: '2001-01-01' }, { id: 4, title: 'À venir' }] }
   });
   const d = plain(await KP.tmdb.details('vod', 5));
@@ -89,7 +89,7 @@ test('details: vote, rating, saga and recommendations in one request; /similar o
   assert.deepEqual(d.similar.map((w) => w.tmdb), [8]);
   assert.ok(asked[0].includes('append_to_response=release_dates,recommendations'));
   const d6 = plain(await KP.tmdb.details('vod', 6));
-  assert.deepEqual(d6.similar, [{ tmdb: 9, title: 'Rec', year: '', poster: 'https://image.tmdb.org/t/p/w185/r.jpg' }]);
+  assert.deepEqual(d6.similar, [{ tmdb: 9, title: 'Rec', year: '', poster: 'https://image.tmdb.org/t/p/w185/r.jpg', vote: 7.1 }]);
   assert.equal(asked.filter((u) => u.includes('/movie/6/similar')).length, 0);
   assert.deepEqual(plain(await KP.tmdb.collection(3)).parts.map((p) => p.tmdb), [1, 2, 4], 'release order, undated last');
 });

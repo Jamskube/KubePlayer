@@ -1,5 +1,5 @@
 // Catalogue helpers shared by the Films/Séries grid, the fiches, Accueil and the actor page: sort and letter jump,
-// watched marks (data key `watched`), hidden titles (`hiddenTitles`) and categories (setting `hiddenCats`),
+// watched marks (data key `watched`), the À voir list (`watchlist`), hidden categories (setting `hiddenCats`),
 // the TMDB id → catalogue versions map, and the precomputed home rows. Every stored key may be missing.
 var KP = self.KP || (self.KP = {});
 KP.catlib = (function () {
@@ -239,22 +239,24 @@ KP.catlib = (function () {
     return out;
   }
 
-  // Hidden titles { vod: [ids], series: [ids] } and hidden categories (setting hiddenCats, written by Réglages).
+  // Hidden categories (setting hiddenCats, written by Réglages).
   function idSet(list) { var s = {}; (list || []).forEach(function (id) { s[String(id)] = true; }); return s; }
-  function hiddenTitles(type) { return idSet((app().load('hiddenTitles') || {})[type]); }
   function hiddenCats(type) { return idSet(((app().settings() || {}).hiddenCats || {})[type]); }
   function without(list, set, field) {
     return list.filter(function (x) { return !set[String(x[field || 'id'])]; });
   }
-  function isHidden(type, id) { return !!hiddenTitles(type)[String(id)]; }
-  // Returns true when the title is now hidden.
-  function toggleHidden(type, id) {
-    var h = app().load('hiddenTitles') || {}, list = (h[type] || []).filter(function (x) { return String(x) !== String(id); });
-    var now = list.length === (h[type] || []).length;
-    if (now) list.push(id);
-    h[type] = list;
-    app().save('hiddenTitles', h);
-    return now;
+
+  // À voir (data key `watchlist`, per profile): { vod: [entry], series: [entry] }, newest first. An entry is the item as a
+  // fiche gets it (id, name, icon, rating, ext, tmdb), so Découvrir opens it without reading its category.
+  function watchlist(type) { var l = (app().load('watchlist') || {})[type]; return Array.isArray(l) ? l : []; }
+  function inWatchlist(type, id) { return watchlist(type).some(function (x) { return String(x.id) === String(id); }); }
+  // Whether the title is in À voir afterwards: unchanged when localStorage refused the write.
+  function toggleWatchlist(type, it) {
+    var all = app().load('watchlist') || {}, was = watchlist(type);
+    var list = was.filter(function (x) { return String(x.id) !== String(it.id); }), on = list.length === was.length;
+    if (on) list.unshift({ id: it.id, name: it.name, icon: it.icon, rating: it.rating, ext: it.ext, tmdb: it.tmdb, at: Date.now() });
+    all[type] = list;
+    return app().save('watchlist', all) ? on : !on;
   }
 
   // Top-rated and per-decade rows, fed one category at a time: only ROW_KEEP titles per row stay in memory.
@@ -370,14 +372,12 @@ KP.catlib = (function () {
     });
   }
   // TMDB works [{ tmdb, title, year, poster }] kept to those in the catalogue, each with its versions; selfId left out.
-  // hidden: an id set (hiddenTitles); hidden versions go, and a work with no version left too.
-  function inCatalog(works, map, selfId, hidden) {
+  function inCatalog(works, map, selfId) {
     var seen = {};
     return works.map(function (w) {
       if (!map[w.tmdb] || String(w.tmdb) === String(selfId) || seen[w.tmdb]) return null;
       seen[w.tmdb] = true;
-      var vs = hidden ? map[w.tmdb].filter(function (v) { return !hidden[String(v.id)]; }) : map[w.tmdb];
-      return vs.length ? { w: w, versions: vs } : null;
+      return { w: w, versions: map[w.tmdb] };
     }).filter(Boolean);
   }
 
@@ -399,15 +399,9 @@ KP.catlib = (function () {
       return list.filter(function (it) { return String(it.id) === String(v.id); })[0] || null;
     });
   }
-  // The versions of a work that are not hidden; [] when all are.
-  function shownVersions(type, versions, hidden) {
-    var h = hidden || hiddenTitles(type);
-    return versions.filter(function (v) { return !h[String(v.id)]; });
-  }
-
   var ico = {
     check: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"></path></svg>',
-    hide: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="2.8"></circle><path d="M4 20 20 4"></path></svg>',
+    later: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4.2-6 4.2v-16a1 1 0 0 1 1-1z"></path></svg>',
     version: '<svg class="ico" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13l-3-3M20 16H7l3 3"></path></svg>'
   };
   // A title's language as the panel prefixes it ("FR - …", "EN - …"), shown once the prefix is cut from the
@@ -428,9 +422,9 @@ KP.catlib = (function () {
   return {
     sortItems: sortItems, initial: initial, letterJump: letterJump, year: year,
     watched: watched, isWatched: isWatched, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
-    hiddenTitles: hiddenTitles, hiddenCats: hiddenCats, without: without, isHidden: isHidden, toggleHidden: toggleHidden,
+    hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
-    buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item, shownVersions: shownVersions,
+    buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, POSTER_WAIT_UP: POSTER_WAIT_UP, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

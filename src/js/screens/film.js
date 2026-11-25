@@ -15,7 +15,7 @@ KP.screens.film = function (it) {
   KP.glassCat.skel(el);
   KP.glassCat.tint(el, it.icon);
   var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = false, stopClock = null, zone = 'acts', reader = null;
-  var extras = KP.sheetExtras('vod', el), tm = null, versions = [], seen = C.isWatched('vod', it.id), hidden = C.isHidden('vod', it.id);
+  var extras = KP.sheetExtras('vod', el), tm = null, versions = [], seen = C.isWatched('vod', it.id), later = C.inWatchlist('vod', it.id);
   // One picture, not the poster then the backdrop: the poster waits for the info (paintInfo) that brings the backdrop.
   KP.catlib.setArt($('.art'), it.icon, false, KP.catlib.POSTER_WAIT_UP);
 
@@ -61,7 +61,7 @@ KP.screens.film = function (it) {
     }
     list.push({ html: I.heart, icon: true, fav: fav, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
     list.push({ html: C.ico.check, icon: true, on: seen, label: seen ? 'Marquer comme non vu' : 'Marquer comme vu', run: toggleSeen });
-    list.push({ html: C.ico.hide, icon: true, on: hidden, label: hidden ? 'Afficher de nouveau ce titre' : 'Masquer ce titre', run: toggleHidden });
+    list.push({ html: C.ico.later, icon: true, on: later, label: later ? 'Retirer de « À voir »' : 'Ajouter à « À voir »', run: toggleLater });
     KP.fiche.acts($('.acts'), list);
     acts = list;
     cur = Math.min(cur, list.length - 1);
@@ -100,10 +100,10 @@ KP.screens.film = function (it) {
     paintInfo();
     A.toast(seen ? 'Marqué comme vu' : 'Marqué comme non vu');
   }
-  function toggleHidden() {
-    hidden = C.toggleHidden('vod', it.id);
+  function toggleLater() {
+    later = C.toggleWatchlist('vod', it);
     buildActs();
-    A.toast(hidden ? 'Titre masqué : il n’apparaît plus dans les listes ni à l’accueil' : 'Le titre apparaît de nouveau');
+    A.toast(later ? 'Ajouté à « À voir » : retrouvez-le dans Découvrir' : 'Retiré de « À voir »');
   }
 
   return {

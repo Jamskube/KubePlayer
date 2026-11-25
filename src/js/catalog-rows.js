@@ -182,10 +182,10 @@ KP.sheetExtras = function (type, root) {
       var d = r[0], map = r[1];
       show(d);
       ownRatings.then(function (got) { if (!got && d.imdb && d.imdb !== own) ratings(d.imdb); });
-      similar.set(cards(C.inCatalog(d.similar, map, tmdbId, C.hiddenTitles(type))));
+      similar.set(cards(C.inCatalog(d.similar, map, tmdbId)));
       if (d.collection) {
         KP.tmdb.collection(d.collection.id).then(function (c) {
-          saga.set(cards(C.inCatalog(c.parts, map, tmdbId, C.hiddenTitles(type))), 'Saga <span class="c3">· ' + esc(c.name || d.collection.name) + '</span>');
+          saga.set(cards(C.inCatalog(c.parts, map, tmdbId)), 'Saga <span class="c3">· ' + esc(c.name || d.collection.name) + '</span>');
         }, function () { /* no saga row */ });
       }
     }).catch(function () { /* TMDB unreachable: the fiche keeps the server's data */ });

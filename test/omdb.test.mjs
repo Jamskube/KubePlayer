@@ -161,7 +161,7 @@ function sheet({ omdbKey = 'k', tmdbKey = 'tk', tmdbImdb = 'tt0000002', omdb = (
   };
   const KP = load(['tmdb.js', 'omdb.js', 'catalog-rows.js'], { fetch, document: { createElement: node } });
   KP.app = { esc: (s) => s, focus() {}, settings: () => ({ omdbKey, tmdbKey }), load: () => null, save: () => true };
-  KP.catlib = { tmdbMap: async () => ({}), inCatalog: () => [], hiddenTitles: () => [], watched: () => ({}) };
+  KP.catlib = { tmdbMap: async () => ({}), inCatalog: () => [], watched: () => ({}) };
   KP.cast = () => ({ el: node(), load() {}, has: () => false, paint() {}, key() {} });
   return { KP, asked, root: node() };
 }

@@ -4,7 +4,7 @@ var KP = self.KP || (self.KP = {});
 KP.backup = (function () {
   'use strict';
   var VERSION = 1, APP = 'KubePlayer';
-  var DATA_KEYS = ['recentLive', 'prevLive', 'reminders', 'liveCustom', 'recentSearches', 'hiddenTitles', 'watched', 'subOffset'];
+  var DATA_KEYS = ['recentLive', 'prevLive', 'reminders', 'liveCustom', 'recentSearches', 'watchlist', 'watched', 'subOffset'];
   var FILE = 'kubeplayer-sauvegarde.json', DIR = 'downloads';
 
   function copy(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
@@ -50,7 +50,7 @@ KP.backup = (function () {
   };
   var DATA_TYPES = {
     recentLive: 'array', prevLive: 'number string', reminders: 'array', liveCustom: 'object', recentSearches: 'array',
-    hiddenTitles: 'object', watched: 'object', subOffset: 'object', psettings: 'object'
+    watchlist: 'object', watched: 'object', subOffset: 'object', psettings: 'object'
   };
   var PSETTING_TYPES = { lastLive: 'number string', liveCat: 'number string' };
   var STORE_KEY = /^(p\d+\.)?(live|vod|series|episode|next):./, OTHER = /^p\d+\./;

@@ -28,7 +28,7 @@ KP.screens.serie = function (it) {
   var zone = 'acts', actIdx = 0, acts = [], stopClock = null, menu = null, reader = null;
   // TMDB summaries by season, for the episodes the panel leaves without one (KP.synopsis.season).
   var tmBy = {};
-  var extras = KP.sheetExtras('series', el), tm = null, versions = [], hidden = C.isHidden('series', it.id), seen = {};
+  var extras = KP.sheetExtras('series', el), tm = null, versions = [], later = C.inWatchlist('series', it.id), seen = {};
 
   // "3  La Nuit", or just "Épisode 3" when the panel gives no title of its own.
   function epTitle(e) {
@@ -47,7 +47,7 @@ KP.screens.serie = function (it) {
       list.push({ html: C.ico.version, text: 'Version · ' + other.label, run: function () { C.switchVersion('series', other); } });
     }
     list.push({ html: I.heart, icon: true, fav: fav, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
-    list.push({ html: C.ico.hide, icon: true, on: hidden, label: hidden ? 'Afficher de nouveau cette série' : 'Masquer cette série', run: toggleHidden });
+    list.push({ html: C.ico.later, icon: true, on: later, label: later ? 'Retirer de « À voir »' : 'Ajouter à « À voir »', run: toggleLater });
     acts = list;
     KP.fiche.acts($('.acts'), list);
     actIdx = Math.min(actIdx, list.length - 1);
@@ -134,11 +134,11 @@ KP.screens.serie = function (it) {
       A.toast(f ? 'Ajouté aux favoris' : 'Retiré des favoris');
     });
   }
-  function toggleHidden() {
-    hidden = C.toggleHidden('series', it.id);
+  function toggleLater() {
+    later = C.toggleWatchlist('series', it);
     buildActs();
     paint();
-    A.toast(hidden ? 'Série masquée : elle n’apparaît plus dans les listes ni à l’accueil' : 'La série apparaît de nouveau');
+    A.toast(later ? 'Ajoutée à « À voir » : retrouvez-la dans Découvrir' : 'Retirée de « À voir »');
   }
 
   // Info on an episode or a season: mark it, everything up to it, or the whole season, watched or not.

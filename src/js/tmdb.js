@@ -91,7 +91,7 @@ KP.tmdb = (function () {
 
   function works(list) {
     return (list || []).map(function (r) {
-      return { tmdb: r.id, title: r.title || r.name || '', year: String(r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path) };
+      return { tmdb: r.id, title: r.title || r.name || '', year: String(r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path), vote: Number(r.vote_average) || 0 };
     });
   }
 

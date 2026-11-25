@@ -144,7 +144,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .ctt{font-size:28px;line-height:32px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cts{font-size:24px;line-height:30px;color:#9a9ca8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ct .kp-prog{margin-top:10px}
-.rail{position:absolute;top:308px;left:40px;width:88px;box-sizing:border-box;padding:12px 0;border-radius:44px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.rail{position:absolute;top:272px;left:40px;width:88px;box-sizing:border-box;padding:12px 0;border-radius:44px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .ri{position:relative;width:64px;height:64px;border-radius:32px;display:flex;align-items:center;justify-content:center;color:#c9cbd5}
 .ri:last-child{margin-top:16px}
 .ri.on{color:#fff;background:linear-gradient(180deg,#5d606a 0%,#43464e 100%)}

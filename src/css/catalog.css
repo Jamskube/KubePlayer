@@ -58,6 +58,16 @@
 .more .kp-skel::after,.below .kp-skel::after{animation:none}
 /* The grid builds a row of cells per key while scrolling: grey placeholders there, no sweep restarting on each. */
 .grid .kp-skel::after{animation:none}
+
+/* Découvrir: the focused title on top (.peek, as in the grid) with the reason it is suggested; rows below, one in
+   focus at a time, slid inside a plain clip (no mask: they move on every key). */
+.discover .peek{top:132px}
+.discover .why{margin-top:10px;font-size:26px;line-height:34px;font-weight:500;color:#e8e9ef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drows{position:absolute;top:448px;left:168px;width:1752px;height:632px;overflow:hidden}
+.dstack{transition:transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
+.dstack .castrow{position:relative;top:0;left:0;height:360px}
+.drows .kp-skel::after{animation:none}
+.discover .none{top:420px;left:192px;width:1100px}
 .scrolled>.more .kp-skel::after,.scrolled>.below .kp-skel::after{animation:kp-sweep 1.6s ease-in-out infinite}
 /* The card name scrolls (KP.ui.marquee): an overflowing line starts at the left, as a marquee needs. */
 .pn.kp-marquee.run{text-align:left}
