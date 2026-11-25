@@ -136,7 +136,7 @@ KP.app = (function () {
     { id: 'who', label: 'Changer de profil', scr: 'profiles', go: function () { push('profiles'); } },
     { id: 'settings', label: 'Réglages', icon: 'settings', go: function () { push('settings'); } }
   ];
-  // Copy of the app.css rail rules (.rail padding and gap, .ri height, .ri.who margin). The puck is placed
+  // Copy of the app.css rail rules (.rail padding and gap, .ri height, .ri-who margin). The puck is placed
   // from them, not from offsetTop: a screen paints before it is in the DOM, and a puck at 0 would slide on first open.
   var RAIL_PX = { pad: 12, item: 64, gap: 8, low: 16 };
   // From two profiles on, the rail shows the one watching.
@@ -154,7 +154,7 @@ KP.app = (function () {
     function syncWho(root) {
       var p = railWho(), sig = p ? [p.id, p.name, p.avatar, p.color].join('|') : '';
       if (sig === whoSig) return;
-      var was = items()[cur], btn = root.querySelector('.ri.who');
+      var was = items()[cur], btn = root.querySelector('.ri.ri-who');
       who = p;
       whoSig = sig;
       btn.hidden = !p;
@@ -172,7 +172,7 @@ KP.app = (function () {
     }
     // Icons only at rest; with the focus the rail widens over a dark veil and names each section.
     var html = '<div class="rail-veil" aria-hidden="true"></div><nav class="rail glass" aria-label="Navigation principale"><span class="rail-puck"></span>' + RAIL.map(function (r) {
-      if (r.id === 'who') return '<button class="ri who" hidden></button>';
+      if (r.id === 'who') return '<button class="ri ri-who" hidden></button>';
       return '<button class="ri' + (r.id === active ? ' on' : '') + '" aria-label="' + r.label + '">' + KP.icons[r.icon] + '<span class="rl">' + r.label + '</span></button>';
     }).join('') + '</nav>';
     return {
