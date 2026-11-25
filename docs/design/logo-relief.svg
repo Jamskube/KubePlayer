@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1254 1254" role="img" aria-labelledby="logo-title logo-description">
+  <title id="logo-title">Logo ruban et lecture — icône graphite</title>
+  <desc id="logo-description">Reconstruction vectorielle du logo validé : hexagone argenté en ruban continu, ouverture lecture et fond graphite. Courbes et dégradés éditables, sans image incorporée.</desc>
+  <defs>
+    <!-- One shared silhouette with a true transparent play aperture. -->
+    <path id="ribbon-outline" d="M 613,250
+ C 638,248 656,255 681,270
+ L 908,402 C 942,422 956,447 956,483
+ L 956,744 C 957,783 945,807 913,828
+ L 682,975 C 653,994 630,1002 607,995
+ C 589,990 577,983 559,972
+ L 334,839 C 298,818 283,790 283,751
+ L 283,499 C 283,454 296,431 333,408
+ L 558,273 C 579,260 598,252 613,250 Z"/>
+    <path id="ribbon-cutout" fill-rule="evenodd" d="M 613,250
+ C 638,248 656,255 681,270
+ L 908,402 C 942,422 956,447 956,483
+ L 956,744 C 957,783 945,807 913,828
+ L 682,975 C 653,994 630,1002 607,995
+ C 589,990 577,983 559,972
+ L 334,839 C 298,818 283,790 283,751
+ L 283,499 C 283,454 296,431 333,408
+ L 558,273 C 579,260 598,252 613,250 Z M 514,500
+ C 514,475 527,462 547,463
+ C 556,463 564,467 576,474
+ L 767,584 C 795,600 798,622 773,640
+ C 766,645 757,650 748,655
+ L 567,759 C 540,776 514,772 514,738 Z"/>
+    <path id="surface-left" d="M 613,250
+ C 547,268 500,369 514,500
+ L 514,738 C 514,758 525,772 546,768
+ C 445,825 367,872 316.543,826.922
+ C 293.086,807.456 283,782.98 283,751
+ L 283,499 C 283,454 296,431 333,408
+ L 558,273 C 579,260 598,252 613,250 Z"/>
+    <path id="surface-upper" d="M 613,250
+ C 638,248 656,255 681,270
+ L 908,402 C 942,422 956,447 956,483
+ L 956,744
+ C 945,665 858,635 767,584
+ L 576,474 C 564,467 556,463 547,463
+ C 527,462 514,475 514,500
+ C 500,369 547,268 613,250 Z"/>
+    <path id="surface-lower" d="M 956,744
+ C 957,783 945,807 913,828
+ L 682,975 C 653,994 630,1002 607,995
+ C 589,990 577,983 559,972
+ L 334,839 C 327.52,835.22 321.7204,831.2132 316.543,826.922
+ C 367,872 445,825 546,768
+ C 552,767 558,765 567,759
+ L 748,655 C 757,650 766,645 773,640
+ C 798,622 795,600 767,584
+ C 858,635 945,665 956,744 Z"/>
+    <clipPath id="clip-ribbon"><use href="#ribbon-cutout" clip-rule="evenodd"/></clipPath>
+
+    <linearGradient id="silver-left" gradientUnits="userSpaceOnUse" x1="420" y1="260" x2="420" y2="845">
+      <stop stop-color="#fafafe"/>
+      <stop offset=".20" stop-color="#e7e7ec"/>
+      <stop offset=".40" stop-color="#bcbcc3"/>
+      <stop offset=".60" stop-color="#94959d"/>
+      <stop offset=".80" stop-color="#7a7b83"/>
+      <stop offset="1" stop-color="#6c6e76"/>
+    </linearGradient>
+    <linearGradient id="silver-upper" gradientUnits="userSpaceOnUse" x1="710" y1="250" x2="810" y2="750">
+      <stop stop-color="#c4c4cb"/>
+      <stop offset=".43" stop-color="#dedee4"/>
+      <stop offset=".72" stop-color="#cfd0d7"/>
+      <stop offset="1" stop-color="#a7a9b0"/>
+    </linearGradient>
+    <linearGradient id="silver-lower" gradientUnits="userSpaceOnUse" x1="440" y1="790" x2="800" y2="1030">
+      <stop stop-color="#a0a1a9"/>
+      <stop offset=".40" stop-color="#7e7f87"/>
+      <stop offset=".75" stop-color="#64656e"/>
+      <stop offset="1" stop-color="#555760"/>
+    </linearGradient>
+
+    <!-- Soft tonal fields describe the curl, without bitmap textures. -->
+    <radialGradient id="upper-return-shadow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(515 375) rotate(16) scale(200 260)">
+      <stop stop-color="#373a43" stop-opacity=".77"/>
+      <stop offset=".28" stop-color="#373a43" stop-opacity=".64"/>
+      <stop offset=".55" stop-color="#373a43" stop-opacity=".35"/>
+      <stop offset=".82" stop-color="#373a43" stop-opacity=".09"/>
+      <stop offset="1" stop-color="#373a43" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lower-return-shadow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(843 634) rotate(31) scale(235 137)">
+      <stop stop-color="#20232d" stop-opacity=".80"/>
+      <stop offset=".30" stop-color="#292c36" stop-opacity=".68"/>
+      <stop offset=".65" stop-color="#30333d" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#30333d" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="upper-satin-highlight" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(750 475) scale(220 230)">
+      <stop stop-color="#fdfcff" stop-opacity=".20"/>
+      <stop offset=".50" stop-color="#fdfcff" stop-opacity=".10"/>
+      <stop offset="1" stop-color="#fdfcff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lower-front-light" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(491 794) rotate(-30) scale(300 140)">
+      <stop stop-color="#f7f7fb" stop-opacity=".09"/>
+      <stop offset="1" stop-color="#f7f7fb" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edge-light" gradientUnits="userSpaceOnUse" x1="340" y1="300" x2="900" y2="950">
+      <stop stop-color="#ffffff" stop-opacity=".90"/>
+      <stop offset=".45" stop-color="#f5f5fa" stop-opacity=".50"/>
+      <stop offset="1" stop-color="#c6c9d2" stop-opacity=".16"/>
+    </linearGradient>
+    <linearGradient id="upper-crease-light" gradientUnits="userSpaceOnUse" x1="610" y1="250" x2="514" y2="500">
+      <stop stop-color="#ffffff" stop-opacity=".56"/>
+      <stop offset=".48" stop-color="#f8f8fc" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#d9dbe4" stop-opacity=".03"/>
+    </linearGradient>
+    <linearGradient id="lower-crease-light" gradientUnits="userSpaceOnUse" x1="325" y1="827" x2="548" y2="768">
+      <stop stop-color="#f8f9ff" stop-opacity=".58"/>
+      <stop offset=".65" stop-color="#e5e6ed" stop-opacity=".38"/>
+      <stop offset="1" stop-color="#dde0e9" stop-opacity=".12"/>
+    </linearGradient>
+
+    <linearGradient id="graphite-tile" gradientUnits="userSpaceOnUse" x1="627" y1="99" x2="627" y2="1155">
+      <stop stop-color="#2d2e35"/>
+      <stop offset=".30" stop-color="#282931"/>
+      <stop offset=".70" stop-color="#25262e"/>
+      <stop offset="1" stop-color="#24252c"/>
+    </linearGradient>
+    <radialGradient id="tile-centre-shadow" gradientUnits="userSpaceOnUse" cx="627" cy="620" r="475">
+      <stop stop-color="#09090f" stop-opacity=".46"/>
+      <stop offset=".53" stop-color="#09090f" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#09090f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile-rim" gradientUnits="userSpaceOnUse" x1="230" y1="160" x2="1030" y2="1060">
+      <stop stop-color="#b1b3bf" stop-opacity=".29"/>
+      <stop offset=".28" stop-color="#737682" stop-opacity=".09"/>
+      <stop offset=".75" stop-color="#747783" stop-opacity=".03"/>
+      <stop offset="1" stop-color="#737682" stop-opacity=".10"/>
+    </linearGradient>
+    <filter id="soft-tile-rim" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <clipPath id="clip-tile"><rect x="99" y="99" width="1056" height="1056" rx="264"/></clipPath>
+
+  </defs>
+  <rect id="background" width="1254" height="1254" fill="#17171e"/>
+
+  <g id="graphite-app-tile">
+    <rect x="99" y="99" width="1056" height="1056" rx="264" fill="url(#graphite-tile)"/>
+    <g clip-path="url(#clip-tile)">
+      <rect x="99" y="99" width="1056" height="1056" fill="url(#tile-centre-shadow)"/>
+      <rect x="99" y="99" width="1056" height="1056" rx="264" fill="none" stroke="url(#tile-rim)" stroke-width="12" filter="url(#soft-tile-rim)"/>
+      <rect x="99" y="99" width="1056" height="1056" rx="264" fill="none" stroke="url(#tile-rim)" stroke-width="2"/>
+    </g>
+  </g>
+
+  <g id="ribbon-symbol" clip-path="url(#clip-ribbon)">
+    <use href="#ribbon-cutout" fill="url(#silver-left)"/>
+    <g id="left-ribbon">
+      <use href="#surface-left" fill="url(#silver-left)"/>
+    </g>
+    <g id="upper-ribbon">
+      <use href="#surface-upper" fill="url(#silver-upper)"/>
+      <use href="#surface-upper" fill="url(#upper-return-shadow)"/>
+      <use href="#surface-upper" fill="url(#upper-satin-highlight)"/>
+    </g>
+    <g id="lower-ribbon">
+      <use href="#surface-lower" fill="url(#silver-lower)"/>
+      <use href="#surface-lower" fill="url(#lower-return-shadow)"/>
+      <use href="#surface-lower" fill="url(#lower-front-light)"/>
+    </g>
+    <g id="soft-edge-highlights" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#ribbon-outline" stroke="url(#edge-light)" stroke-width="2.8" opacity=".42"/>
+      <path d="M 613,250 C 547,268 500,369 514,500" stroke="url(#upper-crease-light)" stroke-width="1.4"/>
+      <path d="M 546,768 C 445,825 367,872 316.543,826.922" stroke="url(#lower-crease-light)" stroke-width="2.0"/>
+      <path d="M 767,584 C 858,635 945,665 956,744" stroke="#e5e6ed" stroke-opacity=".20" stroke-width="1.1"/>
+    </g>
+  </g>
+
+</svg>

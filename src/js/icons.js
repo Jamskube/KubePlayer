@@ -6,7 +6,7 @@ KP.icons = (function () {
     return '<svg class="ico" width="' + (size || 30) + '" height="' + (size || 30) + '" viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>';
   }
   return {
-    logo: '<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M18 14.5v15l12-7.5z" fill="currentColor"></path></svg>',
+    logo: '<img src="img/logo.png" width="52" height="52" alt="">',
     eye: ico('<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="2.8"></circle>', 28),
     lock: ico('<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path>', 22),
     check: '<svg class="ico" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:2.4"><path d="M5 12.5l4.2 4.2L19 7"></path></svg>',
