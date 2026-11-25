@@ -163,6 +163,8 @@ KP.screens.settings = function () {
       var v = '';
       try { v = tizen.application.getCurrentApplication().appInfo.version; } catch (e) { /* Chrome */ }
       list.push({ label: 'KubePlayer', value: v ? 'version ' + v : 'version de développement' });
+      // How this screen draws the 1920 px page: a density of 2 means pictures need twice the pixels (catlib.thumb).
+      list.push({ label: 'Écran', value: screen.width + ' × ' + screen.height + ' · densité ' + (Math.round((self.devicePixelRatio || 1) * 100) / 100) });
       list.push({ label: 'Touches de couleur', sub: 'Vert : Recherche · Jaune : Direct · Bleu : Réglages. Un écran peut garder une couleur pour lui (Direct : vert = favori).', value: '' });
       list.push({ label: 'Touche PRE-CH', value: 'Revient à la chaîne précédente' });
       // Attribution required by TMDB's API terms.

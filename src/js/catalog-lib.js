@@ -86,8 +86,19 @@ KP.catlib = (function () {
   // is the blur, no filter on a large surface. Drawing an image needs no CORS (only reading pixels does).
   // A TMDB picture at the size its slot needs (the panel often gives w600_and_h900: 600x900 decoded and uploaded to
   // the TV's GPU for a 150 or 209 px poster). Other hosts are left as they are.
-  var TMDB_SIZE = /(image\.tmdb\.org\/t\/p\/)[^/]+\//;
-  function thumb(url, size) { return url ? String(url).replace(TMDB_SIZE, '$1' + size + '/') : url; }
+  // A screen that draws the 1920 px page with more pixels (devicePixelRatio 1.5 or more, as a 4K TV may) gets the
+  // next width up, so a poster is never stretched there.
+  var TMDB_SIZE = /(image\.tmdb\.org\/t\/p\/)[^/]+\//, WIDTHS = ['w92', 'w154', 'w185', 'w342', 'w500', 'w780'];
+  function thumb(url, size) {
+    if (!url) return url;
+    var i = WIDTHS.indexOf(size);
+    if (i >= 0 && (self.devicePixelRatio || 1) >= 1.5) size = WIDTHS[Math.min(i + 1, WIDTHS.length - 1)];
+    return String(url).replace(TMDB_SIZE, '$1' + size + '/');
+  }
+  // A landscape backdrop fills the 1920 px screen; the panel gives w1280 (stretched 1.5x, blurred on a TV). This TMDB
+  // size is the picture at exactly 1920x1080 whatever its original (checked 2026-11-25 on four of the owner's titles:
+  // 3840x2160, 1920x1080 and 1280x720 originals all came back 1920x1080).
+  var BACKDROP = 'w1920_and_h1080_bestv2';
 
   // The owner's category order per type (local key `catOrder`: ids, set by moving a chip). Categories it does not
   // list (new on the panel, or hidden when the order was saved) follow, in the panel's order.
@@ -130,6 +141,7 @@ KP.catlib = (function () {
   // `wait` (ms) overrides the poster's wait: a fiche passes POSTER_WAIT_UP (its backdrop comes with the info it is
   // fetching), and 0 once the info said there is none.
   function setArt(art, url, wide, wait) {
+    if (url && wide) url = thumb(url, BACKDROP);
     var box = art.parentNode, tok = box.kpTok = (box.kpTok || 0) + 1, slots = box.kpSlots;
     if (!slots) {
       var twin = art.cloneNode(false);

@@ -162,3 +162,10 @@ test('thumb: a TMDB picture at the asked size, other hosts untouched', () => {
   assert.equal(C.thumb('http://panel.example/t/p/x/c.jpg', 'w185'), 'http://panel.example/t/p/x/c.jpg');
   assert.equal(C.thumb('', 'w185'), '');
 });
+
+test('thumb: a denser screen (devicePixelRatio 2) gets the next width up, other sizes untouched', () => {
+  const KP2 = load(['fmt.js', 'search.js', 'lang.js', 'catalog-lib.js'], { devicePixelRatio: 2 });
+  assert.equal(KP2.catlib.thumb('https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg', 'w185'), 'https://image.tmdb.org/t/p/w342/a.jpg');
+  assert.equal(KP2.catlib.thumb('https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg', 'w780'), 'https://image.tmdb.org/t/p/w780/a.jpg');
+  assert.equal(KP2.catlib.thumb('https://image.tmdb.org/t/p/w1280/b.jpg', 'w1920_and_h1080_bestv2'), 'https://image.tmdb.org/t/p/w1920_and_h1080_bestv2/b.jpg');
+});
