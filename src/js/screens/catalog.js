@@ -100,7 +100,7 @@ KP.screens.catalog = function (arg) {
         if (made[i]) continue;
         var it = items[i], vu = type === 'vod' && seen['vod:' + it.id];
         html += '<div class="cell" data-i="' + i + '" style="transform:translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)">' +
-          '<span class="poster big kp-sheen' + (it.icon ? ' kp-skel' : '') + (vu ? ' seen' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
+          '<span class="poster big kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
           (it.icon ? '<img src="' + esc(C.thumb(it.icon, 'w342')) + '" alt="">' : '') + C.langChip(it.name) + C.rateChip(it.rating) + (vu ? C.TICK : '') + '</span></div>';
       }
       var box = document.createElement('div');

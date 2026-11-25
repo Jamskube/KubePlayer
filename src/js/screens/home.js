@@ -187,7 +187,7 @@ KP.screens.home = function () {
     $('.latest .h2').innerHTML = 'Derniers arrivés <span class="c3">· ' + esc(cat.name) + '</span>';
     strip.innerHTML = items.map(function (it) {
       var t = F.title(it.name).title, vu = type === 'vod' && C.isWatched('vod', it.id, w);
-      return '<div class="slot"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + (vu ? ' seen' : '') + '"><span class="pt">' + esc(t) + '</span>' +
+      return '<div class="slot"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(t) + '</span>' +
         (it.icon ? '<img src="' + esc(C.thumb(it.icon, 'w185')) + '" alt="">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + (vu ? C.TICK : '') + '</span><span class="mark"></span></div>';
     }).join('');
     slots = Array.prototype.slice.call(strip.children);

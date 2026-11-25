@@ -158,7 +158,7 @@ KP.screens.search = function () {
       var w = KP.catlib.watched();
       return html + '<div class="hits">' + r.list.map(function (it) {
         var vu = r.type === 'vod' && KP.catlib.isWatched('vod', it.id, w);
-        return '<div class="hit item"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + (vu ? ' seen' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
+        return '<div class="hit item"><span class="poster kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
           (it.icon ? '<img src="' + esc(KP.catlib.thumb(it.icon, 'w185')) + '" alt="" loading="lazy">' : '') + KP.catlib.langChip(it.name) + KP.catlib.rateChip(it.rating) + (vu ? KP.catlib.TICK : '') + '</span><span class="rt">' + highlight(F.title(it.name).title) + '</span></div>';
       }).join('') + '</div>';
     }).join('') + '</div>';

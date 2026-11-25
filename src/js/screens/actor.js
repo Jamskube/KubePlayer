@@ -30,7 +30,7 @@ KP.screens.actor = function (who) {
         'Aucun de ses films ou séries n’est sur votre abonnement.';
       strip.innerHTML = works.map(function (x) {
         // Grey until the panel's own item gives (or not) its poster.
-        return '<div class="slot"><span class="poster kp-sheen kp-skel' + (x.vu ? ' seen' : '') + '"><span class="pt">' + esc(x.w.title) + '</span>' + (x.vu ? C.TICK : '') + '</span>' +
+        return '<div class="slot"><span class="poster kp-sheen kp-skel' + '"><span class="pt">' + esc(x.w.title) + '</span>' + (x.vu ? C.TICK : '') + '</span>' +
           '<span class="pn kp-marquee"><span>' + esc(x.w.title) + '</span></span><span class="c3 pr">' + (x.hit.type === 'vod' ? 'Film' : 'Série') + (x.w.year ? ' · ' + x.w.year : '') + '</span></div>';
       }).join('');
       cards = Array.prototype.slice.call(strip.children);
