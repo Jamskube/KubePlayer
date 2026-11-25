@@ -194,6 +194,8 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 /* Distribution (cast.js): below the fold; the fiche lifts while the row has the focus. */
 .castrow{position:absolute;top:1100px;left:168px;width:1752px;height:400px;box-sizing:border-box;padding-left:24px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
 .film .sheet,.serie .sheet,.serie .seasons,.serie .eps,.serie .none,.castrow{transition:transform .3s cubic-bezier(.2,0,0,1)}
+/* Stable layers for what the fiche lifts (see .below in catalog.css); not .castrow, one per row. */
+.film .sheet,.serie .sheet,.serie .seasons,.serie .eps,.serie .none{will-change:transform}
 .low .sheet,.low .seasons,.low .eps,.low .none,.low .castrow{transform:translateY(-440px)}
 .pn,.pr{display:block;width:150px;font-size:24px;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .castrow .slot,.works .slot{gap:6px}

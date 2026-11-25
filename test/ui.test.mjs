@@ -47,6 +47,44 @@ test('marquee: runs only when the text overflows, longer text takes longer', () 
   assert.ok(ui.marqueeTime(1400, 320) > ui.marqueeTime(700, 320));
 });
 
+function fakeMarquee(textW, boxW) {
+  const el = fakeEl(), span = { style: {} }, m = { el, span, reads: 0, boxW };
+  Object.defineProperty(span, 'offsetWidth', { get: () => { m.reads++; return textW; } });
+  Object.defineProperty(el, 'clientWidth', { get: () => { m.reads++; return m.boxW; } });
+  el.firstElementChild = span;
+  return m;
+}
+
+test('marquee: the widths are read once per card, not on every key', () => {
+  const { ui } = load(['ui.js']);
+  const m = fakeMarquee(600, 320);
+  ui.marquee(m.el, true);
+  assert.ok(m.el.classList.has('run'));
+  const first = m.reads;
+  ui.marquee(m.el, false);
+  assert.ok(!m.el.classList.has('run'));
+  ui.marquee(m.el, true);
+  assert.ok(m.el.classList.has('run'));
+  assert.equal(m.reads, first, 'the second focus reuses the first measure');
+  assert.equal(m.span.style.animationDuration, ui.marqueeTime(600, 320) + 's');
+});
+
+test('marquee: a card not laid out yet is measured later; a title that fits never runs', () => {
+  const { ui } = load(['ui.js']);
+  const m = fakeMarquee(600, 0);
+  ui.marquee(m.el, true);
+  assert.ok(!m.el.classList.has('run'), 'no width yet: nothing decided, nothing kept');
+  m.boxW = 320;
+  ui.marquee(m.el, true);
+  assert.ok(m.el.classList.has('run'));
+  const fits = fakeMarquee(300, 320);
+  ui.marquee(fits.el, true);
+  const first = fits.reads;
+  ui.marquee(fits.el, true);
+  assert.ok(!fits.el.classList.has('run'));
+  assert.equal(fits.reads, first);
+});
+
 test('hold: a full fill only arms; done runs once on the OK release; a lost release does nothing', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { ui } = load(['ui.js']);

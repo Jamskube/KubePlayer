@@ -17,14 +17,16 @@
 
 /* Rows under a fiche (catalog-rows.js KP.sheetRows) and under the home rows: one column, lifted as a block. */
 /* 24px left of the content column: the rows' own 24px padding (app.css .castrow) leaves room for a focused poster. */
-.below,.more{position:absolute;top:1100px;left:168px;width:1752px;transition:transform .3s cubic-bezier(.2,0,0,1)}
+/* The blocks that slide when a page moves between its zones keep their own layer (here, .home blocks below and
+   the fiche ones in app.css): promoted only for the move, they were redrawn as it started and again as it ended. */
+.below,.more{position:absolute;top:1100px;left:168px;width:1752px;transition:transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
 .below .castrow,.more .castrow{position:relative;top:0;left:0;height:400px;transform:none}
 .more{top:1080px}
 /* A film's first row peeks above the bottom edge, so the fiche shows there is more below. */
 .film .below{top:904px}
 .more .castrow{height:360px}
-.home .latest,.home .resume{transition:transform .3s cubic-bezier(.2,0,0,1)}
-.home .hero{transition:opacity .4s cubic-bezier(.2,0,0,1),transform .3s cubic-bezier(.2,0,0,1)}
+.home .latest,.home .resume{transition:transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
+.home .hero{transition:opacity .4s cubic-bezier(.2,0,0,1),transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
 .slot.chl .poster{width:224px;height:126px;border-radius:16px;background:#1b1d24}
 .slot.chl .poster img{object-fit:contain;padding:14px;box-sizing:border-box}
 .slot.chl .pn{width:224px}

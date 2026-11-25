@@ -80,10 +80,11 @@ body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast
 .kp-empty b{margin-top:24px;font-size:32px;line-height:40px;font-weight:500;color:#f6f6fa}
 .kp-empty>span:not(.kp-empty-ic){margin-top:8px;font-size:24px;line-height:32px;color:#9a9ca8}
 
-/* Marquee: KP.ui.marquee(el, on); idle it ends in an ellipsis. */
+/* Marquee: KP.ui.marquee(el, on); idle it ends in an ellipsis. Three passes, then the text rests at its start:
+   an endless loop kept the TV drawing frames for as long as the focus rested on a long title. */
 .kp-marquee{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .kp-marquee.run{text-overflow:clip;-webkit-mask-image:linear-gradient(90deg,#000 85%,rgba(0,0,0,0) 100%)}
-.kp-marquee.run>span{display:inline-block;padding-right:80px;animation:kp-mq 6s linear .8s infinite}
+.kp-marquee.run>span{display:inline-block;padding-right:80px;animation:kp-mq 6s linear .8s 3}
 @keyframes kp-mq{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 
 /* Hold to confirm: KP.ui.hold(el, ms, done); markup .kp-hold > i + span. */

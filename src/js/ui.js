@@ -51,9 +51,14 @@ KP.ui = (function () {
     var span = el.firstElementChild;
     el.classList.remove('run');
     if (!on) return;
-    var s = marqueeTime(span.offsetWidth, el.clientWidth);
-    if (!s) return;
-    span.style.animationDuration = s + 's';
+    // Measured once per card: reading the widths on every key forced a layout inside the key handler.
+    if (el.kpMq === undefined) {
+      var boxW = el.clientWidth;
+      if (!boxW) return;
+      el.kpMq = marqueeTime(span.offsetWidth, boxW);
+    }
+    if (!el.kpMq) return;
+    span.style.animationDuration = el.kpMq + 's';
     el.classList.add('run');
   }
 
