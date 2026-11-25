@@ -18,6 +18,8 @@ KP.screens.watch = function (arg) {
   var S = A.settings();
   var live = arg.kind === 'live', replay = arg.kind === 'replay', series = arg.kind === 'episode' && arg.seriesId != null;
   var SS = KP.subStyle, st = SS.norm(S.subStyle);
+  // A banner control: an icon alone, its name shown under it only while it has the focus (player.css .blab).
+  function cbtn(cls, icon, name) { return '<button class="btn icon glass-video ' + cls + '">' + icon + '<span class="blab">' + name + '</span></button>'; }
 
   var el = document.createElement('div');
   el.className = 'scr watch' + (live ? ' is-live' : '');
@@ -30,11 +32,9 @@ KP.screens.watch = function (arg) {
         '<span class="kp-prog ep-bar"><i></i></span><div class="ep-next c2"></div><div class="c3 hint">CH+ CH− ou ▲ ▼ : chaîne · OK : options · Retour : liste</div></div>'
       : '<div class="seek"><span class="bg"><span class="fill"></span></span><span class="knob"></span></div>' +
         '<span class="t-now"></span><span class="t-left c2"></span>' +
-        '<div class="ctl"><button class="btn glass-video b-start">' + I.restart + 'Depuis le début</button>' +
-        '<div class="mid"><button class="btn icon glass-video b-rew">' + I.rew + '</button><button class="pp glass-video"></button>' +
-        '<button class="btn icon glass-video b-fwd">' + I.fwd + '</button></div>' +
-        '<div class="rgt"><button class="btn glass-video b-subs">' + I.subs + 'Audio et sous-titres</button>' +
-        '<button class="btn glass-video b-opts">' + I.tracks + 'Options</button></div></div>') +
+        '<div class="ctl"><div class="lft">' + cbtn('b-start', I.restart, 'Depuis le début') + '</div>' +
+        '<div class="mid">' + cbtn('b-rew', I.rew, '−10 s') + '<button class="pp glass-video"></button>' + cbtn('b-fwd', I.fwd, '+10 s') + '</div>' +
+        '<div class="rgt">' + cbtn('b-subs', I.subs, 'Audio et sous-titres') + cbtn('b-opts', I.settings, 'Options') + '</div></div>') +
     '</div>' +
     '<div class="' + SS.classes(st) + '"></div>' +
     '<div class="aclock"' + (S.clockOSD ? '' : ' hidden') + '><div class="clock glass-video"></div></div>' +

@@ -22,7 +22,36 @@
    panel; a sample line stands in while no real one shows. */
 .watch.subedit .osd{opacity:0}
 .watch.subedit .osd~.subs{left:96px;width:1088px;transform:none}
-.ctl .rgt{display:flex;align-items:center;gap:24px}
+
+/* Minimal banner (films, series, replay): the title sits over a thin bar, the controls are icons alone with no disc
+   until focused, and the focused one shows its name (.blab) under it. The side groups share one width so the
+   transport stays centred. */
+.watch:not(.is-live) .shade.top{display:none}
+.watch:not(.is-live) .shade.bot{top:520px;height:560px;background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.45) 50%,rgba(0,0,0,.75) 100%)}
+.watch:not(.is-live) .whead{top:752px;width:1300px}
+.watch:not(.is-live) .kick{font-size:22px;line-height:28px}
+.watch:not(.is-live) .ttl{font-size:38px;line-height:46px}
+.watch:not(.is-live) .osd.on~.subs{transform:translateY(-320px)}
+.watch .seek{top:850px;height:6px}
+.watch .seek .bg,.watch .seek .fill{height:6px;border-radius:3px;box-shadow:none}
+.watch .seek .bg{transition:transform .15s cubic-bezier(.2,0,0,1)}
+.watch .seek.focus .bg{transform:scaleY(1.67)}
+.watch .seek .knob{top:-5px;left:-8px;width:16px;height:16px;border-radius:8px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.watch .seek.focus .knob{top:-10px;left:-13px;width:26px;height:26px;border-radius:13px;background:#fff;box-shadow:0 0 0 6px rgba(255,255,255,.22),0 4px 12px rgba(0,0,0,.45)}
+.watch .t-now,.watch .t-left{top:872px;font-size:22px;line-height:28px}
+.watch .t-now{color:rgba(255,255,255,.85)}
+.watch .ctl{top:916px;height:72px}
+.watch .ctl .lft,.watch .ctl .rgt{width:240px;display:flex;align-items:center;gap:16px}
+.watch .ctl .rgt{justify-content:flex-end}
+.watch .ctl .mid{gap:28px}
+.watch .ctl .btn.icon{position:relative;width:64px;height:64px;border-radius:32px}
+.watch .ctl .pp{width:72px;height:72px;border-radius:36px}
+.watch .ctl .btn.icon .ico{width:32px;height:32px}
+.watch .ctl .btn:not(.focus),.watch .ctl .pp:not(.focus){background:none;box-shadow:none}
+.blab{position:absolute;top:76px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:20px;line-height:26px;font-weight:500;color:#fff;opacity:0;transition:opacity .15s cubic-bezier(.2,0,0,1);pointer-events:none}
+.ctl .lft .blab{left:0;transform:none}
+.ctl .rgt .btn:last-child .blab{left:auto;right:0;transform:none}
+.ctl .focus .blab{opacity:1}
 /* Réglages › Sous-titres: the look on a dark picture-like band. */
 .set.subprev{height:168px;justify-content:center;background:linear-gradient(135deg,#2a3340 0%,#151a22 60%,#0b0d12 100%);overflow:hidden}
 .subprev .subs{position:static;width:auto;text-align:center}
