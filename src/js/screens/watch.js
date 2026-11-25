@@ -71,7 +71,8 @@ KP.screens.watch = function (arg) {
   function fitKey() { return arg.kind === 'episode' ? 'series:' + arg.seriesId : (replay ? 'live' : arg.kind) + ':' + arg.id; }
   function popts(o, u) {
     o.rect = FULL;
-    o.retries = S.reconnect === false ? 0 : 3;
+    // Otherwise the player's own count: 6 for live (about a minute), 3 for a film or an episode.
+    if (S.reconnect === false) o.retries = 0;
     o.adaptive = L.adaptiveInfo(u, S.qualityCap);
     if (extSub && !live && !replay) o.subtitlePath = extSub;
     return o;
@@ -568,7 +569,8 @@ KP.screens.watch = function (arg) {
       ['Codec', i.codec ? i.codec + (i.audio ? ' · ' + i.audio : '') : no],
       ['Débit', i.bitrate ? String(Math.round(i.bitrate / 100000) / 10).replace('.', ',') + ' Mbit/s' : no],
       ['Bande passante', i.bandwidth || no],
-      ['Mémoire tampon', !i.buffer ? no : i.buffer.ms != null ? String(Math.round(i.buffer.ms / 100) / 10).replace('.', ',') + ' s' : i.buffer.pct + ' %']
+      ['Mémoire tampon', !i.buffer ? no : i.buffer.ms != null ? String(Math.round(i.buffer.ms / 100) / 10).replace('.', ',') + ' s' : i.buffer.pct + ' %'],
+      ['Coupures', i.rebuffers + ' rechargement' + (i.rebuffers > 1 ? 's' : '') + ' · ' + i.reconnects + ' reconnexion' + (i.reconnects > 1 ? 's' : '')]
     ];
     return '<h3>Infos du flux</h3>' + lines.map(function (l) { return '<p><span class="c3">' + l[0] + '</span><span>' + esc(l[1]) + '</span></p>'; }).join('');
   }
@@ -993,8 +995,12 @@ KP.screens.watch = function (arg) {
         else if (s === 'buffering' && live) bufferingLive();
         showOsd();
       }));
-      // A reconnection keeps langDone: the audio track chosen by hand is not overridden by audioLang.
+      // The reopened stream starts on its default audio track: the one playing (chosen by hand or by audioLang) is
+      // read while the broken stream is still open, and applied again at the next first frame.
       offs.push(P.on('reconnect', function (r) {
+        var a = L.activeAudio(P.getTracks());
+        if (a != null) keptAudio = a;
+        langDone = false;
         wait.textContent = 'Reconnexion… (' + r.n + '/' + r.max + ')';
         wait.hidden = false;
       }));

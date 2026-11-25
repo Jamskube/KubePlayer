@@ -3,7 +3,15 @@ var KP = self.KP || (self.KP = {});
 KP.player = (function () {
   'use strict';
 
-  var ZAP_MS = 300, TICK_MS = 1000, STALL_MS = 10000;
+  // STALL_MS: playhead still while playing; BUFFERING_MS: avplay refilling that never ends (it usually recovers
+  // alone, and reopening shows black); OPEN_MS: a reopen that never answers.
+  var ZAP_MS = 300, TICK_MS = 1000, STALL_MS = 15000, BUFFERING_MS = 30000, OPEN_MS = 20000;
+  // Reconnect waits: a one-connection provider still counts the stream just closed for a few seconds and refuses
+  // a reopen at once (APL-TV, MIT, player.js). Live tries 6 times (about a minute), VOD 3.
+  var RETRY_MS = [2000, 5000, 10000];
+  // Buffer avplay fills before playing, and again after a stall: the second is the cushion that stops the
+  // freeze-play-freeze loop. Seconds, 4 at least, IDLE only (avplay reference; values from Samsung's example).
+  var BUFFER_PLAY = 5, BUFFER_RESUME = { live: 10, vod: 15 };
   var SURFACE_ID = 'kp-avplay';
   // The only three modes avplay offers a TV app (no zoom or crop). Its own default is full screen, which
   // stretches films that are not 16:9: that is the "squashed film" seen in other apps, hence auto here.
@@ -15,6 +23,15 @@ KP.player = (function () {
   var GOOD_MS = 10000;
   var listeners = {}, zapTimer = null, watch = null, lastPos = -1, stillMs = 0, goodMs = 0, tries = 0, suspended = false;
   var retryTimer = null, lastGood = 0, buffered = -1, holdPaused = false;
+  // Counters for "Infos du flux", since the last open(): rebuffers, reconnections; openedAt for the log.
+  var stats = { rebuffers: 0, reconnects: 0 }, openedAt = 0;
+
+  // One line per cut in Réglages › Journal: what avplay said, so a provider fault and ours can be told apart.
+  function note(what) {
+    if (!KP.errlog) return;
+    KP.errlog.record('Lecture ' + (opts.seekable ? 'VOD' : 'direct') + ' : ' + what + ' · état ' + state +
+      (buffered >= 0 ? ' · tampon ' + buffered + ' %' : '') + ' · ' + Math.round((Date.now() - openedAt) / 1000) + ' s après ouverture');
+  }
 
   function on(event, fn) {
     (listeners[event] || (listeners[event] = [])).push(fn);
@@ -147,34 +164,43 @@ KP.player = (function () {
 
   function stopWatch() { if (watch) { clearInterval(watch); watch = null; } }
 
-  function maxTries() { return typeof opts.retries === 'number' ? opts.retries : 1; }
+  // Also the default of a stream opened without retries (the Direct preview that goes full screen).
+  function maxTries() { return typeof opts.retries === 'number' ? opts.retries : opts.seekable ? 3 : 6; }
 
-  // A network failure or a frozen picture reopens the same URL at once, then after 1 s, 2 s…, VOD at the last position seen.
+  // A network failure or a frozen picture reopens the same URL after 2 s, 5 s, then every 10 s, VOD at the last
+  // position seen. 'reconnect' is emitted while the broken stream is still open, so its tracks can be read.
   function reconnect(my) {
     stopWatch();
     gen++;
-    closeCurrent();
     tries++;
+    stats.reconnects++;
+    emit('reconnect', { n: tries, max: maxTries() });
+    closeCurrent();
     // Cut while paused: the reopened stream waits paused at the position instead of playing on its own.
     if (state === 'paused') holdPaused = true;
     setState('opening');
-    emit('reconnect', { n: tries, max: maxTries() });
     if (opts.seekable && lastGood > 0) opts.start = lastGood;
-    retryTimer = setTimeout(function () { retryTimer = null; start(); }, 1000 * (tries - 1));
+    retryTimer = setTimeout(function () { retryTimer = null; start(); }, RETRY_MS[Math.min(tries, RETRY_MS.length) - 1]);
   }
 
+  // A generation answers once: the onerror and the failed prepare of one cut, both reported by avplay, make a
+  // single retry (start() and reconnect() move gen on).
   function fail(my, err) {
     if (my !== gen) return;
     var code = String((err && (err.name || err.message)) || err || 'PLAYER_ERROR');
-    if (/CONNECTION|NETWORK|TIMEOUT|STALL/i.test(code) && tries < maxTries()) { reconnect(my); return; }
+    // A WebAPIException may carry a generic name and the PLAYER_ERROR code in its message.
+    var said = code + (err && err.message && err.message !== code ? ' ' + err.message : '');
+    note(said);
+    if (/CONNECTION|NETWORK|TIMEOUT|STALL/i.test(said) && tries < maxTries()) { reconnect(my); return; }
     stopWatch();
     gen++;
     closeCurrent();
     setState('idle');
-    emit('error', { code: code, message: messageFor(code) });
+    emit('error', { code: code, message: messageFor(said) });
   }
 
-  // Frozen picture: the playhead stands still for STALL_MS while nobody paused. Reconnects (opts.retries), then gives up.
+  // Frozen picture: the playhead stands still for STALL_MS while playing, or BUFFERING_MS while avplay says it
+  // refills (it rides out most gaps alone; the black screen of a reopen was ours). Reconnects, then gives up.
   function startWatch(my) {
     stopWatch();
     lastPos = -1;
@@ -183,6 +209,7 @@ KP.player = (function () {
     watch = setInterval(function () {
       if (my !== gen) { stopWatch(); return; }
       if (state === 'paused' || suspended) { stillMs = 0; return; }
+      var limit = state === 'buffering' ? BUFFERING_MS : STALL_MS;
       var pos = -1;
       try { pos = av.getCurrentTime(); } catch (e) { /* treated as unchanged */ }
       if (pos !== lastPos) {
@@ -194,7 +221,7 @@ KP.player = (function () {
       }
       goodMs = 0;
       stillMs += TICK_MS;
-      if (stillMs >= STALL_MS) fail(my, 'PLAYER_ERROR_STALL');
+      if (stillMs >= limit) fail(my, state === 'buffering' ? 'PLAYER_ERROR_STALL (tampon sans fin)' : 'PLAYER_ERROR_STALL');
     }, TICK_MS);
   }
 
@@ -215,17 +242,29 @@ KP.player = (function () {
       // Both only in IDLE, before prepare (avplay reference). A firmware that refuses one still plays the stream.
       if (opts.adaptive) { try { p.setStreamingProperty('ADAPTIVE_INFO', opts.adaptive); } catch (e) { /* no cap */ } }
       if (opts.subtitlePath) { try { p.setExternalSubtitlePath(opts.subtitlePath); } catch (e) { /* no external subtitles */ } }
+      // Older firmware lacks them: the stream then plays on avplay's own buffer.
+      try { p.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', BUFFER_PLAY); } catch (e) { /* default */ }
+      try { p.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', opts.seekable ? BUFFER_RESUME.vod : BUFFER_RESUME.live); } catch (e) { /* default */ }
       p.setListener({
-        onbufferingstart: guard(function () { if (state === 'playing') setState('buffering'); }),
+        onbufferingstart: guard(function () { if (state === 'playing') { stats.rebuffers++; setState('buffering'); } }),
         onbufferingcomplete: guard(function () { if (state === 'buffering') setState('playing'); }),
         oncurrentplaytime: guard(function (ms) { ms = Number(ms) || 0; if (ms > 0) lastGood = ms; emit('time', ms); }),
         onbufferingprogress: guard(function (pct) { buffered = Number(pct); }),
-        onstreamcompleted: guard(function () { stopWatch(); gen++; closeCurrent(); setState('idle'); emit('ended'); }),
+        // A live stream has no end: "completed" there is the server dropping it, a cut like any other.
+        onstreamcompleted: guard(function () {
+          if (!opts.seekable) { fail(my, 'PLAYER_ERROR_CONNECTION_FAILED (fin du flux direct)'); return; }
+          stopWatch(); gen++; closeCurrent(); setState('idle'); emit('ended');
+        }),
         onerror: guard(function (e) { fail(my, e); }),
+        // The HTTP status of a refusal (too many connections, 403, 5xx) and avplay's own text, for the log only.
+        onevent: function (type, data) { if (my === gen && /HTTP_ERROR/i.test(String(type))) note('HTTP ' + data); },
+        onerrormsg: function (id, msg) { if (my === gen) note(String(id) + ' ' + String(msg || '')); },
         // avplay hands subtitle text to the app, which draws it: nothing shows on screen by itself.
         onsubtitlechange: function (ms, text, type) { if (my === gen) emit('subtitle', subtitleEvent(ms, text, type)); }
       });
+      var openTimer = setTimeout(function () { fail(my, 'PLAYER_ERROR_TIMEOUT (ouverture)'); }, OPEN_MS);
       p.prepareAsync(guard(function () {
+        clearTimeout(openTimer);
         try {
           if (opts.start > 0) p.seekTo(opts.start, function () {}, function () {});
           if (holdPaused) {
@@ -237,7 +276,7 @@ KP.player = (function () {
           }
           startWatch(my);
         } catch (e) { fail(my, e); }
-      }), guard(function (e) { fail(my, e); }));
+      }), guard(function (e) { clearTimeout(openTimer); fail(my, e); }));
     } catch (e) {
       fail(my, e);
     }
@@ -252,6 +291,8 @@ KP.player = (function () {
     url = u;
     opts = o || {};
     tries = 0;
+    stats = { rebuffers: 0, reconnects: 0 };
+    openedAt = Date.now();
     // opts.paused: the stream is reopened under a paused picture (a subtitle file added) and waits paused too.
     holdPaused = !!opts.paused;
     lastGood = opts.start || 0;
@@ -291,6 +332,9 @@ KP.player = (function () {
   }
   function seek(ms) {
     if (!av || state === 'idle' || state === 'opening') return;
+    // The playhead stands still while the seek fills; a cut meanwhile reopens at the target, not before it.
+    stillMs = 0;
+    lastGood = Math.max(0, ms);
     try { av.seekTo(Math.max(0, ms), function () {}, function () {}); } catch (e) { /* not seekable */ }
   }
   function position() { try { return av ? av.getCurrentTime() : 0; } catch (e) { return 0; } }
@@ -309,7 +353,7 @@ KP.player = (function () {
     try {
       av.restore();
     } catch (e) {
-      opts.start = opts.seekable ? lastPos : 0;
+      opts.start = opts.seekable ? lastGood : 0;
       start();
     }
   }
@@ -362,9 +406,10 @@ KP.player = (function () {
     try { backend().setSubtitlePosition(ms); return true; } catch (e) { return false; }
   }
 
-  // { w, h, codec, bitrate (bit/s), bandwidth, buffer: { ms } or { pct } }; each field 0/'' when the backend does not say.
+  // { w, h, codec, bitrate (bit/s), bandwidth, buffer: { ms } or { pct }, rebuffers, reconnects }; each field 0/''
+  // when the backend does not say.
   function streamInfo() {
-    var p = backend(), out = { w: 0, h: 0, codec: '', bitrate: 0, audio: '', bandwidth: '', buffer: null };
+    var p = backend(), out = { w: 0, h: 0, codec: '', bitrate: 0, audio: '', bandwidth: '', buffer: null, rebuffers: stats.rebuffers, reconnects: stats.reconnects };
     try {
       (p.getCurrentStreamInfo() || []).forEach(function (t) {
         var x = extra(t.extra_info);
