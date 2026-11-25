@@ -230,7 +230,9 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .chips .chiprow{display:flex;gap:12px;padding:16px 0 0 30px;transition:transform .2s cubic-bezier(.2,0,0,1)}
 .grid{position:absolute;top:508px;left:160px;width:1760px;height:572px;overflow:hidden}
 .cells{position:relative;top:24px;left:16px;transition:transform .2s cubic-bezier(.2,0,0,1);will-change:transform}
-.cell{position:absolute;top:16px;left:16px;transition:opacity .2s}
+/* No fade on .gone: since the cells are kept (catalog.js renderWindow), a fade would start 7 opacity animations, each
+   with its own layer, on every row change. Rows leaving the top hide at once, as they always looked. */
+.cell{position:absolute;top:16px;left:16px}
 /* Rows above the focused one fade while they slide up, instead of showing cut under the chips (catalog.js). */
 .cell.gone{opacity:0}
 .poster.big{width:209px;height:314px;border-radius:16px}
