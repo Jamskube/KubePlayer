@@ -225,17 +225,58 @@ KP.player = (function () {
     }, TICK_MS);
   }
 
+  // The address avplay opens: Xtream panels often answer a film with a 302 to another server, and avplay is
+  // reported to freeze on a redirect while playing (on a seek it asks again). A 1-byte request lets the browser
+  // follow it; its responseURL is read once the headers are in, then the request is dropped. A host that answered
+  // without redirect, or that could not be asked (no answer, refused), is not asked again this session; a failure
+  // opens the panel's own URL.
+  var RESOLVE_MS = 4000, direct = {};
+  function hostOf(u) { var m = /^https?:\/\/[^\/?#]+/i.exec(u); return m ? m[0].toLowerCase() : ''; }
+  function resolve(u, done) {
+    var h = hostOf(u);
+    if (!self.XMLHttpRequest || !h || direct[h]) { done(u); return; }
+    var x = new self.XMLHttpRequest(), over = false, t = null;
+    function end(v) {
+      if (over) return;
+      over = true;
+      clearTimeout(t);
+      try { x.abort(); } catch (e) { /* already done */ }
+      done(v);
+    }
+    t = setTimeout(function () { direct[h] = true; end(u); }, RESOLVE_MS);
+    x.onreadystatechange = function () {
+      if (over || x.readyState < 2) return;
+      var f = x.responseURL || u;
+      if (f === u) direct[h] = true;
+      else note('redirigé ' + (hostOf(f) === h ? 'sur le même serveur' : 'vers un autre serveur'));
+      end(f);
+    };
+    x.onerror = function () { direct[h] = true; end(u); };
+    try {
+      x.open('GET', u, true);
+      x.setRequestHeader('Range', 'bytes=0-0');
+      x.send();
+    } catch (e) { end(u); }
+  }
+
   function start() {
     var my = ++gen, p = backend();
-    function guard(fn) { return function (a) { if (my === gen) fn(a); }; }
     stopWatch();
     closeCurrent();
     suspended = false;
     buffered = -1;
     setState('opening');
+    // Asked again at each reconnection: a redirect target often carries a token that expires.
+    if (opts.resolve) resolve(url, function (src) { if (my === gen) begin(my, p, src); });
+    else begin(my, p, url);
+  }
+
+  function begin(my, p, src) {
+    function guard(fn) { return function (a) { if (my === gen) fn(a); }; }
+    var buf = opts.buffer || { play: BUFFER_PLAY, resume: opts.seekable ? BUFFER_RESUME.vod : BUFFER_RESUME.live };
     try {
       if (self.webapis && p === self.webapis.avplay) ensureSurface();
-      p.open(url);
+      p.open(src);
       var r = opts.rect || { x: 0, y: 0, w: 1920, h: 1080 };
       p.setDisplayRect(r.x, r.y, r.w, r.h);
       applyFit(p);
@@ -243,8 +284,8 @@ KP.player = (function () {
       if (opts.adaptive) { try { p.setStreamingProperty('ADAPTIVE_INFO', opts.adaptive); } catch (e) { /* no cap */ } }
       if (opts.subtitlePath) { try { p.setExternalSubtitlePath(opts.subtitlePath); } catch (e) { /* no external subtitles */ } }
       // Older firmware lacks them: the stream then plays on avplay's own buffer.
-      try { p.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', BUFFER_PLAY); } catch (e) { /* default */ }
-      try { p.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', opts.seekable ? BUFFER_RESUME.vod : BUFFER_RESUME.live); } catch (e) { /* default */ }
+      try { p.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', buf.play); } catch (e) { /* default */ }
+      try { p.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', buf.resume); } catch (e) { /* default */ }
       p.setListener({
         onbufferingstart: guard(function () { if (state === 'playing') { stats.rebuffers++; setState('buffering'); } }),
         onbufferingcomplete: guard(function () { if (state === 'buffering') setState('playing'); }),
@@ -282,7 +323,8 @@ KP.player = (function () {
     }
   }
 
-  // opts: { start (ms), seekable (bool, VOD/replay), rect: {x,y,w,h} in 1920x1080 space, paused, adaptive, subtitlePath }
+  // opts: { start (ms), seekable (bool, VOD/replay), rect: {x,y,w,h} in 1920x1080 space, paused, adaptive, subtitlePath,
+  // retries, buffer: { play, resume } in seconds, resolve (follow the panel's redirect first) }
   function open(u, o) {
     unnamed = {};
     clearTimeout(zapTimer);

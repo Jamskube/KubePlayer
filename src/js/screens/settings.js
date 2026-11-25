@@ -108,6 +108,7 @@ KP.screens.settings = function () {
       list.push(choice('Épisode suivant automatique', '', 'autoNext', YES_NO, true));
       list.push(choice('Passer le générique', 'Début et récapitulatif des épisodes.', 'skipIntro', [['ask', 'Proposer'], ['auto', 'Toujours'], ['off', 'Jamais']], 'ask'));
       list.push(choice('Reconnexion automatique', 'Relance le flux coupé et reprend au même endroit.', 'reconnect', YES_NO, true));
+      list.push(choice('Réserve des films et séries', 'Grande : démarre un peu plus lentement, s’arrête moins souvent.', 'vodBuffer', [['normal', 'Normale'], ['large', 'Grande']], 'normal'));
       list.push(choice('Horloge pendant la lecture', '', 'clockOSD', YES_NO, false));
       if (KP.screens.services) list.push({ label: 'Lecture avancée et services', sub: 'Pause du direct, qualité, sous-titres en ligne, suivi Simkl.', items: [{ text: 'Ouvrir', run: function () { A.push('services'); } }] });
       list.push({ label: 'Clé TMDB', sub: s.tmdbKey ? 'Bandes-annonces officielles activées.' : 'Pour les bandes-annonces officielles. Gratuite sur themoviedb.org.', input: s.tmdbKey || '',

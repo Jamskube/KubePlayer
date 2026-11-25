@@ -73,6 +73,12 @@ KP.screens.watch = function (arg) {
     o.rect = FULL;
     // Otherwise the player's own count: 6 for live (about a minute), 3 for a film or an episode.
     if (S.reconnect === false) o.retries = 0;
+    // Films and episodes: the larger reserve (Réglages › Lecture), and the panel's redirect followed before
+    // avplay opens (avplay is reported to freeze on a 302 while playing).
+    if (!live && !replay) {
+      if (S.vodBuffer === 'large') o.buffer = { play: 10, resume: 30 };
+      o.resolve = true;
+    }
     o.adaptive = L.adaptiveInfo(u, S.qualityCap);
     if (extSub && !live && !replay) o.subtitlePath = extSub;
     return o;

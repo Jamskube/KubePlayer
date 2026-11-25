@@ -434,6 +434,79 @@ test('buffers: 5 s to start, then 10 s (live) or 15 s (film) after a stall, set 
   player.stop();
 });
 
+test('buffers: opts.buffer (the larger film reserve) replaces the defaults', () => {
+  const { player, av } = setup();
+  const got = [];
+  av.setBufferingParam = (o, u, n) => got.push(n);
+  player.open('V', { seekable: true, buffer: { play: 10, resume: 30 } });
+  assert.deepEqual(got, [10, 30]);
+  player.stop();
+});
+
+// Fake XMLHttpRequest: each request waits for the test to answer it with a final URL (redirect followed), an error or nothing.
+function fakeXhr() {
+  const reqs = [];
+  class X {
+    constructor() { this.readyState = 0; this.headers = {}; this.aborted = false; reqs.push(this); }
+    open(m, u) { this.method = m; this.url = u; this.readyState = 1; }
+    setRequestHeader(k, v) { this.headers[k] = v; }
+    send() {}
+    abort() { this.aborted = true; }
+    answer(final) { this.responseURL = final; this.readyState = 2; this.onreadystatechange(); }
+  }
+  return { X, reqs };
+}
+
+test('resolve: a film opens on the redirect target, asked again at each reconnection; a host without redirect is not asked again', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { X, reqs } = fakeXhr();
+  const { player } = load(['player.js'], { XMLHttpRequest: X });
+  const av = fakeAvplay();
+  player.use(av);
+  player.open('http://panel:8080/movie/u/p/1.mkv', { seekable: true, resolve: true, retries: 1 });
+  assert.equal(av.opened.length, 0, 'avplay waits for the address');
+  assert.deepEqual([reqs[0].method, reqs[0].headers.Range], ['GET', 'bytes=0-0'], 'one byte asked, not the film');
+  reqs[0].answer('http://cdn7:80/movie/tok123/1.mkv');
+  assert.ok(reqs[0].aborted, 'dropped once the headers are in');
+  assert.deepEqual(av.opened, ['http://cdn7:80/movie/tok123/1.mkv']);
+  av.prepares[0].ok();
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  t.mock.timers.tick(2000);
+  assert.equal(reqs.length, 2, 'the token may have expired: asked again');
+  reqs[1].answer('http://cdn7:80/movie/tok456/1.mkv');
+  assert.equal(av.opened.at(-1), 'http://cdn7:80/movie/tok456/1.mkv');
+  player.open('http://other:80/movie/u/p/2.mp4', { seekable: true, resolve: true });
+  reqs[2].answer('http://other:80/movie/u/p/2.mp4');
+  player.open('http://other:80/movie/u/p/3.mp4', { seekable: true, resolve: true });
+  assert.equal(reqs.length, 3, 'no redirect on that host: not asked again');
+  assert.equal(av.opened.at(-1), 'http://other:80/movie/u/p/3.mp4');
+  assert.equal(av.maxOpen, 1);
+  player.stop();
+});
+
+test('resolve: an error or no answer in 4 s opens the panel URL; an open replaced meanwhile never opens the old one', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { X, reqs } = fakeXhr();
+  const { player } = load(['player.js'], { XMLHttpRequest: X });
+  const av = fakeAvplay();
+  player.use(av);
+  player.open('http://a/movie/u/p/1.mkv', { seekable: true, resolve: true });
+  reqs[0].onerror();
+  assert.deepEqual(av.opened, ['http://a/movie/u/p/1.mkv']);
+  player.open('http://a/movie/u/p/4.mkv', { seekable: true, resolve: true });
+  assert.equal(reqs.length, 1, 'a host that refused the question is not asked again');
+  assert.equal(av.opened.at(-1), 'http://a/movie/u/p/4.mkv');
+  player.open('http://b/movie/u/p/2.mkv', { seekable: true, resolve: true });
+  t.mock.timers.tick(4000);
+  assert.ok(reqs[1].aborted);
+  assert.equal(av.opened.at(-1), 'http://b/movie/u/p/2.mkv');
+  player.open('http://c/movie/u/p/3.mkv', { seekable: true, resolve: true });
+  player.stop();
+  reqs[2].answer('http://c2/movie/x/3.mkv');
+  assert.equal(av.opened.filter((u) => u.includes('c2')).length, 0, 'the late answer of a stopped open opens nothing');
+  assert.equal(av.live, 0);
+});
+
 test('seek: the playhead standing still meanwhile is not a stall, and a cut reopens at the target', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { player, av } = setup();
