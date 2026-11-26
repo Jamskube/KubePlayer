@@ -146,11 +146,17 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .ct .kp-prog{margin-top:10px}
 .rail{position:absolute;top:244px;left:40px;width:88px;box-sizing:border-box;padding:12px 0;border-radius:44px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .ri{position:relative;width:64px;height:64px;border-radius:32px;display:flex;align-items:center;justify-content:center;color:#c9cbd5}
-/* The profile (from two profiles on) alone on top and Réglages at the bottom stand apart; RAIL_PX in app.js copies
-   these sizes. The rail stays centred: 8 entries from 244px, 9 from 192px. */
-.ri-who{margin-bottom:16px}
+/* Réglages stands apart at the bottom; RAIL_PX in app.js copies these sizes. The rail stays centred (8 entries). */
 .rail .ri:last-child{margin-top:16px}
-.rail.has-who{top:192px}
+/* The profile (from two profiles on): its avatar alone in the top-left corner, above the rail; focused, a white ring
+   and its name beside it, no puck. */
+.ri-who{position:absolute;top:40px;left:52px}
+.ri-who .ri-av{width:56px;height:56px;font-size:28px;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
+.ri.ri-who.focus{color:#fff}
+.ri-who.focus .ri-av{box-shadow:0 0 0 4px #fff,0 8px 24px rgba(0,0,0,.5)}
+.ri-who .rl{position:absolute;top:10px;left:80px;padding:2px 18px;border-radius:20px;background:rgba(8,9,12,.94)}
+.ri-who.focus .rl{display:block}
+.rail.open.on-who .rail-puck{opacity:0}
 .ri-av{width:40px;height:40px;flex:none;border-radius:50%;background-size:cover;background-position:50% 50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;color:#0d0e12}
 .ri.on{color:#fff;background:linear-gradient(180deg,#5d606a 0%,#43464e 100%)}
 /* The focus is the puck under the item (glass.css .rail-puck). */
@@ -161,7 +167,6 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .rail.open{width:300px;padding:12px;align-items:stretch}
 .rl{display:none;font-size:28px;line-height:36px;font-weight:500;white-space:nowrap}
 .rail.open .ri{width:auto;justify-content:flex-start;gap:20px;padding:0 28px 0 20px}
-.rail.open .ri-who{padding-left:15px;gap:15px}
 .rail.open .rl{display:block}
 /* Above where Reprendre goes (top 560) when that row comes first. */
 .empty{position:absolute;top:220px;left:600px}
