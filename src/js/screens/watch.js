@@ -49,8 +49,9 @@ KP.screens.watch = function (arg) {
   var btns = live ? [] : [$('.b-start'), $('.b-rew'), $('.pp'), $('.b-fwd'), $('.b-subs'), $('.b-opts')];
   subs.style.setProperty('--kp-sub-bg', SS.boxColor(st));
   var osdTimer = null, subTimer = null, offs = [], target = -1, ended = false, zone = 'ctl', bIdx = 2, rows = [], rIdx = 0, cat = null, stopClocks = [], epgGen = 0, epgFor = null, epgNow = null, subsOn = false;
-  // Next episode (FR-4): upState is '' until the card shows, 'on' while it counts down, 'off' once dismissed.
-  var UP_S = 10, nextEp = null, prevEp = null, curEp = null, upState = '', upLeft = 0, upTimer = null;
+  // Next episode (FR-4): upState is '' until the card shows, 'on' while it shows, 'off' once dismissed. The card is a
+  // suggestion: only OK starts the next episode, nothing starts on its own.
+  var nextEp = null, prevEp = null, curEp = null, upState = '';
   // Sleep timer { min, end, quit }: one object shared by the live screen and its Recommencer replay (arg.sleep).
   var sl = arg.sleep || (arg.sleep = { min: 0, end: 0, quit: false }), sleepTimer = null, askTimer = null, askLeft = 0;
   // left: the screen is gone; an async path must not open a stream behind it (one connection).
@@ -133,7 +134,7 @@ KP.screens.watch = function (arg) {
   }
 
   function showOsd() {
-    // The next-episode card and the sleep question hold the only focus while they count down.
+    // The next-episode card and the sleep question hold the only focus while they show.
     if (upState === 'on' || !ask.hidden) return;
     head();
     osd.classList.add('on');
@@ -459,23 +460,14 @@ KP.screens.watch = function (arg) {
 
   function showUpNext() {
     upState = 'on';
-    upLeft = UP_S;
+    $('.un-k').textContent = 'Épisode suivant · OK pour lancer';
     $('.un-t').textContent = nextEp.label + (nextEp.title ? ' · ' + nextEp.title : '');
     $('.un-img').innerHTML = nextEp.img ? '<img src="' + esc(KP.catlib.thumb(nextEp.img, 'w342')) + '" alt="">' : '';
     up.hidden = false;
     skipEl.hidden = true;
     osd.classList.remove('on');
-    clearInterval(upTimer);
-    upTimer = setInterval(tick, 1000);
-    tick();
-  }
-  function tick() {
-    if (upLeft <= 0) { playEpisode(nextEp); return; }
-    $('.un-k').textContent = 'Épisode suivant dans ' + upLeft + ' s';
-    upLeft--;
   }
   function hideUpNext() {
-    clearInterval(upTimer);
     up.hidden = true;
   }
   // Same screen, another stream: P.open closes the current one first (one connection).
@@ -1064,7 +1056,8 @@ KP.screens.watch = function (arg) {
       }));
       offs.push(P.on('ended', function () {
         finish();
-        // A card already counting carries on over the black screen; one never shown starts now (unless autoNext is off).
+        // A card already shown stays over the black screen until OK or another key; one never shown shows now (unless
+        // autoNext is off). Nothing plays on its own.
         if (nextEp && upState !== 'off' && S.autoNext !== false) { if (upState === '') showUpNext(); return; }
         A.back();
       }));
@@ -1109,7 +1102,6 @@ KP.screens.watch = function (arg) {
       clearTimeout(subTimer);
       clearTimeout(rTimer);
       clearTimeout(sleepTimer);
-      clearInterval(upTimer);
       clearInterval(askTimer);
       clearInterval(infoTimer);
       stopClocks.forEach(function (stop) { stop(); });

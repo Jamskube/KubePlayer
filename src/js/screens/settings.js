@@ -105,7 +105,7 @@ KP.screens.settings = function () {
         return { text: f[1], on: (s.fit || 'auto') === f[0], run: function () { A.setSetting('fit', f[0]); KP.player.setFit(f[0]); paint(true); } };
       }) });
       list.push(choice('Langue audio préférée', 'Choisie au lancement quand le flux la propose.', 'audioLang', [['fr', 'Français'], ['en', 'Anglais'], ['', 'Celle du flux']], ''));
-      list.push(choice('Épisode suivant automatique', '', 'autoNext', YES_NO, true));
+      list.push(choice('Proposer l’épisode suivant', 'Une minute avant la fin : OK le lance, toute autre touche l’écarte.', 'autoNext', YES_NO, true));
       list.push(choice('Passer le générique', 'Début et récapitulatif des épisodes.', 'skipIntro', [['ask', 'Proposer'], ['auto', 'Toujours'], ['off', 'Jamais']], 'ask'));
       list.push(choice('Reconnexion automatique', 'Relance le flux coupé et reprend au même endroit, aussi longtemps que vous restez sur l’écran.', 'reconnect', YES_NO, true));
       list.push(choice('Réserve des films et séries', 'Grande : démarre un peu plus lentement, s’arrête moins souvent.', 'vodBuffer', [['normal', 'Normale'], ['large', 'Grande']], 'normal'));
