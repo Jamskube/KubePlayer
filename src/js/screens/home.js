@@ -15,7 +15,7 @@ KP.screens.home = function () {
     '<button class="btn icon" aria-label="Ajouter aux favoris">' + I.heart + '</button></div></section>' +
     '<section class="latest" aria-label="Derniers arrivés"><h2 class="h2"></h2><div class="strip">' +
     KP.glassCat.skelRow(10, '<div class="slot"><span class="poster kp-skel"></span><span class="mark"></span></div>') + '</div></section>' +
-    '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre <span class="c3">· Info : retirer</span></h2><div class="cards"></div></section>' +
+    '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre <span class="c3">· OK maintenu : retirer</span></h2><div class="cards"></div></section>' +
     '<div class="more"></div><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>' + rail.html +
     '<div class="empty" hidden></div>';
 
@@ -263,16 +263,28 @@ KP.screens.home = function () {
     });
   }
 
+  function playResume() {
+    var r = resumes[idx.resume];
+    if (!r) return;
+    if (r.type === 'vod') A.push('watch', { kind: 'vod', id: r.id, ext: r.ext, name: r.name, icon: r.icon, start: r.pos });
+    else A.push('watch', { kind: 'episode', id: r.type === 'next' ? r.ep : r.id, ext: r.ext, name: r.name, icon: r.icon, seriesId: r.seriesId, start: r.pos });
+  }
+  function resumeMenu() {
+    var rr = resumes[idx.resume];
+    if (!rr || menu) return;
+    menu = KP.catmenu(el, rr.type === 'vod' ? F.title(rr.name).title : String(rr.name).split(' · ')[0],
+      [{ label: 'Retirer de Reprendre', run: function () { removeResume(rr); } }, { label: 'Annuler', run: function () {} }]);
+  }
+  // OK on a Reprendre card: a tap resumes it, held it offers to remove it (the owner's remote has no Info key).
+  var resumeHold = KP.catlib.holdOk(playResume, resumeMenu);
+
   function key(act) {
     // Any key means someone is reading or choosing: the featured title stops changing under their finger.
     if (rotate) { rotate = false; clearTimeout(timer); }
+    // The repeats of a held OK: swallowed until its keyup, so they never pick a row of the menu it opened.
+    if (act === 'enter' && resumeHold.held()) return true;
     if (menu) { if (!menu.key(act)) menu = null; return true; }
-    if (act === 'info' && zone === 'resume' && resumes[idx.resume]) {
-      var rr = resumes[idx.resume];
-      menu = KP.catmenu(el, rr.type === 'vod' ? F.title(rr.name).title : String(rr.name).split(' · ')[0],
-        [{ label: 'Retirer de Reprendre', run: function () { removeResume(rr); } }, { label: 'Annuler', run: function () {} }]);
-      return true;
-    }
+    if (act === 'info' && zone === 'resume' && resumes[idx.resume]) { resumeMenu(); return true; }
     if (act === 'back') {
       if (zone !== 'acts' && items.length) { zone = 'acts'; paint(); return true; }
       return false;
@@ -308,11 +320,7 @@ KP.screens.home = function () {
       else if (act === 'right') idx.resume = Math.min(resumes.length - 1, idx.resume + 1);
       else if (act === 'up') zone = 'acts';
       else if (act === 'down' && items.length) { zone = 'row'; idx.row = featured; }
-      else if (act === 'enter') {
-        var r = resumes[idx.resume];
-        if (r.type === 'vod') A.push('watch', { kind: 'vod', id: r.id, ext: r.ext, name: r.name, icon: r.icon, start: r.pos });
-        else A.push('watch', { kind: 'episode', id: r.type === 'next' ? r.ep : r.id, ext: r.ext, name: r.name, icon: r.icon, seriesId: r.seriesId, start: r.pos });
-      }
+      else if (act === 'enter' && resumes[idx.resume]) { resumeHold.press(); return true; }
     } else if (zone === 'more') {
       var shown = moreShown(), res = shown[mIdx] ? shown[mIdx].key(act) : false;
       if (res === false) { if (mIdx > 0) mIdx--; else { zone = items.length ? 'row' : 'acts'; idx.row = featured; clearTimeout(heroTimer); artGen++; paintHero(featured, false); } }
@@ -341,6 +349,7 @@ KP.screens.home = function () {
       }).then(buildMore);
     },
     leave: function () { stopClock(); clearTimeout(timer); clearTimeout(heroTimer); clearTimeout(moreTimer); if (menu) { menu.close(); menu = null; } },
-    key: key
+    key: key,
+    release: function (act) { if (act === 'enter') resumeHold.release(); }
   };
 };

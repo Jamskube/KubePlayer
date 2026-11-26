@@ -16,7 +16,7 @@ KP.screens.live = function () {
   el.innerHTML =
     '<div class="preview"><span class="c3 pv-hint">OK : aperçu · OK de nouveau : plein écran</span></div>' +
     '<h1 class="page">Direct <span class="c3 sub"></span></h1><div class="clock glass"></div>' +
-    '<p class="c3 lhint"><span class="ydot"></span>Options de la chaîne · ▶ : programmes, puis ◀ : replay · Info : guide TV</p>' +
+    '<p class="c3 lhint">OK maintenu : options et guide TV · ▶ : programmes, puis ◀ : replay</p>' +
     '<div class="chips"><div class="chiprow"></div></div>' +
     '<div class="list"><div class="rows"></div></div><p class="c2 none" hidden></p>' +
     '<section class="onair"><h2></h2><span class="c3 when"></span><p class="c2 desc"></p></section>' +
@@ -56,6 +56,9 @@ KP.screens.live = function () {
     A.toast('◀ ▶ pour déplacer la catégorie, OK pour la poser.');
     paint();
   });
+  // Long OK on a channel: its options (favourite, guide TV, replay…), the owner's remote having no Info key and
+  // its colour keys only behind the 123 pad (LES-20261125-003). A tap still previews, then goes full screen.
+  var chanHold = KP.catlib.holdOk(enterChannel, options);
   function firstMovable() { return 1 + cust.groups.length; }
   function enterChip() { openCat(chipIdx).then(function () { if (chans.length) { zone = 'list'; paint(); } }); }
   function moveKey(act) {
@@ -352,6 +355,7 @@ KP.screens.live = function () {
     var ch = chans[idx], c = cats[catIdx];
     if (!ch) return;
     var id = ch.id, items = [];
+    items.push({ text: favIds[id] ? 'Retirer des favoris' : 'Ajouter aux favoris', run: function () { closeMenu(); toggleFav(); } });
     if (isCat(c)) items.push({ text: ch.pinned ? 'Ne plus épingler' : 'Épingler en haut de la catégorie', run: function () { cust.pinned = C.toggle(cust.pinned, id); changed(id, ch.pinned ? 'Chaîne désépinglée' : 'Chaîne épinglée en haut'); } });
     items.push({ text: ch.hidden ? 'Ne plus masquer' : 'Masquer la chaîne', run: function () { cust.hidden = C.toggle(cust.hidden, id); changed(id, ch.hidden ? ch.name + ' est de nouveau visible' : ch.name + ' est masquée'); } });
     items.push({ text: 'Renommer', hint: 'vide : nom d’origine', input: cust.names[id] || '', done: function (v) { C.rename(cust, id, v); changed(id, v ? 'Chaîne renommée' : 'Nom d’origine rétabli'); } });
@@ -413,6 +417,8 @@ KP.screens.live = function () {
   }
 
   function key(act) {
+    // The repeats of a held OK: swallowed until its keyup, so they never pick a row of the menu it opened.
+    if (act === 'enter' && chanHold.held()) return true;
     if (menu) return menuKey(act);
     if (/^[0-9]$/.test(act)) { typeNum(act); return true; }
     if (act === 'prevCh') { prevChannel(); return true; }
@@ -435,7 +441,7 @@ KP.screens.live = function () {
       else if (act === 'chUp' || act === 'chDown') idx = Math.max(0, Math.min(chans.length - 1, idx + (act === 'chDown' ? -8 : 8)));
       else if (act === 'left') zone = 'rail';
       else if (act === 'right') { if (tl.length) { zone = 'tl'; tIdx = 0; showProg(tl[0]); paint(); } return true; }
-      else if (act === 'enter') { enterChannel(); return true; }
+      else if (act === 'enter') { chanHold.press(); return true; }
       else if (act === 'green') { toggleFav(); return true; }
       else if (act === 'yellow') { options(); return true; }
       else if (act === 'info') { openGuide(); return true; }
@@ -507,6 +513,6 @@ KP.screens.live = function () {
     // Green (favourite) and yellow (options) act on the focused channel here, not as global shortcuts.
     colors: ['green', 'yellow'],
     key: key,
-    release: function (act) { if (act === 'enter') okHold.release(); }
+    release: function (act) { if (act === 'enter') { okHold.release(); chanHold.release(); } }
   };
 };
