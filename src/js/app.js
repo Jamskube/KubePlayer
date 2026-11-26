@@ -126,6 +126,8 @@ KP.app = (function () {
   }
 
   var RAIL = [
+    // From two profiles on: the one watching (railWho), alone on top; OK opens « Qui regarde ? ».
+    { id: 'who', label: 'Changer de profil', scr: 'profiles', go: function () { push('profiles'); } },
     { id: 'search', label: 'Recherche', icon: 'search', go: function () { section('search'); } },
     { id: 'home', label: 'Accueil', icon: 'home', go: function () { section('home'); } },
     { id: 'discover', label: 'Découvrir', icon: 'discover', go: function () { section('discover'); } },
@@ -133,8 +135,6 @@ KP.app = (function () {
     { id: 'live', label: 'Direct', icon: 'live', go: function () { section('live'); } },
     { id: 'vod', label: 'Films', icon: 'films', scr: 'catalog', go: function () { section('catalog', { type: 'vod' }); } },
     { id: 'series', label: 'Séries', icon: 'series', scr: 'catalog', go: function () { section('catalog', { type: 'series' }); } },
-    // From two profiles on: the one watching (railWho); OK opens « Qui regarde ? ».
-    { id: 'who', label: 'Changer de profil', scr: 'profiles', go: function () { push('profiles'); } },
     { id: 'settings', label: 'Réglages', icon: 'settings', go: function () { push('settings'); } }
   ];
   // Copy of the app.css rail rules (.rail padding and gap, .ri height, .ri-who margin). The puck is placed
@@ -180,10 +180,10 @@ KP.app = (function () {
       html: html,
       paint: function (root, focused) {
         syncWho(root);
-        // The bottom group (the profile, Réglages) stands apart by RAIL_PX.low.
-        var low = items().length - (who ? 2 : 1);
+        // The profile on top and Réglages at the bottom stand apart by RAIL_PX.low.
+        var last = items().length - 1;
         focus(root.querySelectorAll('.ri:not([hidden])'), focused ? cur : -1);
-        var y = RAIL_PX.pad + cur * (RAIL_PX.item + RAIL_PX.gap) + (cur >= low ? RAIL_PX.low : 0);
+        var y = RAIL_PX.pad + cur * (RAIL_PX.item + RAIL_PX.gap) + (who && cur > 0 ? RAIL_PX.low : 0) + (cur === last ? RAIL_PX.low : 0);
         root.querySelector('.rail-puck').style.transform = 'translateY(' + y + 'px)';
         root.querySelector('.rail').classList.toggle('open', focused);
         root.querySelector('.rail-veil').classList.toggle('open', focused);
