@@ -1,20 +1,17 @@
 # Next session pointer
-_Updated: 2026-11-26 16:05_
+_Updated: 2026-11-26 22:10_
 
 ## Where I left off
-The TV (QE55QN86DBTXXN, 192.168.0.191) still runs `14b0821`. It did not answer all day on 2026-11-26, so none of that day's 11 code commits (`992ffe3` → `7e4fa9c`) is installed. The owner said they would be in front of the TV in the evening and say so.
-
-Waiting on the TV:
-- OK held instead of the Info key;
-- the Direct preview fix;
-- the playback hardening (`88a2b76`);
-- the Favoris page;
+The TV (QE55QN86DBTXXN, 192.168.0.191) runs `9b27cc4`, installed and launched on 2026-11-26 around 22:05 with the owner in front of it. Nothing installed that evening has been checked on the TV yet. Ask the owner what they saw:
+- the Direct preview gesture (OK, OK for full screen, Back): does the picture fit the preview?
 - the plainer live banner;
-- the profile avatar in the top-left corner;
-- the guide-cache fix;
-- no screensaver.
+- the Favoris page;
+- the profile avatar in the top-left corner (▲ from Recherche, two profiles or more);
+- OK held on an episode, a channel, a Reprendre card;
+- the next-episode card, which now waits for OK and never starts on its own;
+- Réglages › Journal after watching: lines « rechargement », « réparé », « reconnexion » (the playback hardening `88a2b76`, first run on the real TV).
 
-220 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22, measured at `7e4fa9c`).
+220 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22, measured at `9b27cc4`).
 
 Install recipe (PowerShell):
 1. `$env:PATH = "C:\tizen-studio\tools;C:\tizen-studio\tools\ide\bin;" + $env:PATH`
@@ -23,10 +20,6 @@ Install recipe (PowerShell):
 4. `tizen package -t wgt -s kubeplayer -- <dir>`
 5. `tizen install -n KubePlayer.wgt -t QE55QN86DBTXXN -- <dir>`
 6. `tizen run -p KubPlay001.KubePlayer -t QE55QN86DBTXXN`
-
-After install, ask the owner to:
-- repeat the preview gesture on Direct (OK, OK for full screen, Back) and check the picture fits the preview;
-- read Réglages › Journal after watching.
 
 ## Open work
 - Branch: main, clean. Nothing pushed since `760b656` (the local `origin/main` ref, 2026-11-26 10:24, not re-fetched); count with `git rev-list --count origin/main..HEAD`. The remote is PUBLIC: scan the added lines (`git log -p origin/main..`) for server URLs, credentials, keys and `C:\Users\<name>` paths, and push from PowerShell only when the owner asks.
@@ -52,4 +45,4 @@ After install, ask the owner to:
 - Goal: none
 
 ## Next concrete step
-When the owner says they are in front of the TV, `sdb connect 192.168.0.191` and install `7e4fa9c` (or later) with the recipe above.
+Collect the owner's feedback on the `9b27cc4` install (list above) and fix what they report; then the mother's install at the weekend.
