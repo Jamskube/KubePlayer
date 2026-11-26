@@ -13,8 +13,9 @@ The TV (QE55QN86DBTXXN) runs `14b0821`, installed on 2026-11-25 at 22:25. On 202
 210 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22).
 
 ## Open work
-- Branch: main (clean after the wrap commit)
-- Open PRs: none (no remote; commit locally only)
+- Branch: main, tracking `origin/main`
+- Remote: https://github.com/Jamskube/KubePlayer (PUBLIC; first push 2026-11-26). Before every push, scan the added lines for server URLs, credentials, keys and personal paths; the first push's history had none.
+- Open PRs: none
 - To read on the TV when convenient: Réglages › Journal.
   - Do lines say « redirigé » (the provider redirects films)?
   - Do any show an HTTP status?
