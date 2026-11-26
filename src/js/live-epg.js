@@ -26,11 +26,13 @@ KP.liveEpg = (function () {
   }
 
   // A failed request rejects and leaves the cache, so the next look asks again instead of keeping [] for 30 min.
-  // `max` bounds the cache: past it, the least recently used channel goes.
+  // `max` bounds the cache: past it, the least recently used channel goes. `used` is a counter, not a time: looks
+  // in the same millisecond tied, and the tie fell to the lowest id.
+  var useTick = 0;
   function memo(cache, ch, load, max) {
     var off = offsetMs(), c = cache[ch.id];
-    if (c && Date.now() - c.at < TTL && c.off === off) { c.used = Date.now(); return c.p; }
-    c = cache[ch.id] = { at: Date.now(), used: Date.now(), off: off, ch: ch, list: null };
+    if (c && Date.now() - c.at < TTL && c.off === off) { c.used = ++useTick; return c.p; }
+    c = cache[ch.id] = { at: Date.now(), used: ++useTick, off: off, ch: ch, list: null };
     c.p = load(off).then(function (list) { c.list = list; return list; }, function (err) {
       if (cache[ch.id] === c) delete cache[ch.id];
       throw err;
