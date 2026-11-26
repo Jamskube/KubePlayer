@@ -28,8 +28,8 @@ KP.screens.watch = function (arg) {
     '<div class="osd"><div class="shade top"></div><div class="shade bot"></div>' +
     '<div class="whead"><span class="c2 kick"></span><h1 class="ttl"></h1></div><div class="clock glass-video"></div>' +
     (live
-      ? '<div class="epg glass-video"><div class="ep-now"><span class="kp-live">EN DIRECT</span><span class="c2 ep-t"></span><span class="ep-n"></span></div>' +
-        '<span class="kp-prog ep-bar"><i></i></span><div class="ep-next c2"></div><div class="c3 hint">CH+ CH− ou ▲ ▼ : chaîne · OK : options · Retour : liste</div></div>'
+      ? '<img class="wlogo" alt=""><div class="epg"><div class="ep-n"></div><div class="ep-now"><span class="kp-live">EN DIRECT</span>' +
+        '<span class="c2 ep-t"></span><span class="kp-prog ep-bar"><i></i></span></div><div class="ep-next c2"></div></div>'
       : '<div class="seek"><span class="bg"><span class="fill"></span></span><span class="knob"></span></div>' +
         '<span class="t-now"></span><span class="t-left c2"></span>' +
         '<div class="ctl"><div class="lft">' + cbtn('b-start', I.restart, 'Depuis le début') + '</div>' +
@@ -103,7 +103,7 @@ KP.screens.watch = function (arg) {
   function names() {
     if (live) {
       var ch = arg.list[arg.index];
-      return { kick: 'Direct' + (ch.num ? ' · ' + ch.num : ''), title: F.title(ch.name).title };
+      return { kick: ch.num ? String(ch.num) : '', title: F.title(ch.name).title };
     }
     if (replay) return { kick: (arg.paused ? 'Différé · ' : 'Replay · ') + (arg.name ? F.title(arg.name).title + ' · ' : '') + L.hhmm(arg.startMs), title: arg.title || arg.name };
     if (arg.kind === 'episode') {
@@ -117,10 +117,19 @@ KP.screens.watch = function (arg) {
 
   function head() {
     var n = names();
-    $('.kick').textContent = n.kick + (livePaused ? ' · en pause depuis ' + L.hhmm(livePaused) : P.state() === 'paused' ? ' · en pause' : '');
+    $('.kick').textContent = n.kick + (!live && P.state() === 'paused' ? ' · en pause' : '');
     $('.ttl').textContent = n.title;
-    if (live) $('.epg .kp-live').hidden = !!livePaused;
-    if (live) $('.hint').textContent = livePaused ? 'OK ou ⏯ : reprendre · CH+ CH− : chaîne · Retour : liste' : 'CH+ CH− ou ▲ ▼ : chaîne · OK : options · ⏯ : pause · Retour : liste';
+    if (live) {
+      var ch = arg.list[arg.index], logo = $('.wlogo'), badge = $('.epg .kp-live');
+      badge.textContent = livePaused ? 'EN PAUSE · depuis ' + L.hhmm(livePaused) : 'EN DIRECT';
+      badge.classList.toggle('held', !!livePaused);
+      // The channel logo beside its name; none, or one that fails to load, and the text moves left (.nologo).
+      if (logo.getAttribute('src') !== (ch.icon || '')) {
+        osd.classList.toggle('nologo', !ch.icon);
+        logo.onerror = function () { osd.classList.add('nologo'); };
+        if (ch.icon) logo.src = ch.icon; else logo.removeAttribute('src');
+      }
+    }
   }
 
   function showOsd() {
