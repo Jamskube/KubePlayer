@@ -1,34 +1,55 @@
 # Next session pointer
-_Updated: 2026-11-26 09:00_
+_Updated: 2026-11-26 16:05_
 
 ## Where I left off
-The TV (QE55QN86DBTXXN) runs `14b0821`, installed on 2026-11-25 at 22:25. On 2026-11-26 the owner reported that the evening went smooth, with no cuts and no bugs. That is a report of what they saw, not a count. The build since the last pointer adds:
-- avplay buffers (5 s to start; 10 s for live and 15 s for a film after a stall);
-- a watchdog that leaves avplay's refills alone;
-- reconnects at 2, 5, then 10 s, 6 tries for live and 3 for a film;
-- films that follow the panel's redirect;
-- « Réserve des films et séries » in Réglages › Lecture;
-- a cut journal (Réglages › Journal) and « Coupures » in « Infos du flux ».
+The TV (QE55QN86DBTXXN, 192.168.0.191) still runs `14b0821`. It did not answer all day on 2026-11-26, so none of that day's 11 code commits (`992ffe3` → `7e4fa9c`) is installed. The owner said they would be in front of the TV in the evening and say so.
 
-210 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22).
+Waiting on the TV:
+- OK held instead of the Info key;
+- the Direct preview fix;
+- the playback hardening (`88a2b76`);
+- the Favoris page;
+- the plainer live banner;
+- the profile avatar in the top-left corner;
+- the guide-cache fix;
+- no screensaver.
+
+220 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22, measured at `7e4fa9c`).
+
+Install recipe (PowerShell):
+1. `$env:PATH = "C:\tizen-studio\tools;C:\tizen-studio\tools\ide\bin;" + $env:PATH`
+2. `sdb connect 192.168.0.191`
+3. Copy `src` to `$env:TEMP\kp-build`.
+4. `tizen package -t wgt -s kubeplayer -- <dir>`
+5. `tizen install -n KubePlayer.wgt -t QE55QN86DBTXXN -- <dir>`
+6. `tizen run -p KubPlay001.KubePlayer -t QE55QN86DBTXXN`
+
+After install, ask the owner to:
+- repeat the preview gesture on Direct (OK, OK for full screen, Back) and check the picture fits the preview;
+- read Réglages › Journal after watching.
 
 ## Open work
-- Branch: main, tracking `origin/main`
-- Remote: https://github.com/Jamskube/KubePlayer (PUBLIC; first push 2026-11-26). Before every push, scan the added lines for server URLs, credentials, keys and personal paths; the first push's history had none.
-- Open PRs: none
-- To read on the TV when convenient: Réglages › Journal.
-  - Do lines say « redirigé » (the provider redirects films)?
-  - Do any show an HTTP status?
-  - In « Infos du flux », how many « Coupures » are counted over a film?
-- Waiting for the journal: a TS / HLS choice for live. It is only worth building if cuts return on Direct.
-- Questions still open:
-  - `serie.js` shows « Info : marquer comme vu », but the remote has no Info key (LES-20261125-003);
+- Branch: main (clean after the wrap commit). It is 13 commits ahead of `origin/main`; nothing pushed. The remote is PUBLIC: scan the added lines (`git log -p origin/main..`) for server URLs, credentials, keys and `C:\Users\<name>` paths, and push from PowerShell only when the owner asks.
+- Open PRs: none.
+- Mother's TV, weekend of 2026-11-28/29 (memory `mother-tv-install`):
+  1. developer mode on her TV;
+  2. `sdb connect`, read her DUID and Tizen version;
+  3. the owner makes a NEW distributor certificate with both DUIDs in Certificate Manager, with the SAME author certificate (password in `~/.kubeplayer/certificat.txt`, never shown in the conversation);
+  4. repackage and install;
+  5. she types her own Xtream credentials.
+- Browser dev view of the real account: it needs the relay `node tools/xtream-relay.mjs --port 8790` (LES-20261126-001), the static server (`scratchpad/serve.mjs` on 8781) and, for tests, the mock on 8780. All three die with the Claude Code session.
+- Offered, not asked yet:
+  - a « Résumé indisponible » message when a fiche's info fails;
+  - a Chaînes row in Favoris;
+  - a small key hint on the live banner for the mother.
+- Older open questions:
   - remove the hero kicker « arrivé aujourd'hui »?
   - put the fake 10/10 titles after the real ratings in the Note sort?
-- User knowledge store: `LES-20261120-001` and `-002` sit in `needs-review` from another session's stale curation (its own note counts 37 and 38 words, under 40). The user has not yet said whether to put them back to `active`.
+  - add a LICENSE?
+  - put `LES-20261120-001` and `-002` back to `active`?
 
 ## Active Autopilot
 - Goal: none
 
 ## Next concrete step
-Ask the user what they want next. The Info-key question for « marquer comme vu » is the oldest open one.
+When the owner says they are in front of the TV, `sdb connect 192.168.0.191` and install `7e4fa9c` (or later) with the recipe above.
