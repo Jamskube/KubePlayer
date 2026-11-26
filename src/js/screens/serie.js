@@ -15,7 +15,7 @@ KP.screens.serie = function (it) {
     '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer tint" aria-hidden="true"></div>' +
     '<section class="sheet"><span class="c2 kicker">Série</span><h1>' + esc(n.title) + '</h1><div class="c2 meta"></div>' +
     '<p class="c2 plot"></p><div class="acts"></div></section>' +
-    '<div class="seasons"><div class="sclip"><div class="chiprow"></div></div><span class="c3 shint">Info : marquer comme vu</span></div>' +
+    '<div class="seasons"><div class="sclip"><div class="chiprow"></div></div><span class="c3 shint">OK maintenu : marquer comme vu</span></div>' +
     // Grey episodes until get_series_info answers.
     '<div class="eps"><div class="eprow">' + KP.glassCat.skelRow(4, '<div class="ep"><span class="thumb kp-skel"></span></div>') + '</div></div>' +
     '<p class="c2 none" hidden></p><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>';
@@ -120,7 +120,7 @@ KP.screens.serie = function (it) {
     var a = zone === 'acts' && acts[actIdx];
     $('.shint').textContent = zone === 'plot' || zone === 'epsum' ? 'OK : lire tout le résumé' : a && a.label ? a.label :
       zone === 'acts' ? (KP.synopsis.cut($('.plot')) ? '▲ : lire tout le résumé' : '') :
-      zone === 'eps' && epCut() ? '▼ : lire tout le résumé' : zone === 'eps' || zone === 'seasons' ? 'Info : marquer comme vu' : '';
+      zone === 'eps' && epCut() ? '▼ : lire tout le résumé' : zone === 'eps' || zone === 'seasons' ? 'OK maintenu : marquer comme vu' : '';
   }
 
   function play(e, from) {
@@ -141,7 +141,8 @@ KP.screens.serie = function (it) {
     A.toast(later ? 'Ajoutée à « À voir » : retrouvez-la dans Découvrir' : 'Retirée de « À voir »');
   }
 
-  // Info on an episode or a season: mark it, everything up to it, or the whole season, watched or not.
+  // OK held (or Info, on a remote that has it) on an episode or a season: mark it, everything up to it, or the
+  // whole season, watched or not. The owner's remote has no Info key (LES-20261125-003).
   function openMenu() {
     var e = zone === 'eps' ? eps[epIdx] : null, season = seasons[zone === 'eps' ? sIdx : sFocus], all = (byS[season] || []).map(C.epKey);
     var seasonSeen = all.length && all.every(function (k) { return seen[k]; });
@@ -220,6 +221,9 @@ KP.screens.serie = function (it) {
     });
   }
 
+  // On an episode or a season, OK acts on its keyup (a tap) or opens the marking menu once held.
+  var okHold = KP.catlib.holdOk(function () { keyNow('enter'); }, function () { if (!menu) openMenu(); });
+
   return {
     el: el,
     enter: function () {
@@ -240,53 +244,61 @@ KP.screens.serie = function (it) {
       if (reader) { reader.close(); reader = null; }
     },
     key: function (act) {
-      if (menu) { if (!menu.key(act)) menu = null; return true; }
-      if (reader) { if (!reader.key(act)) reader = null; return true; }
-      if (zone === 'below') {
-        if (!extras.rows().key(act)) { zone = 'eps'; paint(); }
-        return true;
-      }
-      if (act === 'back') { if (zone !== 'acts') { zone = 'acts'; paint(); return true; } return false; }
-      if (act === 'info' && (zone === 'eps' || zone === 'seasons') && seasons.length) { openMenu(); return true; }
-      if (zone === 'plot') {
-        if (act === 'enter') reader = KP.synopsis.open(el, 'Résumé', n.title, $('.plot').textContent);
-        else if (act === 'down') zone = 'acts';
-      } else if (zone === 'acts') {
-        if (act === 'left') actIdx = Math.max(0, actIdx - 1);
-        else if (act === 'right') actIdx = Math.min(acts.length - 1, actIdx + 1);
-        else if (act === 'up' && KP.synopsis.cut($('.plot'))) zone = 'plot';
-        else if (act === 'down' && seasons.length) { zone = 'seasons'; sFocus = sIdx; }
-        else if (act === 'enter' && acts[actIdx]) acts[actIdx].run();
-      } else if (zone === 'epsum') {
-        // ◀ ▶ read on through the episodes while their summary is cut; one that shows whole hands back the card.
-        if (act === 'left' || act === 'right') {
-          epIdx = act === 'left' ? Math.max(0, epIdx - 1) : Math.min(eps.length - 1, epIdx + 1);
-          if (!epCut()) zone = 'eps';
-        } else if (act === 'up') zone = 'eps';
-        else if (act === 'down' && extras.has()) { zone = 'below'; paint(); extras.rows().enter(); return true; }
-        else if (act === 'enter') openEp();
-      } else if (zone === 'seasons') {
-        if (act === 'left') sFocus = Math.max(0, sFocus - 1);
-        else if (act === 'right') sFocus = Math.min(seasons.length - 1, sFocus + 1);
-        else if (act === 'up') zone = 'acts';
-        if (sFocus !== sIdx && (act === 'left' || act === 'right' || act === 'enter')) {
-          sIdx = sFocus;
-          epIdx = 0;
-          clearTimeout(epsTimer);
-          epsTimer = setTimeout(function () { epsTimer = null; buildEps(); paint(); }, EPS_REST_MS);
-        }
-        if (act === 'down' || act === 'enter') epsNow();
-        if ((act === 'down' || act === 'enter') && eps.length) zone = 'eps';
-      } else {
-        if (act === 'left') epIdx = Math.max(0, epIdx - 1);
-        else if (act === 'right') epIdx = Math.min(eps.length - 1, epIdx + 1);
-        else if (act === 'up') { zone = 'seasons'; sFocus = sIdx; }
-        else if (act === 'down' && epCut()) zone = 'epsum';
-        else if (act === 'down' && extras.has()) { zone = 'below'; paint(); extras.rows().enter(); return true; }
-        else if (act === 'enter' && eps[epIdx]) { var r = resumes[eps[epIdx].id]; play(eps[epIdx], r ? r.pos : 0); }
-      }
-      paint();
+      // The repeats of a held OK: swallowed until its keyup, so they never pick a row of the menu it opened.
+      if (act === 'enter' && okHold.held()) return true;
+      if (act === 'enter' && !menu && !reader && (zone === 'eps' || zone === 'seasons') && seasons.length) { okHold.press(); return true; }
+      return keyNow(act);
+    },
+    release: function (act) { if (act === 'enter') okHold.release(); }
+  };
+
+  function keyNow(act) {
+    if (menu) { if (!menu.key(act)) menu = null; return true; }
+    if (reader) { if (!reader.key(act)) reader = null; return true; }
+    if (zone === 'below') {
+      if (!extras.rows().key(act)) { zone = 'eps'; paint(); }
       return true;
     }
-  };
+    if (act === 'back') { if (zone !== 'acts') { zone = 'acts'; paint(); return true; } return false; }
+    if (act === 'info' && (zone === 'eps' || zone === 'seasons') && seasons.length) { openMenu(); return true; }
+    if (zone === 'plot') {
+      if (act === 'enter') reader = KP.synopsis.open(el, 'Résumé', n.title, $('.plot').textContent);
+      else if (act === 'down') zone = 'acts';
+    } else if (zone === 'acts') {
+      if (act === 'left') actIdx = Math.max(0, actIdx - 1);
+      else if (act === 'right') actIdx = Math.min(acts.length - 1, actIdx + 1);
+      else if (act === 'up' && KP.synopsis.cut($('.plot'))) zone = 'plot';
+      else if (act === 'down' && seasons.length) { zone = 'seasons'; sFocus = sIdx; }
+      else if (act === 'enter' && acts[actIdx]) acts[actIdx].run();
+    } else if (zone === 'epsum') {
+      // ◀ ▶ read on through the episodes while their summary is cut; one that shows whole hands back the card.
+      if (act === 'left' || act === 'right') {
+        epIdx = act === 'left' ? Math.max(0, epIdx - 1) : Math.min(eps.length - 1, epIdx + 1);
+        if (!epCut()) zone = 'eps';
+      } else if (act === 'up') zone = 'eps';
+      else if (act === 'down' && extras.has()) { zone = 'below'; paint(); extras.rows().enter(); return true; }
+      else if (act === 'enter') openEp();
+    } else if (zone === 'seasons') {
+      if (act === 'left') sFocus = Math.max(0, sFocus - 1);
+      else if (act === 'right') sFocus = Math.min(seasons.length - 1, sFocus + 1);
+      else if (act === 'up') zone = 'acts';
+      if (sFocus !== sIdx && (act === 'left' || act === 'right' || act === 'enter')) {
+        sIdx = sFocus;
+        epIdx = 0;
+        clearTimeout(epsTimer);
+        epsTimer = setTimeout(function () { epsTimer = null; buildEps(); paint(); }, EPS_REST_MS);
+      }
+      if (act === 'down' || act === 'enter') epsNow();
+      if ((act === 'down' || act === 'enter') && eps.length) zone = 'eps';
+    } else {
+      if (act === 'left') epIdx = Math.max(0, epIdx - 1);
+      else if (act === 'right') epIdx = Math.min(eps.length - 1, epIdx + 1);
+      else if (act === 'up') { zone = 'seasons'; sFocus = sIdx; }
+      else if (act === 'down' && epCut()) zone = 'epsum';
+      else if (act === 'down' && extras.has()) { zone = 'below'; paint(); extras.rows().enter(); return true; }
+      else if (act === 'enter' && eps[epIdx]) { var r = resumes[eps[epIdx].id]; play(eps[epIdx], r ? r.pos : 0); }
+    }
+    paint();
+    return true;
+  }
 };
