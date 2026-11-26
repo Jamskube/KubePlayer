@@ -29,7 +29,7 @@ After install, ask the owner to:
 - read Réglages › Journal after watching.
 
 ## Open work
-- Branch: main (clean after the wrap commit). It is 13 commits ahead of `origin/main`; nothing pushed. The remote is PUBLIC: scan the added lines (`git log -p origin/main..`) for server URLs, credentials, keys and `C:\Users\<name>` paths, and push from PowerShell only when the owner asks.
+- Branch: main, clean. Nothing pushed since `760b656` (the local `origin/main` ref, 2026-11-26 10:24, not re-fetched); count with `git rev-list --count origin/main..HEAD`. The remote is PUBLIC: scan the added lines (`git log -p origin/main..`) for server URLs, credentials, keys and `C:\Users\<name>` paths, and push from PowerShell only when the owner asks.
 - Open PRs: none.
 - Mother's TV, weekend of 2026-11-28/29 (memory `mother-tv-install`):
   1. developer mode on her TV;
