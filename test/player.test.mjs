@@ -278,10 +278,10 @@ test('stream info: avplay extra_info strings parsed, bandwidth read, missing fie
   av.getStreamingProperty = (p) => (p === 'CURRENT_BANDWIDTH' ? '5000000' : '');
   player.open('V');
   av.listener.onbufferingprogress(60);
-  assert.deepEqual(JSON.parse(JSON.stringify(player.streamInfo())), { w: 1920, h: 1080, codec: 'H264', bitrate: 477000, audio: 'AAC', bandwidth: '5000000', buffer: { pct: 60 }, rebuffers: 0, reconnects: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(player.streamInfo())), { w: 1920, h: 1080, codec: 'H264', bitrate: 477000, audio: 'AAC', bandwidth: '5000000', buffer: { pct: 60 }, rebuffers: 0, reconnects: 0, net: '' });
   delete av.getStreamingProperty;
   av.getCurrentStreamInfo = () => { throw new Error('closed'); };
-  assert.deepEqual(JSON.parse(JSON.stringify(player.streamInfo())), { w: 0, h: 0, codec: '', bitrate: 0, audio: '', bandwidth: '', buffer: { pct: 60 }, rebuffers: 0, reconnects: 0 });
+  assert.deepEqual(JSON.parse(JSON.stringify(player.streamInfo())), { w: 0, h: 0, codec: '', bitrate: 0, audio: '', bandwidth: '', buffer: { pct: 60 }, rebuffers: 0, reconnects: 0, net: '' });
   assert.equal(player.subtitleOffset(500), false, 'no setSubtitlePosition: reported, not thrown');
   av.setSubtitlePosition = (ms) => { av.subPos = ms; };
   assert.equal(player.subtitleOffset(-500), true);
@@ -552,5 +552,292 @@ test('setRect moves the playing picture, and a zap still waiting opens in the ne
   t.mock.timers.tick(300);
   assert.equal(av.opened.at(-1), 'http://x/live/u/p/2.ts');
   assert.deepEqual(av.rects.at(-1), [864, 208, 960, 540]);
+  player.stop();
+});
+
+// The watch screen's stream: opts.persist. clock stands in for Date.now(), net for the TV's link to its router.
+function setupHeld(extra = {}) {
+  const clock = { t: 1e12 }, net = { up: true, type: 1, level: 4 }, lines = [];
+  const KP = load(['player.js'], {
+    Date: { now: () => clock.t },
+    webapis: { network: { isConnectedToGateway: () => net.up, getActiveConnectionType: () => net.type, getWiFiSignalStrengthLevel: () => net.level } },
+    ...extra
+  });
+  KP.errlog = { record: (l) => lines.push(l) };
+  const av = fakeAvplay(), events = [], seeks = [];
+  av.seekTo = (ms) => seeks.push(ms);
+  KP.player.use(av);
+  ['error', 'reconnect', 'suspend'].forEach((e) => KP.player.on(e, (d) => events.push([e, d])));
+  return { player: KP.player, av, events, seeks, clock, net, lines };
+}
+const count = (events, name) => events.filter((e) => e[0] === name).length;
+const copy = (v) => JSON.parse(JSON.stringify(v));
+
+test('persist: the tries spent, the stream is asked again every 30 s and at once on retry(), never given up', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av, events } = setupHeld();
+  const ko = () => av.prepares.at(-1).ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  player.open('L', { retries: 1, persist: true });
+  ko();
+  t.mock.timers.tick(2000);
+  ko();
+  assert.equal(count(events, 'error'), 0, 'no error: the viewer is not thrown out');
+  assert.equal(copy(events.at(-1)[1]).slow, true);
+  t.mock.timers.tick(29999);
+  assert.equal(av.opened.length, 2, 'the slow try waits 30 s');
+  t.mock.timers.tick(1);
+  assert.equal(av.opened.length, 3);
+  ko();
+  player.retry();
+  assert.equal(av.opened.length, 4, 'OK asks again now');
+  av.prepares.at(-1).ok();
+  for (let i = 0; i < 31; i++) { av.pos += 1000; t.mock.timers.tick(1000); }
+  assert.equal(av.opened.length, 4, 'the try it replaced does not fire');
+  player.retry();
+  assert.equal(av.opened.length, 4, 'nothing to retry while it plays');
+  assert.equal(av.maxOpen, 1);
+  player.stop();
+  // Witness: without persist the same failures end in an error, as before.
+  const w = setupHeld();
+  w.player.open('L', { retries: 1 });
+  w.av.prepares[0].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  t.mock.timers.tick(2000);
+  w.av.prepares[1].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  assert.equal(count(w.events, 'error'), 1);
+});
+
+test('persist: off the network no try is spent, the stream opens when the link is back, and after 30 s anyway', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av, events, net } = setupHeld();
+  player.open('L', { retries: 2, persist: true });
+  av.prepares[0].ok();
+  net.up = false;
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.deepEqual(copy(events.at(-1)[1]), { n: 0, max: 2, slow: false, offline: true });
+  // One second at a time: a single long tick() runs a chain of timeouts only once.
+  const wait = (s) => { for (let i = 0; i < s; i++) t.mock.timers.tick(1000); };
+  wait(21);
+  assert.equal(av.opened.length, 1, 'nothing opens into a dead link');
+  net.up = true;
+  wait(2);
+  assert.equal(av.opened.length, 2, 'opened within 2 s of the link coming back');
+  av.prepares[1].ok();
+  // A TV that says "off" for ever while the stream would answer.
+  net.up = false;
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  wait(29);
+  assert.equal(av.opened.length, 2);
+  wait(1);
+  assert.equal(av.opened.length, 3, 'tried anyway after 30 s');
+  av.prepares[2].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  assert.equal(copy(events.at(-1)[1]).n, 0, 'still no try spent');
+  assert.equal(count(events, 'error'), 0);
+  player.stop();
+  // Witness: the Direct preview (no persist) does not wait for the network, it counts its tries.
+  const w = setupHeld();
+  w.net.up = false;
+  w.player.open('L', { retries: 1 });
+  w.av.prepares[0].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  assert.deepEqual(copy(w.events.at(-1)[1]), { n: 1, max: 1, slow: false, offline: false });
+  w.player.stop();
+});
+
+test('a stream that has shown pictures is retried whatever avplay says; one that never played is not', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av, events } = setupHeld();
+  player.open('V', { seekable: true, retries: 2 });
+  av.prepares[0].ok();
+  av.pos = 900000;
+  for (let i = 0; i < 5; i++) { av.pos += 1000; t.mock.timers.tick(1000); }
+  av.listener.onerror('PLAYER_ERROR_NOT_SUPPORTED_FILE');
+  assert.equal(count(events, 'error'), 0, 'fifteen minutes in, it is a cut, not a format');
+  t.mock.timers.tick(2000);
+  assert.equal(av.opened.length, 2);
+  av.prepares[1].ko({ name: 'PLAYER_ERROR_GENEREIC' });
+  assert.equal(count(events, 'error'), 0, 'the reopen of a film that played is retried too');
+  // A resumed film: the playhead jumps once, from 0 to where it resumes, and nothing has been shown yet.
+  player.open('W', { seekable: true, start: 600000, retries: 2 });
+  av.prepares.at(-1).ok();
+  av.pos = 0;
+  t.mock.timers.tick(1000);
+  av.pos = 600000;
+  t.mock.timers.tick(1000);
+  av.listener.oncurrentplaytime(600000);
+  av.listener.onerror('PLAYER_ERROR_NOT_SUPPORTED_FILE');
+  assert.equal(count(events, 'error'), 1, 'a seek that lands is not a picture: the format error is told');
+});
+
+test('persist(false) reaches a channel change still waiting: back in the preview it does not hold on for ever', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av, events } = setupHeld();
+  player.open('L1', { retries: 1 });
+  av.prepares[0].ok();
+  player.persist(true);
+  player.zap('L2', { retries: 1, persist: true });
+  player.persist(false);
+  t.mock.timers.tick(300);
+  av.prepares[1].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  t.mock.timers.tick(2000);
+  av.prepares[2].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  assert.equal(count(events, 'error'), 1, 'the preview gives up and says so');
+});
+
+test('soft repair: a film frozen 8 s is asked for again in place; the reopen only comes if nothing moves', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const play = (h, n) => { for (let i = 0; i < n; i++) { h.av.pos += 1000; t.mock.timers.tick(1000); } };
+  const h = setupHeld();
+  h.player.open('V', { seekable: true, soft: true, retries: 1 });
+  h.av.prepares[0].ok();
+  h.av.pos = 60000;
+  play(h, 5);
+  t.mock.timers.tick(7000);
+  assert.deepEqual(h.seeks, [], 'not before 8 s');
+  t.mock.timers.tick(1000);
+  assert.deepEqual(h.seeks, [65000], 'the same place, asked again');
+  assert.equal(h.av.live, 1, 'the stream stays open: the picture stays on screen');
+  play(h, 4);
+  assert.equal(h.av.opened.length, 1, 'it moved again: no reopen');
+  assert.ok(h.lines.some((l) => /réparé sans réouverture/.test(l)), 'the journal says which repair worked');
+  t.mock.timers.tick(14000);
+  assert.deepEqual(h.seeks, [65000], 'one soft repair until the film has played 10 s in a row');
+  t.mock.timers.tick(1000);
+  assert.equal(h.av.live, 0, 'frozen again: the reopen at 15 s, as before');
+  assert.ok(!h.lines.some((l) => /sans effet/.test(l)), 'the repair that worked is not written off as useless');
+  h.player.stop();
+  // A soft try that changes nothing: avplay answers the seek with a refill, whose 30 s must not delay the reopen.
+  const n = setupHeld();
+  n.player.open('V', { seekable: true, soft: true, retries: 1 });
+  n.av.prepares[0].ok();
+  play(n, 5);
+  t.mock.timers.tick(8000);
+  assert.equal(n.seeks.length, 1);
+  n.av.listener.onbufferingstart();
+  t.mock.timers.tick(11000);
+  assert.equal(n.av.live, 1, '12 s are given to the soft try');
+  t.mock.timers.tick(1000);
+  assert.equal(n.av.live, 0, 'then the reopen, 20 s after the freeze and not 30');
+  assert.ok(n.lines.some((l) => /flux redemandé sans effet/.test(l)));
+  n.player.stop();
+  // Witnesses: live or replay (no opts.soft) is never seeked; a film that has not moved yet neither.
+  const w = setupHeld();
+  w.player.open('L', { retries: 1 });
+  w.av.prepares[0].ok();
+  play(w, 5);
+  t.mock.timers.tick(14000);
+  assert.deepEqual(w.seeks, []);
+  w.player.stop();
+  const f = setupHeld();
+  f.player.open('V', { seekable: true, soft: true, retries: 1 });
+  f.av.prepares[0].ok();
+  t.mock.timers.tick(14000);
+  assert.deepEqual(f.seeks, [], 'an opening that has shown nothing is left to its own seek');
+  f.player.stop();
+});
+
+test('refill: a percentage that moves is not a frozen picture; 90 s of it is', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av, seeks, lines } = setupHeld();
+  player.open('V', { seekable: true, soft: true, retries: 1 });
+  av.prepares[0].ok();
+  for (let i = 0; i < 5; i++) { av.pos += 1000; t.mock.timers.tick(1000); }
+  av.listener.onbufferingstart();
+  for (let i = 1; i <= 89; i++) { av.listener.onbufferingprogress(i); t.mock.timers.tick(1000); }
+  assert.equal(av.live, 1, 'slow but alive: left alone well past 30 s');
+  assert.deepEqual(seeks, [], 'and not seeked: that would throw away what it has loaded');
+  av.listener.onbufferingprogress(90);
+  t.mock.timers.tick(1000);
+  assert.equal(av.live, 0, 'a refill that takes 90 s is reopened');
+  assert.ok(lines.some((l) => /tampon trop lent/.test(l)));
+  player.stop();
+  // Witness: live keeps its 30 s, a reopen being also what brings it back to the live edge.
+  const w = setupHeld();
+  w.player.open('L', { retries: 1 });
+  w.av.prepares[0].ok();
+  for (let i = 0; i < 5; i++) { w.av.pos += 1000; t.mock.timers.tick(1000); }
+  w.av.listener.onbufferingstart();
+  for (let i = 1; i <= 30; i++) { w.av.listener.onbufferingprogress(i); t.mock.timers.tick(1000); }
+  assert.equal(w.av.live, 0);
+  w.player.stop();
+});
+
+test('long pause: a film paused 5 min is asked for again in place on resume; a short pause is not', () => {
+  const h = setupHeld();
+  h.player.open('V', { seekable: true, soft: true });
+  h.av.prepares[0].ok();
+  h.av.pos = 1200000;
+  h.player.pause();
+  h.clock.t += 299000;
+  h.player.resume();
+  assert.deepEqual(h.seeks, [], 'under 5 min: plain resume');
+  h.player.pause();
+  h.clock.t += 300000;
+  const plays = h.av.playCalls;
+  h.player.resume();
+  assert.equal(h.av.playCalls, plays + 1);
+  assert.deepEqual(h.seeks, [1200000]);
+  assert.ok(h.lines.some((l) => /reprise après 5 min de pause/.test(l)));
+  h.player.stop();
+  const w = setupHeld();
+  w.player.open('R', { seekable: true });
+  w.av.prepares[0].ok();
+  w.player.pause();
+  w.clock.t += 3600000;
+  w.player.resume();
+  assert.deepEqual(w.seeks, [], 'a replay (no opts.soft) is never seeked in place');
+  w.player.stop();
+});
+
+test('journal: refills of 3 s and more with their length, the network beside every line; suspend is announced first', () => {
+  const { player, av, events, clock, net, lines } = setupHeld();
+  player.open('L');
+  av.prepares[0].ok();
+  av.listener.onbufferingstart();
+  clock.t += 2900;
+  av.listener.onbufferingcomplete();
+  assert.deepEqual(lines, [], 'a blink is not written');
+  av.listener.onbufferingstart();
+  clock.t += 7400;
+  av.listener.onbufferingcomplete();
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].includes('rechargement de 7 s'));
+  assert.ok(lines[0].includes('Wi-Fi 4/5'));
+  assert.equal(player.streamInfo().net, 'Wi-Fi 4/5');
+  net.type = 3;
+  assert.equal(player.streamInfo().net, 'câble');
+  av.suspend = () => { av.suspendedAfter = count(events, 'suspend'); };
+  player.suspend();
+  assert.equal(av.suspendedAfter, 1, 'the position can still be read when the screen is told');
+  player.stop();
+});
+
+test('resolve: a reconnection that cannot ask does not mark the host as one without redirect', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { X, reqs } = fakeXhr();
+  const { player, av } = setupHeld({ XMLHttpRequest: X });
+  player.open('http://panel:8080/movie/u/p/1.mkv', { seekable: true, resolve: true, persist: true });
+  reqs[0].answer('http://cdn7:80/movie/tok1/1.mkv');
+  av.prepares[0].ok();
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  t.mock.timers.tick(2000);
+  reqs[1].onerror();
+  assert.equal(av.opened.at(-1), 'http://panel:8080/movie/u/p/1.mkv', 'the panel URL meanwhile');
+  player.open('http://panel:8080/movie/u/p/2.mkv', { seekable: true, resolve: true });
+  assert.equal(reqs.length, 3, 'the next film still asks for its redirect');
+  player.stop();
+});
+
+test('restore: a try still waiting from a cut during the sleep does not reopen over the stream restore() opened', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av } = setupHeld();
+  player.open('L', { retries: 3, persist: true });
+  av.prepares[0].ok();
+  player.suspend();
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  av.restore = () => { throw new Error('InvalidStateError'); };
+  player.restore();
+  assert.equal(av.opened.length, 2, 'the TV wakes: reopened at once');
+  t.mock.timers.tick(2000);
+  assert.equal(av.opened.length, 2, 'and not a second time by the try that was waiting');
+  assert.equal(av.maxOpen, 1);
   player.stop();
 });

@@ -65,19 +65,22 @@ KP.screens.watch = function (arg) {
   // buffering stamps for "Flux en retard"; idsP: the title's TMDB ids, memoised; extSub: the OpenSubtitles file
   // in use (path or blob URL) and osList its search state (null: not asked, 'busy', or the results).
   var livePaused = 0, lateAt = [], lateWarned = false, idsP = null, extSub = null, extSubId = null, osList = null, osLeft = null, imageToast = false;
-  var osGen = 0, keptAudio = null;
+  var osGen = 0, keptAudio = null, lost = false;
   var simklOn = !!(S.simklClient && S.simklToken) && !live && !replay;
 
   function fitKey() { return arg.kind === 'episode' ? 'series:' + arg.seriesId : (replay ? 'live' : arg.kind) + ':' + arg.id; }
   function popts(o, u) {
     o.rect = FULL;
     // Otherwise the player's own count: 6 for live (about a minute), 3 for a film or an episode.
-    if (S.reconnect === false) o.retries = 0;
+    // Unless reconnection is off, the stream is held on to for as long as the viewer stays (player.js SLOW_MS).
+    if (S.reconnect === false) o.retries = 0; else o.persist = true;
     // Films and episodes: the larger reserve (Réglages › Lecture), and the panel's redirect followed before
     // avplay opens (avplay is reported to freeze on a 302 while playing).
     if (!live && !replay) {
       if (S.vodBuffer === 'large') o.buffer = { play: 10, resume: 30 };
       o.resolve = true;
+      // A file served with ranges: a frozen picture is first repaired by asking for the same place again.
+      o.soft = true;
     }
     o.adaptive = L.adaptiveInfo(u, S.qualityCap);
     if (extSub && !live && !replay) o.subtitlePath = extSub;
@@ -191,6 +194,7 @@ KP.screens.watch = function (arg) {
   function opening() {
     wait.textContent = 'Chargement…';
     langDone = false;
+    lost = false;
   }
   function openStream(u, o) {
     if (left || locked()) return;
@@ -365,7 +369,14 @@ KP.screens.watch = function (arg) {
   function saveResume() {
     if (live || replay || ended) return;
     var p = P.position(), d = P.duration();
-    if (p > 0) record(p, d);
+    if (p > 0) { savedAt = Date.now(); record(p, d); }
+  }
+  // While it plays too, and when the TV goes off: a power cut, or a stream lost for good (the player is closed by
+  // then and has no position left to give), costs SAVE_MS of the film at most.
+  var SAVE_MS = 30000, savedAt = Date.now();
+  // Only a position worth resuming: passing over the last minutes while searching must not mark the title watched.
+  function saveSoon() {
+    if (Date.now() - savedAt >= SAVE_MS && P.state() === 'playing' && KP.db.resumeDecision(P.position(), P.duration()) === 'save') saveResume();
   }
   // Watched to the end (pos = dur counts as watched): it leaves Reprendre, and its series points at the next episode.
   function finish() {
@@ -576,6 +587,7 @@ KP.screens.watch = function (arg) {
       ['Débit', i.bitrate ? String(Math.round(i.bitrate / 100000) / 10).replace('.', ',') + ' Mbit/s' : no],
       ['Bande passante', i.bandwidth || no],
       ['Mémoire tampon', !i.buffer ? no : i.buffer.ms != null ? String(Math.round(i.buffer.ms / 100) / 10).replace('.', ',') + ' s' : i.buffer.pct + ' %'],
+      ['Réseau', i.net || no],
       ['Coupures', i.rebuffers + ' rechargement' + (i.rebuffers > 1 ? 's' : '') + ' · ' + i.reconnects + ' reconnexion' + (i.reconnects > 1 ? 's' : '')]
     ];
     return '<h3>Infos du flux</h3>' + lines.map(function (l) { return '<p><span class="c3">' + l[0] + '</span><span>' + esc(l[1]) + '</span></p>'; }).join('');
@@ -865,6 +877,7 @@ KP.screens.watch = function (arg) {
   function key(act) {
     if (!ask.hidden) { stillHere(); return true; }
     if (act === 'stop') { A.back(); return true; }
+    if (lost && act === 'enter') { wait.textContent = 'Reconnexion…'; P.retry(); return true; }
     // The card answers OK; any other key dismisses it and, while the episode still plays, acts as usual.
     if (upState === 'on') {
       if (act === 'enter') { playEpisode(nextEp); return true; }
@@ -967,6 +980,7 @@ KP.screens.watch = function (arg) {
     if (locked()) { arg.keep = null; A.back(); return; }
     if (arg.keep && P.state() !== 'idle') {
       P.setRect(FULL);
+      P.persist(S.reconnect !== false);
       wait.hidden = P.state() !== 'opening' && P.state() !== 'buffering';
       langDone = true;
       if (live && P.state() === 'playing') recordSoon();
@@ -990,6 +1004,8 @@ KP.screens.watch = function (arg) {
       document.addEventListener('keydown', rawKey);
       offs.push(P.on('state', function (s) {
         wait.hidden = s !== 'opening' && s !== 'buffering';
+        // A reopen can land paused, or fail for good: OK is the screen's again as soon as nothing is being asked for.
+        if (s !== 'opening') lost = false;
         if (s === 'playing') {
           target = -1;
           wait.textContent = 'Chargement…';
@@ -1007,12 +1023,17 @@ KP.screens.watch = function (arg) {
         var a = L.activeAudio(P.getTracks());
         if (a != null) keptAudio = a;
         langDone = false;
-        wait.textContent = 'Reconnexion… (' + r.n + '/' + r.max + ')';
+        // Tries spent, or the TV off its network: the stream is still asked for, and OK asks at once.
+        lost = r.slow || r.offline;
+        wait.textContent = r.offline ? 'Le téléviseur n’est plus relié au réseau. La lecture reprendra dès son retour.' :
+          r.slow ? 'Le flux ne répond pas. Nouvel essai toutes les 30 secondes · OK : réessayer · Retour : quitter' : 'Reconnexion… (' + r.n + '/' + r.max + ')';
         wait.hidden = false;
       }));
+      offs.push(P.on('suspend', saveResume));
       offs.push(P.on('time', function (ms) {
         var p = (replay ? rBase : 0) + ms;
         if (target >= 0 && Math.abs(p - target) < 3000) target = -1;
+        saveSoon();
         if (!live && osd.classList.contains('on')) paint();
         checkSkip(p);
         if (nextEp && upState === '' && S.autoNext !== false && KP.db.resumeDecision(ms, P.duration()) === 'remove') showUpNext();
@@ -1071,7 +1092,7 @@ KP.screens.watch = function (arg) {
       P.setFit(A.settings().fit || 'auto');
       // After setFit: the frame is the last thing the TV is told, so a display mode applied while playing cannot
       // leave the kept preview stream drawn full screen behind the Direct preview.
-      if (arg.keep) P.setRect(arg.keep);
+      if (arg.keep) { P.setRect(arg.keep); P.persist(false); }
       offs.forEach(function (off) { off(); });
       offs = [];
       document.removeEventListener('keydown', rawKey);
