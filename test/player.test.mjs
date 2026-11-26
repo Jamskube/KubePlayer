@@ -6,14 +6,14 @@ import { load } from './load.mjs';
 // and refuses to open while one is still open, as a one-connection provider would.
 function fakeAvplay() {
   const f = {
-    st: 'NONE', live: 0, maxOpen: 0, opened: [], pos: 0, listener: null, prepares: [], playCalls: 0, methods: [], refuse: null,
+    st: 'NONE', live: 0, maxOpen: 0, opened: [], pos: 0, listener: null, prepares: [], playCalls: 0, methods: [], refuse: null, rects: [],
     setDisplayMethod(m) { if (m === f.refuse) throw new Error('TypeMismatchError'); f.methods.push(m); },
     getState: () => f.st,
     open(url) {
       if (f.st !== 'NONE') throw new Error('second stream opened while one is open');
       f.st = 'IDLE'; f.live++; f.maxOpen = Math.max(f.maxOpen, f.live); f.opened.push(url);
     },
-    setDisplayRect() {},
+    setDisplayRect(x, y, w, h) { f.rects.push([x, y, w, h]); },
     setListener(l) { f.listener = l; },
     prepareAsync(ok, ko) { f.prepares.push({ ok: () => { f.st = 'READY'; ok(); }, ko }); },
     play() { f.st = 'PLAYING'; f.playCalls++; },
@@ -535,5 +535,22 @@ test('opts.paused: a stream reopened under a paused picture waits paused instead
   player.open('W', { start: 0 });
   av.prepares[1].ok();
   assert.equal(player.state(), 'playing', 'the next open plays as usual');
+  player.stop();
+});
+
+test('setRect moves the playing picture, and a zap still waiting opens in the new frame', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av } = setup();
+  const FULL = { x: 0, y: 0, w: 1920, h: 1080 }, PREVIEW = { x: 864, y: 208, w: 960, h: 540 };
+  player.open('http://x/live/u/p/1.ts', { rect: PREVIEW });
+  av.prepares[0].ok();
+  player.setRect(FULL);
+  assert.deepEqual(av.rects.at(-1), [0, 0, 1920, 1080]);
+  // Full screen, a channel key, then Back before ZAP_MS: the new channel belongs in the preview.
+  player.zap('http://x/live/u/p/2.ts', { rect: FULL });
+  player.setRect(PREVIEW);
+  t.mock.timers.tick(300);
+  assert.equal(av.opened.at(-1), 'http://x/live/u/p/2.ts');
+  assert.deepEqual(av.rects.at(-1), [864, 208, 960, 540]);
   player.stop();
 });

@@ -1063,12 +1063,15 @@ KP.screens.watch = function (arg) {
       clearTimeout(recTimer);
       if (!ended) scrobble('stop');
       saveResume();
-      if (arg.keep) P.setRect(arg.keep); else P.stop();
+      if (!arg.keep) P.stop();
       osGen++;
       dropSub(extSub);
       extSub = extSubId = null;
       // The next stream takes the default format again unless it has its own.
       P.setFit(A.settings().fit || 'auto');
+      // After setFit: the frame is the last thing the TV is told, so a display mode applied while playing cannot
+      // leave the kept preview stream drawn full screen behind the Direct preview.
+      if (arg.keep) P.setRect(arg.keep);
       offs.forEach(function (off) { off(); });
       offs = [];
       document.removeEventListener('keydown', rawKey);

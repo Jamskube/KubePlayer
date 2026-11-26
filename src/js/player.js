@@ -21,7 +21,7 @@ KP.player = (function () {
   var av = null, gen = 0, url = null, opts = {}, state = 'idle';
   // tries: reconnections spent since the stream last played GOOD_MS in a row; lastGood: the last position reported.
   var GOOD_MS = 10000;
-  var listeners = {}, zapTimer = null, watch = null, lastPos = -1, stillMs = 0, goodMs = 0, tries = 0, suspended = false;
+  var listeners = {}, zapTimer = null, zapOpts = null, watch = null, lastPos = -1, stillMs = 0, goodMs = 0, tries = 0, suspended = false;
   var retryTimer = null, lastGood = 0, buffered = -1, holdPaused = false;
   // Counters for "Infos du flux", since the last open(): rebuffers, reconnections; openedAt for the log.
   var stats = { rebuffers: 0, reconnects: 0 }, openedAt = 0;
@@ -344,13 +344,18 @@ KP.player = (function () {
   // Channel keys: only the last request inside ZAP_MS opens; the current stream plays until then.
   function zap(u, o) {
     clearTimeout(zapTimer);
-    zapTimer = setTimeout(function () { open(u, o); }, ZAP_MS);
+    zapOpts = o || {};
+    zapTimer = setTimeout(function () { open(u, zapOpts); }, ZAP_MS);
   }
 
   // Moves the picture without reopening the stream: the Direct preview going full screen and back.
   function setRect(r) {
     opts.rect = r;
-    try { if (av) av.setDisplayRect(r.x, r.y, r.w, r.h); } catch (e) { /* not open yet: start() applies opts.rect */ }
+    // A channel change still waiting out ZAP_MS opens where the picture is now, not where it was when asked:
+    // Back pressed right after a zap in full screen would otherwise open the new channel full screen behind the preview.
+    if (zapTimer && zapOpts) zapOpts.rect = r;
+    if (!av || state === 'idle') return;
+    try { av.setDisplayRect(r.x, r.y, r.w, r.h); } catch (e) { note('cadre refusé (' + r.w + '×' + r.h + ') : ' + (e && (e.name || e.message))); }
   }
 
   function stop() {
