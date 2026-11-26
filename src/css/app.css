@@ -148,13 +148,13 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .ri{position:relative;width:64px;height:64px;border-radius:32px;display:flex;align-items:center;justify-content:center;color:#c9cbd5}
 /* Réglages stands apart at the bottom; RAIL_PX in app.js copies these sizes. The rail stays centred (8 entries). */
 .rail .ri:last-child{margin-top:16px}
-/* The profile (from two profiles on): its avatar alone in the top-left corner, above the rail; focused, a white ring
-   and its name beside it, no puck. */
-.ri-who{position:absolute;top:40px;left:52px}
-.ri-who .ri-av{width:56px;height:56px;font-size:28px;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
-.ri.ri-who.focus{color:#fff}
-.ri-who.focus .ri-av{box-shadow:0 0 0 4px #fff,0 8px 24px rgba(0,0,0,.5)}
-.ri-who .rl{position:absolute;top:10px;left:80px;padding:2px 18px;border-radius:20px;background:rgba(8,9,12,.94)}
+/* The profile (from two profiles on): its avatar alone in the top-left corner, in a glass disc as wide as the rail
+   (.glass, glass.css); focused, a white ring round the disc and its name beside it in a glass pill, no puck. */
+.ri-who{position:absolute;top:28px;left:40px;width:88px;height:88px;border-radius:44px}
+.ri-who .ri-av{width:60px;height:60px;font-size:28px}
+.ri.ri-who.focus{color:#fff;background:linear-gradient(180deg,rgba(255,255,255,.10) 0%,rgba(255,255,255,.03) 100%),rgba(28,29,36,.88);
+  box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 -1px 1.5px -.5px rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.07),0 0 0 4px #fff,0 14px 36px rgba(0,0,0,.5)}
+.ri-who .rl{position:absolute;top:22px;left:108px;padding:2px 22px;border-radius:22px}
 .ri-who.focus .rl{display:block}
 .rail.open.on-who .rail-puck{opacity:0}
 .ri-av{width:40px;height:40px;flex:none;border-radius:50%;background-size:cover;background-position:50% 50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:600;color:#0d0e12}

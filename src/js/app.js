@@ -165,14 +165,14 @@ KP.app = (function () {
         var P = KP.profiles;
         btn.setAttribute('aria-label', 'Profil ' + p.name + ', changer de profil');
         btn.innerHTML = '<span class="ri-av" style="' + (p.avatar ? 'background-image:url(' + P.avatarUrl(p.avatar) + ')">' :
-          'background-color:' + P.color(p) + '">' + esc(p.name.charAt(0).toUpperCase())) + '</span><span class="rl">' + esc(p.name) + '</span>';
+          'background-color:' + P.color(p) + '">' + esc(p.name.charAt(0).toUpperCase())) + '</span><span class="rl glass">' + esc(p.name) + '</span>';
       }
       var k = items().indexOf(was);
       cur = k >= 0 ? k : Math.min(cur, items().length - 1);
     }
     // Icons only at rest; with the focus the rail widens over a dark veil and names each section. The profile sits
     // apart in the top-left corner, first in the focus order: ▲ from Recherche reaches it.
-    var html = '<div class="rail-veil" aria-hidden="true"></div><button class="ri ri-who" hidden></button>' +
+    var html = '<div class="rail-veil" aria-hidden="true"></div><button class="ri ri-who glass" hidden></button>' +
       '<nav class="rail glass" aria-label="Navigation principale"><span class="rail-puck"></span>' + RAIL.filter(function (r) { return r.id !== 'who'; }).map(function (r) {
       return '<button class="ri' + (r.id === active ? ' on' : '') + '" aria-label="' + r.label + '">' + KP.icons[r.icon] + '<span class="rl">' + r.label + '</span></button>';
     }).join('') + '</nav>';
