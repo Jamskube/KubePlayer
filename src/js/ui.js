@@ -83,7 +83,7 @@ KP.ui = (function () {
     el.classList.add('holding');
     h.timer = setTimeout(function () { h.armed = true; }, ms);
   }
-  // app.js keyup. A release may come with no matching press (a key that woke the screensaver).
+  // app.js keyup. A release may come with no matching press (its keydown went elsewhere).
   function release(act) {
     if (act !== 'enter') return;
     var h = held;

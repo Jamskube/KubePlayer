@@ -103,7 +103,7 @@ test('hold: a full fill only arms; done runs once on the OK release; a lost rele
   ui.release('enter');
   assert.equal(done, 1);
   assert.equal(ui.busy(), false);
-  ui.release('enter');                             // a release with no press (screensaver wake) is harmless
+  ui.release('enter');                             // a release with no press is harmless
   assert.equal(done, 1);
   ui.hold(el, 1200, () => done++);
   t.mock.timers.tick(1200);

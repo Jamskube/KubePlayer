@@ -54,7 +54,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/keys.js` | `KP.keys`: Tizen key codes, `registerKey`, keyboard stand-ins for Chrome |
 | `js/sys-errors.js` | `KP.errlog`: window errors and unhandled rejections kept in `errors` (30 at most), Xtream credentials and query strings masked; shown in Réglages > À propos |
 | `js/sys-backup.js` | `KP.backup`: backup and restore as JSON (Tizen Téléchargements, Chrome download/upload), secrets left out unless confirmed, restored values checked against their expected types |
-| `js/sys-boot.js` | `KP.sys`: at start, expiry warning (7 days, once a day) and "Reprendre {chaîne} ?" offer; screensaver after `screensaverMin` idle minutes |
+| `js/sys-boot.js` | `KP.sys`: at start, expiry warning (7 days, once a day) and "Reprendre {chaîne} ?" offer |
 | `js/discover.js` | `KP.discover`, pure: seeds from what the profile watches, likes or saved, TMDB recommendations merged into one ranking, its favourite categories |
 | `js/catalog-lib.js` | `KP.catlib`, pure: category sort and letter jump, watched marks, the À voir list, hidden categories, home rows (best rated, decades), TMDB id to catalogue versions; poster colour sampling (`tintOf`, memoised `posterTint`), `.kp-prog` markup, `sorts` |
 | `js/catalog-rows.js` | `KP.posterRow`, `KP.sheetRows`, `KP.sheetExtras`: poster rows under a sheet (similar titles, saga), TMDB extras of a sheet (age rating, vote) and its OMDb ratings (panel IMDb id first, else TMDB's), the Info menu `KP.catmenu`; `KP.glassCat`: poster skeletons, focused-name marquee, empty states, ambient tint, rating chips |

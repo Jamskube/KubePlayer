@@ -1,4 +1,4 @@
-// System builder: backup packing, error log redaction, expiry window, screensaver timing, key mapping, colour shortcuts.
+// System builder: backup packing, error log redaction, expiry window, key mapping, colour shortcuts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load, plain } from './load.mjs';
@@ -47,13 +47,13 @@ test('a hostile backup restores only well-typed values', () => {
   const { backup } = load(['sys-backup.js']);
   const u = plain(backup.unpack({
     app: 'KubePlayer', v: 1, at: 'yesterday',
-    settings: { autoNext: 'yes', screensaverMin: 5, subStyle: 'big', hiddenCats: [1], tmdbKey: 42, evil: { x: 1 }, langs: ['fr'], lastLive: 7 },
+    settings: { autoNext: 'yes', epgOffsetMin: 5, subStyle: 'big', hiddenCats: [1], tmdbKey: 42, evil: { x: 1 }, langs: ['fr'], lastLive: 7 },
     account: { user: 'bob', pass: { $ne: 1 }, server: 'http://s' },
     data: { recentLive: { id: 1 }, watched: { 'vod:1': 1 }, prevLive: [3], errors: [], __proto__: { polluted: 1 } },
     favs: { 'vod:1': 5, 'live:2': { id: 2 }, 'admin:1': { id: 1 }, 'vod:': { id: 0 } },
     resume: { 'vod:1': 5, 'episode:4': { pos: 1 }, 'next:9': null }
   }, { settings: {} }));
-  assert.deepEqual(u.settings, { screensaverMin: 5, langs: ['fr'], lastLive: 7 });
+  assert.deepEqual(u.settings, { epgOffsetMin: 5, langs: ['fr'], lastLive: 7 });
   assert.equal(u.account, null);
   assert.deepEqual(u.data, { watched: { 'vod:1': 1 } });
   assert.deepEqual(u.favs, { 'live:2': { id: 2 } });
@@ -128,20 +128,6 @@ test('expiry alert: within 7 days (or already expired), once per day', () => {
   assert.match(sys.expiryText(now - DAY, now), /a expiré le 23 novembre 2026/);
 });
 
-test('screensaver: after N idle minutes on a still screen only', () => {
-  const { sys } = load(['sys-boot.js']);
-  const min = 60000;
-  assert.equal(sys.saverMin({}), 10, 'default 10 min');
-  assert.equal(sys.saverMin({ screensaverMin: 0 }), 0);
-  assert.equal(sys.saverMin(null), 10);
-  assert.equal(sys.saverDue(0, 10 * min - 1, 10, 'idle'), false);
-  assert.equal(sys.saverDue(0, 10 * min, 10, 'idle'), true);
-  assert.equal(sys.saverDue(0, 10 * min, 10, 'paused'), true);
-  assert.equal(sys.saverDue(0, 99 * min, 10, 'playing'), false);
-  assert.equal(sys.saverDue(0, 99 * min, 10, 'buffering'), false);
-  assert.equal(sys.saverDue(0, 99 * min, 0, 'idle'), false, '0 = never');
-});
-
 test('last-channel offer: recentLive first, bounded scan, dropped once a key was pressed or the stack moved', async () => {
   const reads = [];
   const cats = Array.from({ length: 20 }, (_, i) => ({ id: 'c' + i }));
@@ -213,6 +199,6 @@ test('colour shortcuts open a section unless the screen uses that colour', () =>
   assert.equal(app.colorShortcut({ name: 'settings' }, 'blue'), true, 'already there: consumed, nothing opens');
   assert.equal(app.colorShortcut({ name: 'home' }, 'red'), false, 'red is never global');
   assert.equal(app.colorShortcut({ name: 'home' }, 'enter'), false);
-  assert.equal(app.setSetting('screensaverMin', 5), true);
-  assert.deepEqual(plain(app.settings()), { screensaverMin: 5 });
+  assert.equal(app.setSetting('epgOffsetMin', 5), true);
+  assert.deepEqual(plain(app.settings()), { epgOffsetMin: 5 });
 });

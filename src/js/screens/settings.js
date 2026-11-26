@@ -154,7 +154,6 @@ KP.screens.settings = function () {
       list.push({ items: [{ text: 'Changer les langues', run: chooseLangs }] });
       list.push({ items: [{ text: 'Synchroniser maintenant', run: function () { A.push('sync', { langs: m.langs || s.langs || ['fr'] }); } }] });
     } else if (sec === 'Système') {
-      list.push(choice('Écran de veille', 'Une horloge qui se déplace, après ce temps sans touche ni vidéo en cours.', 'screensaverMin', [[0, 'Jamais'], [5, '5 min'], [10, '10 min'], [20, '20 min']], 10));
       list.push({ label: 'Sauvegarde', sub: 'Réglages, favoris, reprises et listes, dans Téléchargements › ' + KP.backup.FILE + '. Restaurer : maintenez OK.', items: [
         { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', hold: true, run: restoreBackup }
       ] });

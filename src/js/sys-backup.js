@@ -44,7 +44,7 @@ KP.backup = (function () {
   var SETTING_TYPES = {
     autoNext: 'boolean', audioLang: 'string', clockOSD: 'boolean', reconnect: 'boolean', skipIntro: 'string',
     subStyle: 'object', audioBoost: 'boolean', epgOffsetMin: 'number', hiddenCats: 'object', startLast: 'string',
-    screensaverMin: 'number', tmdbKey: 'string', omdbKey: 'string',
+    tmdbKey: 'string', omdbKey: 'string',
     fit: 'string', home: 'object', rotate: 'boolean', langs: 'array', lastLive: 'number string', liveCat: 'number string',
     qualityCap: 'string', osKey: 'string', osLang: 'string', simklClient: 'string', simklToken: 'string'
   };

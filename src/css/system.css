@@ -31,9 +31,3 @@
 .quit-box{max-width:1400px;box-sizing:border-box;text-align:center}
 .quit-sub{margin:20px auto 0;max-width:1160px;max-height:560px;overflow:hidden;font-size:26px;line-height:36px;word-break:break-word}
 
-/* Screensaver (sys-boot.js): a dimmed clock moved once a minute. */
-.saver{position:absolute;top:0;left:0;width:1920px;height:1080px;z-index:20;background:#000;opacity:0;transition:opacity 1.2s cubic-bezier(.2,0,0,1)}
-.saver.on{opacity:1}
-.sv-c{position:absolute;top:80px;left:80px;display:flex;flex-direction:column;gap:8px;opacity:.55;transition:transform 2s cubic-bezier(.4,0,.2,1)}
-.sv-t{font-size:120px;line-height:132px;font-weight:200;letter-spacing:-.03em;color:#f6f6fa;font-variant-numeric:tabular-nums}
-.sv-d{font-size:32px;line-height:40px;color:#9a9ca8}

@@ -265,7 +265,7 @@ KP.app = (function () {
 
   function onKey(e) {
     var top = stack[stack.length - 1];
-    if (KP.sys && KP.sys.touch()) { e.preventDefault(); return; }
+    if (KP.sys) KP.sys.touch();
     var typing = document.activeElement && document.activeElement.tagName === 'INPUT';
     if (typing) {
       // The on-screen keyboard owns every key but these: they close it.
@@ -286,7 +286,7 @@ KP.app = (function () {
     if (top.key(act, e) === false && act === 'back') back();
   }
   // A held key repeats keydown and ends with one keyup: KP.ui.hold, then the top screen's optional release().
-  // A release may come with no matching press (the keydown that woke the screensaver was swallowed).
+  // A release may come with no matching press (its keydown went to another screen or a question).
   function onKeyUp(e) {
     var top = stack[stack.length - 1], act = KP.keys.action(e);
     if (!act || (document.activeElement && document.activeElement.tagName === 'INPUT')) return;
