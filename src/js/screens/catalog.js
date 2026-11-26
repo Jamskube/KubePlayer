@@ -5,7 +5,6 @@ KP.screens.catalog = function (arg) {
   var A = KP.app, F = KP.fmt, I = KP.icons, C = KP.catlib, esc = A.esc;
   var type = arg.type === 'series' ? 'series' : 'vod';
   var COLS = 7, ROW_H = 354, CELL_W = 237, BEFORE = 1, AFTER = 2, INFO_MS = 400;
-  var FAV = { id: '__fav', name: 'Favoris' };
   var rail = A.rail(type);
   // The sort is remembered per type (local key `catSort`).
   var sort = (A.load('catSort') || {})[type] || 'recent', raw = [], seen = {};
@@ -35,7 +34,7 @@ KP.screens.catalog = function (arg) {
   KP.ui.seg(seg, segIdx);
   KP.glassCat.skel(el);
   var catTimer = null, catGen = 0;
-  // Long OK on a category chip lifts it: left and right move it, any other key puts it down. Favoris stays first.
+  // Long OK on a category chip lifts it: left and right move it, any other key puts it down.
   var moving = false, okHold = C.holdOk(enterChip, function () {
     moving = true;
     A.toast('◀ ▶ pour déplacer la catégorie, OK pour la poser.');
@@ -45,13 +44,13 @@ KP.screens.catalog = function (arg) {
   function moveKey(act) {
     var j = chipIdx + (act === 'left' ? -1 : act === 'right' ? 1 : 0);
     if (j === chipIdx) moving = false;
-    else if (j >= 1 && j < cats.length) {
+    else if (j >= 0 && j < cats.length) {
       var c = cats[chipIdx];
       cats[chipIdx] = cats[j];
       cats[j] = c;
       if (catIdx === chipIdx) catIdx = j; else if (catIdx === j) catIdx = chipIdx;
       chipIdx = j;
-      C.saveOrder(type, cats.slice(1));
+      C.saveOrder(type, cats);
       renderChips();
     }
     paint();
@@ -67,7 +66,7 @@ KP.screens.catalog = function (arg) {
   }
   function chips() { return chipRow.children; }
   function renderChips() {
-    chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + (c === FAV ? I.heart : '') + esc(c.name) + '</button>'; }).join('');
+    chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + esc(c.name) + '</button>'; }).join('');
     chipsKey = '';
   }
   // paint() runs on every grid key; the chips change only with these, and their offsetLeft read forces a layout.
@@ -157,13 +156,13 @@ KP.screens.catalog = function (arg) {
 
   // The category as shown: filtered, then sorted. The focus stays on the same title when it can.
   function arrange() {
-    var keep = items[idx], c = cats[catIdx];
+    var keep = items[idx];
     seen = C.watched();
     items = raw;
     // A child profile also loses the titles listed in a locked category (profiles.js).
     if (KP.profiles) items = KP.profiles.filter(type, items);
     if (lang) items = items.filter(function (it) { return C.langTag(it.name) === lang; });
-    if (!(c === FAV && sort === 'recent')) items = C.sortItems(items, sort);
+    items = C.sortItems(items, sort);
     idx = keep ? Math.max(0, items.indexOf(keep)) : 0;
     windowKey = '';
   }
@@ -203,10 +202,8 @@ KP.screens.catalog = function (arg) {
     }, 250);
   }
   function noneText() {
-    var c = cats[catIdx];
     $('.none').hidden = items.length > 0;
     $('.none').innerHTML = raw.length && lang ? KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien en ' + lang + ' dans cette catégorie', 'Choisissez « Toutes » en haut, ou une autre catégorie.') :
-      c === FAV ? KP.glassCat.empty(I.heart, 'Aucun favori pour l’instant', 'Le cœur d’une fiche en ajoute un.') :
       KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien dans cette catégorie', 'Choisissez-en une autre au-dessus.');
   }
 
@@ -222,8 +219,9 @@ KP.screens.catalog = function (arg) {
     catIdx = i;
     var my = ++catGen;
     var c = cats[i];
-    var p = c === FAV ? KP.db.favs.list(type).then(function (l) { return l.reverse(); }) : KP.db.getItems(type, c.id);
-    return p.then(function (list) {
+    // No category (all hidden in Réglages): nothing to read.
+    if (!c) return Promise.resolve();
+    return KP.db.getItems(type, c.id).then(function (list) {
       if (my !== catGen) return;
       raw = list || [];
       items = [];
@@ -260,11 +258,11 @@ KP.screens.catalog = function (arg) {
       else if (act === 'back') return false;
     } else if (zone === 'chips') {
       if (moving) return act === 'enter' && okHold.held() ? true : moveKey(act);
-      if (act === 'enter' && chipIdx > 0) { okHold.press(); return true; }
+      if (act === 'enter') { okHold.press(); return true; }
       if (act === 'left') { if (chipIdx === 0) zone = 'rail'; else { chipIdx--; browseCat(); } }
       else if (act === 'right') { chipIdx = Math.min(cats.length - 1, chipIdx + 1); browseCat(); }
       else if (act === 'down' && items.length && chipIdx === catIdx) zone = 'grid';
-      else if (act === 'down' || act === 'enter') { openCat(chipIdx).then(function () { if (items.length) { zone = 'grid'; paint(); } }); }
+      else if (act === 'down') { openCat(chipIdx).then(function () { if (items.length) { zone = 'grid'; paint(); } }); }
       else if (act === 'up') zone = 'sort';
       else if (act === 'back') return false;
     } else {
@@ -290,12 +288,11 @@ KP.screens.catalog = function (arg) {
       KP.db.getCats(type).then(function (list) {
         // Every entry re-reads the hidden categories (Réglages may have changed them) and keeps the open one if shown.
         var was = cats[catIdx] && cats[catIdx].id, keep = -1;
-        cats = [FAV].concat(C.orderCats(type, C.without(list || [], C.hiddenCats(type))));
+        cats = C.orderCats(type, C.without(list || [], C.hiddenCats(type)));
         renderChips();
         cats.forEach(function (c, i) { if (was != null && c.id === was) keep = i; });
         if (keep >= 0) {
           catIdx = chipIdx = keep;
-          if (cats[keep] === FAV) return openCat(keep);
           // Back from a fiche: the title may have been hidden or marked watched there.
           arrange();
           $('.none').hidden = items.length > 0;
@@ -303,11 +300,10 @@ KP.screens.catalog = function (arg) {
           paint();
           return;
         }
-        // The first category after Favoris, in the owner's order (long OK on a chip moves them).
-        var start = 1;
-        chipIdx = start;
-        if (cats.length < 2) { zone = 'chips'; chipIdx = 0; }
-        return openCat(cats.length < 2 ? 0 : start);
+        // The first category, in the owner's order (long OK on a chip moves them).
+        chipIdx = 0;
+        if (!cats.length) { zone = 'chips'; raw = []; arrange(); noneText(); paint(); return; }
+        return openCat(0);
       });
     },
     leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; },

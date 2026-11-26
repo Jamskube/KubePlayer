@@ -24,6 +24,7 @@ KP.icons = (function () {
     erase: ico('<path d="M9 5h10.5A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5H9l-6-7z"></path><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"></path>', 28),
     list: ico('<path d="M4 6h16M4 12h16M4 18h10"></path>', 26),
     heart: ico('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"></path>', 28),
+    fav: ico('<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"></path>'),
     search: ico('<circle cx="11" cy="11" r="6.5"></circle><path d="M20 20l-4.2-4.2"></path>'),
     home: ico('<path d="M4 10.8 12 4.5l8 6.3V19a1 1 0 0 1-1 1h-4.2v-5.2H9.2V20H5a1 1 0 0 1-1-1z"></path>'),
     discover: ico('<circle cx="12" cy="12" r="8.5"></circle><path d="M15.6 8.4l-2.2 5-5 2.2 2.2-5z"></path>'),

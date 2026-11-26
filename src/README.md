@@ -29,6 +29,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/screens/catalog.js` | Films / Séries: category chips, virtual 7-column poster grid, peek of the focused title |
 | `js/screens/film.js` | Film sheet: plot, cast, Regarder / Reprendre, Bande-annonce, favourite; ▲ from the buttons reaches a cut plot (OK reads it whole); ▼ reaches the Distribution row |
 | `js/screens/serie.js` | Series sheet: season chips, episode row with each episode's summary (the panel's, else TMDB's), Reprendre the last episode; ▲ from the buttons reaches a cut plot, ▼ from an episode its cut summary (OK reads it whole); ▼ again reaches the Distribution row |
+| `js/screens/favorites.js` | Favoris: the profile's favourite films, then its favourite series, newest first, the focused title on top (laid out as Découvrir) |
 | `js/screens/discover.js` | Découvrir: the À voir list, then suggestions from what the profile watches (TMDB recommendations of its titles kept to the catalogue, best rated of its categories), the focused title on top with its reason |
 | `js/screens/actor.js` | Page acteur (FR-16): the actor's films and series that are on the subscription (TMDB ids saved at sync), newest first; OK opens the sheet |
 | `js/screens/live.js` | Direct (FR-6): category chips, virtual channel list, preview window, guide of the focused channel |

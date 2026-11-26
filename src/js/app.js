@@ -129,6 +129,7 @@ KP.app = (function () {
     { id: 'search', label: 'Recherche', icon: 'search', go: function () { section('search'); } },
     { id: 'home', label: 'Accueil', icon: 'home', go: function () { section('home'); } },
     { id: 'discover', label: 'Découvrir', icon: 'discover', go: function () { section('discover'); } },
+    { id: 'favorites', label: 'Favoris', icon: 'fav', go: function () { section('favorites'); } },
     { id: 'live', label: 'Direct', icon: 'live', go: function () { section('live'); } },
     { id: 'vod', label: 'Films', icon: 'films', scr: 'catalog', go: function () { section('catalog', { type: 'vod' }); } },
     { id: 'series', label: 'Séries', icon: 'series', scr: 'catalog', go: function () { section('catalog', { type: 'series' }); } },
