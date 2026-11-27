@@ -128,7 +128,7 @@ KP.screens.home = function () {
   function shownItems(type, list, w) {
     var l = allowed(type, C.without(list, C.hiddenCats(type), 'cat'));
     if (type === 'vod') l = C.seenLast(l, function (it) { return C.isWatched('vod', it.id, w); });
-    return l.slice(0, ROW_N);
+    return l.slice(0, C.ROW_KEEP);
   }
   // The featured title: the first one from i not watched, or i when they all are.
   function fresh(i) {

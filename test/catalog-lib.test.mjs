@@ -110,7 +110,7 @@ test('home rows: best rated first, unrated and duplicates left out, decades only
   acc.add({ id: 100, name: 'Unrated (2001)', rating: 0 }, 'c1');
   for (let i = 0; i < 3; i++) acc.add({ id: 200 + i, name: `Neuf ${i} (2021)`, rating: 5 }, 'c1');
   const r = acc.result();
-  assert.equal(r.top.length, 20);
+  assert.equal(r.top.length, 32, 'every rated title (29 films, 3 new ones), up to ROW_KEEP');
   assert.equal(r.top[0].id, 29);
   assert.equal(r.top[0].rating, 29 / 4, 'the first copy counts');
   assert.equal(r.top[0].cat, 'c1');

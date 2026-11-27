@@ -5,7 +5,8 @@ var KP = self.KP || (self.KP = {});
 KP.catlib = (function () {
   'use strict';
   var SORTS = [['recent', 'Récents'], ['az', 'A-Z'], ['year', 'Année'], ['rating', 'Note']];
-  var ROW_KEEP = 20, DECADE_MIN = 8;
+  // 50 titles per top or decade row: the owner wanted to go further than the first 12 (2026-11-27).
+  var ROW_KEEP = 50, DECADE_MIN = 8;
 
   function app() { return KP.app; }
   function norm(name) { return KP.search.normalize(KP.fmt.title(name).title); }
@@ -314,7 +315,7 @@ KP.catlib = (function () {
     return KP.db.getMeta().then(function (m) {
       // The leading 2 is the rule's version: rows stored under an older rule are computed again.
       var tm = !!(KP.tmdb && KP.tmdb.enabled());
-      var sig = JSON.stringify([4, m && m.at, Object.keys(hiddenCats(type)).sort(), tm]), memo = rowsMemo[type];
+      var sig = JSON.stringify([5, m && m.at, Object.keys(hiddenCats(type)).sort(), tm]), memo = rowsMemo[type];
       if (memo && memo.sig === sig) return memo.p;
       var stored = (app().load('homeRows') || {})[type];
       var p = stored && stored.sig === sig ? Promise.resolve(stored.r) : scanRows(type, tm).then(function (r) {
@@ -453,7 +454,7 @@ KP.catlib = (function () {
     sortItems: sortItems, initial: initial, letterJump: letterJump, year: year,
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
-    rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
+    ROW_KEEP: ROW_KEEP, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, infoArt: infoArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
