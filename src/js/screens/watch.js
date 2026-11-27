@@ -739,7 +739,9 @@ KP.screens.watch = function (arg) {
     xrows.forEach(function (r) {
       if (r.sec !== last) { html += '<span class="sec">' + esc(r.sec) + '</span>'; last = r.sec; }
       var v = valueText(r);
-      html += '<button class="row act sx">' + esc(r.label) + (v ? '<span class="sub">' + esc(v) + '</span>' : '') + '</button>';
+      // The height is a graduated slider, the other choices a ‹ value ›.
+      var val = r.k === 'pos' ? KP.sysControls.sliderHtml(r.list.length, Number(r.cur), 'span') : v ? '<span class="sub">' + esc(v) + '</span>' : '';
+      html += '<button class="row act sx">' + esc(r.label) + val + '</button>';
     });
     $('.pin').innerHTML = html;
     rIdx = Math.min(rIdx, xrows.length - 1);

@@ -1,10 +1,13 @@
 // Subtitle look (setting subStyle), shared by the player's Sous-titres panel and Réglages › Sous-titres.
-// norm() accepts the older { size: S|M|L, bg: none|box, pos: bottom|raised } as is.
+// norm() accepts the older { size: S|M|L, bg: none|box } as is; the older pos bottom|raised becomes level 4|8.
 var KP = self.KP || (self.KP = {});
 KP.subStyle = (function () {
   'use strict';
 
-  var DEF = { size: 'M', font: 'sans', weight: 'normal', color: 'white', edge: 'shadow', bg: 'box', bgA: '75', pos: 'bottom' };
+  var DEF = { size: 'M', font: 'sans', weight: 'normal', color: 'white', edge: 'shadow', bg: 'box', bgA: '75', pos: '4' };
+  // Position: the lowest line's distance from the bottom of the 1080 px picture, by level. Level 4 is the former
+  // « En bas » (120 px), 8 the former « Relevés » (260 px); the lower levels are what the owner asked for.
+  var POS_PX = [24, 48, 72, 96, 120, 150, 180, 220, 260], OLD_POS = { bottom: '4', raised: '8' };
   var FIELDS = [
     ['size', 'Taille', [['XS', 'Très petite'], ['S', 'Petite'], ['M', 'Moyenne'], ['L', 'Grande'], ['XL', 'Très grande']]],
     ['font', 'Police', [['sans', 'Standard'], ['serif', 'Serif'], ['mono', 'Machine à écrire']]],
@@ -13,7 +16,7 @@ KP.subStyle = (function () {
     ['edge', 'Contour des lettres', [['shadow', 'Ombre'], ['outline', 'Contour'], ['none', 'Aucun']]],
     ['bg', 'Fond', [['none', 'Aucun'], ['box', 'Encadré']]],
     ['bgA', 'Opacité du fond', [['40', 'Légère'], ['60', 'Moyenne'], ['75', 'Forte'], ['100', 'Opaque']]],
-    ['pos', 'Position', [['bottom', 'En bas'], ['raised', 'Relevés']]]
+    ['pos', 'Hauteur', POS_PX.map(function (px, i) { return [String(i), (i + 1) + ' sur ' + POS_PX.length]; })]
   ];
 
   function opts(field) {
@@ -25,6 +28,7 @@ KP.subStyle = (function () {
   // Every field present and valid: an unknown or missing value takes the default.
   function norm(raw) {
     var out = {}, r = raw && typeof raw === 'object' ? raw : {};
+    if (OLD_POS[r.pos]) r = Object.assign({}, r, { pos: OLD_POS[r.pos] });
     FIELDS.forEach(function (f) { out[f[0]] = has(f[0], r[f[0]]) ? r[f[0]] : DEF[f[0]]; });
     return out;
   }
@@ -44,11 +48,13 @@ KP.subStyle = (function () {
   function classes(st) {
     var s = norm(st);
     return 'subs sz-' + s.size + ' f-' + s.font + ' w-' + s.weight + ' c-' + s.color + ' e-' + s.edge +
-      (s.bg === 'box' ? ' boxed' : '') + (s.pos === 'raised' ? ' raised' : '');
+      (s.bg === 'box' ? ' boxed' : '');
   }
   function boxColor(st) { return 'rgba(0,0,0,' + Number(norm(st).bgA) / 100 + ')'; }
+  function bottom(st) { return POS_PX[Number(norm(st).pos)]; }
   function apply(el, st, extra) {
     el.className = classes(st) + (extra ? ' ' + extra : '');
+    el.style.bottom = bottom(st) + 'px';
     el.style.setProperty('--kp-sub-bg', boxColor(st));
   }
 
@@ -72,5 +78,5 @@ KP.subStyle = (function () {
     return opts('font').filter(function (o) { return fontOk[o[0]]; });
   }
 
-  return { DEF: DEF, FIELDS: FIELDS, opts: opts, norm: norm, step: step, label: label, classes: classes, boxColor: boxColor, apply: apply, fonts: fonts };
+  return { DEF: DEF, FIELDS: FIELDS, opts: opts, norm: norm, step: step, label: label, classes: classes, bottom: bottom, boxColor: boxColor, apply: apply, fonts: fonts };
 })();

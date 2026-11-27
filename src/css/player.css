@@ -1,7 +1,7 @@
 /* player zone (docs/sprints/orchestration-parity.md): styles of this builder; may override app.css. */
 
 /* Subtitle style (setting subStyle, KP.subStyle.classes): size, font, weight, colour, letter edge, box and its
-   opacity (--kp-sub-bg), raised position. */
+   opacity (--kp-sub-bg). The height is set inline (KP.subStyle.apply). */
 .subs.sz-XS{font-size:32px;line-height:42px}
 .subs.sz-S{font-size:36px;line-height:48px}
 .subs.sz-M{font-size:44px;line-height:56px}
@@ -16,7 +16,6 @@
 .subs.e-outline,.subs.boxed.e-outline span{text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000,0 -2px 0 #000,0 2px 0 #000,-2px 0 0 #000,2px 0 0 #000}
 .subs.e-none{text-shadow:none}
 .subs.boxed span{padding:2px 16px;border-radius:8px;background:rgba(0,0,0,.72);background:var(--kp-sub-bg,rgba(0,0,0,.72));-webkit-box-decoration-break:clone;box-decoration-break:clone;text-shadow:none}
-.subs.raised{bottom:260px}
 
 /* Sous-titres panel open: the banner steps aside so the preview sits exactly where subtitles play, left of the
    panel; a sample line stands in while no real one shows. */

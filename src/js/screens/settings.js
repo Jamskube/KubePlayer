@@ -65,6 +65,13 @@ KP.screens.settings = function () {
       return { text: o[1], on: o[0] === st[f[0]], run: function () { st[f[0]] = o[0]; set('subStyle', st); } };
     }) };
   }
+  // The height of the subtitles: a graduated slider, ◀ ▶ save each step at once (key).
+  function subSlider(f) {
+    var st = KP.subStyle.norm(A.settings().subStyle);
+    return { label: f[1], sub: 'Plus à gauche, plus bas sur l’image.', slider: true, items: f[2].map(function (o) {
+      return { text: o[1], on: o[0] === st.pos, run: function () { st.pos = o[0]; set('subStyle', st); } };
+    }) };
+  }
   function offsetText(min) {
     if (!min) return 'Aucun';
     var h = Math.floor(Math.abs(min) / 60), m = Math.abs(min) % 60;
@@ -122,7 +129,8 @@ KP.screens.settings = function () {
       list.push({ subPreview: sst });
       KP.subStyle.FIELDS.forEach(function (f) {
         if (f[0] === 'bgA' && sst.bg === 'none') return;
-        if ((f[0] === 'font' ? KP.subStyle.fonts() : f[2]).length > 1) list.push(subChoice(f));
+        if (f[0] === 'pos') list.push(subSlider(f));
+        else if ((f[0] === 'font' ? KP.subStyle.fonts() : f[2]).length > 1) list.push(subChoice(f));
       });
     } else if (sec === 'Direct et guide') {
       var off = Number(s.epgOffsetMin) || 0;
@@ -456,6 +464,10 @@ KP.screens.settings = function () {
       var lr = live(), r = lr[row], g = r && r.cats && (act === 'up' || act === 'down') ? gridMove(r, act === 'down' ? 1 : -1) : null;
       if (!r) zone = 'nav';
       else if (g !== null) col = g;
+      else if (r.slider && (act === 'left' || act === 'right') && S.onIndex(r.items) + (act === 'right' ? 1 : -1) in r.items) {
+        r.items[S.onIndex(r.items) + (act === 'right' ? 1 : -1)].run();
+        return true;
+      }
       else if (act === 'left') { if (col > 0) col--; else zone = 'nav'; }
       else if (act === 'right') col = Math.min(r.items.length - 1, col + 1);
       // Lines without buttons below the last one (the error journal): ▼ scrolls them, ▲ scrolls back first.

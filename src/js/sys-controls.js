@@ -13,7 +13,18 @@ KP.sysControls = (function () {
     return -1;
   }
 
+  // A graduated slider: n steps drawn as dots, the fill and the thumb on step i (-1: none). ◀ ▶ move it at once;
+  // its tag is the focusable element of a Réglages row (button) or a span inside a player panel row.
+  function sliderHtml(n, i, tag) {
+    function at(k) { return 'calc(22px + (100% - 44px) * ' + k + ' / ' + (n - 1) + ')'; }
+    var dots = '';
+    for (var k = 0; k < n; k++) dots += '<i style="left:' + at(k) + '"></i>';
+    return '<' + tag + ' class="kp-steps"><span class="kp-steps-fill" style="width:' + at(Math.max(i, 0)) + ';margin-right:-22px"></span>' +
+      dots + (i < 0 ? '' : '<b style="left:' + at(i) + '"></b>') + '</' + tag + '>';
+  }
+
   function controlHtml(r, esc) {
+    if (r.slider) return sliderHtml(r.items.length, onIndex(r.items), 'button');
     if (r.sw) return '<button class="kp-switch" role="switch"></button>';
     if (r.seg) return '<span class="kp-seg" role="radiogroup"><span class="kp-seg-thumb"></span>' +
       r.items.map(function (it) { return '<span class="kp-seg-item">' + esc(it.text) + '</span>'; }).join('') + '</span>';
@@ -52,5 +63,5 @@ KP.sysControls = (function () {
     later.forEach(function (f) { f(); });
   }
 
-  return { HOLD_MS: HOLD_MS, FOCUSABLE: FOCUSABLE, onIndex: onIndex, controlHtml: controlHtml, settle: settle };
+  return { HOLD_MS: HOLD_MS, FOCUSABLE: FOCUSABLE, onIndex: onIndex, sliderHtml: sliderHtml, controlHtml: controlHtml, settle: settle };
 })();

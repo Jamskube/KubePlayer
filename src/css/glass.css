@@ -50,6 +50,18 @@ body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast
 .kp-switch.on::after{transform:translateX(27px)}
 
 /* Segmented: equal columns from the grid; KP.ui.seg(el, i) gives the thumb 1/n of the width and translates it. */
+/* Graduated slider (sys-controls sliderHtml): track, blue fill to the thumb, a dot per step, white thumb. */
+.kp-steps{position:relative;display:block;flex-shrink:0;width:440px;height:44px;padding:0;border:0;border-radius:22px;overflow:visible;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+.kp-steps.focus{box-shadow:0 0 0 3px #f4f4f8,0 16px 36px rgba(0,0,0,.5)}
+.kp-steps-fill{position:absolute;left:0;top:0;height:44px;border-radius:22px;background:#3b9bff}
+.kp-steps i{position:absolute;top:19px;width:6px;height:6px;margin-left:-3px;border-radius:3px;background:rgba(255,255,255,.45)}
+.kp-steps b{position:absolute;top:-4px;width:52px;height:52px;margin-left:-26px;border-radius:26px;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.set .kp-steps{margin-left:auto}
+.row .kp-steps{margin-left:auto;width:300px;height:36px;border-radius:18px}
+.row .kp-steps-fill{height:36px;border-radius:18px}
+.row .kp-steps i{top:15px}
+.row .kp-steps b{width:44px;height:44px;margin-left:-22px;border-radius:22px}
+.row.focus .kp-steps{background:rgba(13,14,18,.14)}
 .kp-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex-shrink:0;padding:4px;border-radius:36px;background:rgba(255,255,255,.10);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
 .kp-seg.focus{box-shadow:0 0 0 3px #f4f4f8,0 16px 36px rgba(0,0,0,.5)}
 .kp-seg-thumb{position:absolute;top:4px;left:4px;height:64px;border-radius:32px;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.3);transition:transform var(--t-mid) var(--spring)}
