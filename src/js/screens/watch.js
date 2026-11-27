@@ -307,12 +307,15 @@ KP.screens.watch = function (arg) {
     osList = null;
   }
 
+  // The language searched online: Réglages › « Langue des sous-titres en ligne » by default, changed per film here
+  // (the owner wants French for some films, English for others) without touching the default.
+  var osLang = S.osLang || 'fr', OS_LANGS = [['fr', 'Français'], ['en', 'Anglais']];
   function osSearch() {
     osList = 'busy';
     var my = arg.id;
     ids().then(function (t) {
       if (!t) throw new Error('Ce titre n’a pas d’identifiant TMDB : recherche impossible.');
-      return KP.opensubs.search(S.osKey, t, S.osLang || 'fr');
+      return KP.opensubs.search(S.osKey, t, osLang);
     }).then(function (l) { if (my === arg.id) osList = l; }, function (e) {
       if (my !== arg.id) return;
       osList = null;
@@ -629,8 +632,9 @@ KP.screens.watch = function (arg) {
     if (live) audio.forEach(function (t, i) { add('Audio', 'AUDIO', t.index, audioName(t, i), audioSub(t), t.on || audio.length === 1); });
     if (S.osKey && !live && !replay) {
       var OS = 'Sous-titres en ligne';
+      OS_LANGS.forEach(function (l) { add(OS, 'oslang', l[0], 'En ' + l[1].toLowerCase(), l[0] === osLang ? 'langue cherchée' : '', l[0] === osLang); });
       add(OS, 'osfind', 0, osList === 'busy' ? 'Recherche…' : osList ? 'Chercher à nouveau' : 'Chercher sur OpenSubtitles',
-        osLeft != null ? 'reste ' + osLeft + ' aujourd’hui' : KP.lang.label(S.osLang || 'fr'));
+        osLeft != null ? 'reste ' + osLeft + ' aujourd’hui' : KP.lang.label(osLang));
       if (Array.isArray(osList)) {
         if (!osList.length) add(OS, 'osnone', 0, 'Aucun sous-titre trouvé');
         osList.slice(0, 12).forEach(function (o) { add(OS, 'os', o, o.name, (o.hi ? 'malentendants · ' : '') + o.count + ' ↓', subsOn && o.id === extSubId); });
@@ -858,6 +862,8 @@ KP.screens.watch = function (arg) {
     } else if (r.kind === 'info') toggleInfo();
     else if (r.kind === 'osnone' || (r.kind === 'osfind' && osList === 'busy')) return;
     else if (r.kind === 'osfind') { osSearch(); renderPanel(); return; }
+    // Another language searches at once: the list shown is always the language marked.
+    else if (r.kind === 'oslang') { osLang = r.value; osSearch(); renderPanel(); return; }
     else if (r.kind === 'osoff') { subsOn = false; P.subtitles(false); clearCue(); renderPanel(); return; }
     // The live stream stops while the replay list shows (Back reopens it): no sound behind another screen.
     else if (r.kind === 'replays') { arg.keep = null; A.push('replay', { ch: arg.list[arg.index] }); return; }
