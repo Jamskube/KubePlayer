@@ -172,7 +172,7 @@ KP.screens.settings = function () {
       list.push({ label: 'Notes IMDb, Rotten Tomatoes et Metacritic', sub: 'Fournies par l’API OMDb (omdbapi.com).', value: 'OMDb' });
       var errs = A.load('errors') || [];
       list.push({ label: 'Journal des erreurs', value: errs.length ? errs.length + (errs.length > 1 ? ' erreurs' : ' erreur') : 'Aucune erreur' });
-      errs.slice(0, 5).forEach(function (e) { list.push({ label: dayMonth(e.at), value: e.msg, log: true }); });
+      errs.forEach(function (e) { list.push({ label: dayMonth(e.at), value: e.msg, log: true }); });
       if (errs.length) list.push({ items: [{ text: 'Effacer le journal', run: function () {
         if (!A.save('errors', [])) A.toast('La mémoire du téléviseur est pleine.', { title: 'Effacement impossible' });
         paint(true);
