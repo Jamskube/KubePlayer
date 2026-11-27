@@ -172,11 +172,12 @@ KP.screens.settings = function () {
       list.push({ label: 'Notes IMDb, Rotten Tomatoes et Metacritic', sub: 'Fournies par l’API OMDb (omdbapi.com).', value: 'OMDb' });
       var errs = A.load('errors') || [];
       list.push({ label: 'Journal des erreurs', value: errs.length ? errs.length + (errs.length > 1 ? ' erreurs' : ' erreur') : 'Aucune erreur' });
-      errs.forEach(function (e) { list.push({ label: dayMonth(e.at), value: e.msg, log: true }); });
-      if (errs.length) list.push({ items: [{ text: 'Effacer le journal', run: function () {
+      // The button before the lines, held: the focus lands on it, and ▼ then scrolls the lines (key).
+      if (errs.length) list.push({ items: [{ text: 'Maintenir OK pour effacer le journal', hold: true, run: function () {
         if (!A.save('errors', [])) A.toast('La mémoire du téléviseur est pleine.', { title: 'Effacement impossible' });
         paint(true);
       } }] });
+      errs.forEach(function (e) { list.push({ label: dayMonth(e.at), value: e.msg, log: true }); });
     }
     return list;
   }
@@ -457,6 +458,9 @@ KP.screens.settings = function () {
       else if (g !== null) col = g;
       else if (act === 'left') { if (col > 0) col--; else zone = 'nav'; }
       else if (act === 'right') col = Math.min(r.items.length - 1, col + 1);
+      // Lines without buttons below the last one (the error journal): ▼ scrolls them, ▲ scrolls back first.
+      else if (act === 'down' && row === lr.length - 1 && pane.scrollHeight - pane.clientHeight > readTop() + 1) { pane.scrollTop += READ_STEP; return true; }
+      else if (act === 'up' && row === lr.length - 1 && pane.scrollTop > readTop() + 1) { pane.scrollTop = Math.max(readTop(), pane.scrollTop - READ_STEP); return true; }
       else if (act === 'up' && row > 0) { row--; col = 0; }
       else if (act === 'down' && row < lr.length - 1) { row++; col = 0; }
       else if (act === 'enter') { press(r, r.items[col], e); return true; }
@@ -465,6 +469,12 @@ KP.screens.settings = function () {
     return true;
   }
   function release(act) { if (act === 'enter') okDown = false; }
+  var READ_STEP = 320;
+  // Where ▲ stops scrolling back: the last button shown at the bottom, as reveal() leaves it.
+  function readTop() {
+    var b = pane.querySelector('button.focus, .kp-seg-item.focus'), box = b && b.closest('.set');
+    return box ? Math.max(0, box.offsetTop + box.offsetHeight + 40 - pane.clientHeight) : 0;
+  }
 
   return {
     el: el,
