@@ -698,7 +698,7 @@ KP.screens.watch = function (arg) {
   var pickAudio = null, pickText = null;
   function trackChoices() {
     var text = P.getTracks().filter(function (t) { return t.type === 'TEXT'; });
-    var list = [['off', 'Désactivés']].concat(text.map(function (t, i) { return [t.index, KP.lang.ofTrack(t.lang) || 'Sous-titres ' + (i + 1)]; }));
+    var list = [['off', text.length ? 'Désactivés' : 'Aucun dans ce fichier']].concat(text.map(function (t, i) { return [t.index, KP.lang.ofTrack(t.lang) || 'Sous-titres ' + (i + 1)]; }));
     if (extSub) list.push(['ext', 'En ligne (OpenSubtitles)']);
     var on = text.filter(function (t) { return t.on; })[0];
     var cur = !subsOn ? 'off' : pickText != null ? pickText : extSub && !on ? 'ext' : on ? on.index : text.length ? text[0].index : 'off';
