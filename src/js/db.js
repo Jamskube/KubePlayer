@@ -116,8 +116,17 @@ KP.db = (function () {
     return 'save';
   }
 
+  // The same film under another catalogue id: the provider lists some titles twice (two « EN - The Social
+  // Reckoning (2026) » on 2026-11-27) or in VF and VO. Same TMDB id when both have one, else the very same name.
+  function sameFilm(a, b) {
+    if (!a || !b) return false;
+    if (a.tmdb && b.tmdb) return String(a.tmdb) === String(b.tmdb);
+    return !!a.name && a.name === b.name;
+  }
+
   var resume = {
-    // type: 'vod' or 'episode'; rec: { pos, dur, name, icon, ext, seriesId, next }. Resolves 'save' | 'remove' | 'skip'.
+    // type: 'vod' or 'episode'; rec: { pos, dur, name, icon, ext, tmdb, seriesId, next }. Resolves 'save' | 'remove' | 'skip'.
+    // A film keeps one place whatever copy of it was played: the other copies' entries go (sameFilm).
     // A series keeps one place: an episode in progress, or once one is watched, a 'next:<seriesId>' entry pointing
     // at rec.next ({ id, ext, name }); after the last episode (no rec.next) the series leaves the list.
     save: function (type, id, rec) {
@@ -126,7 +135,17 @@ KP.db = (function () {
       return tx(['resume'], 'readwrite', function (t) {
         var s = t.objectStore('resume'), series = type === 'episode' && rec.seriesId != null;
         if (d === 'remove') s.delete(ukey(type, id));
-        else s.put({ pos: rec.pos, dur: rec.dur, at: Date.now(), name: rec.name, icon: rec.icon, ext: rec.ext, seriesId: rec.seriesId }, ukey(type, id));
+        else s.put({ pos: rec.pos, dur: rec.dur, at: Date.now(), name: rec.name, icon: rec.icon, ext: rec.ext, tmdb: rec.tmdb, seriesId: rec.seriesId }, ukey(type, id));
+        if (type === 'vod') {
+          var p = pre(), me = key(type, id), c = s.openCursor();
+          c.onsuccess = function () {
+            var cur = c.result;
+            if (!cur) return;
+            var k = own(String(cur.key), p);
+            if (k && k !== me && k.indexOf('vod:') === 0 && sameFilm(cur.value, rec)) cur.delete();
+            cur.continue();
+          };
+        }
         if (!series) return;
         if (d === 'remove' && rec.next) s.put({ pos: 0, dur: 0, at: Date.now(), name: rec.next.name, icon: rec.icon, ext: rec.next.ext, seriesId: rec.seriesId, ep: rec.next.id }, ukey('next', rec.seriesId));
         else s.delete(ukey('next', rec.seriesId));
@@ -137,6 +156,12 @@ KP.db = (function () {
       });
     },
     get: function (type, id) { return get('resume', ukey(type, id)); },
+    // A film's place under this id, else another copy's (like: { name, tmdb } of the film opened).
+    find: function (id, like) {
+      return resume.get('vod', id).then(function (r) {
+        return r || resume.recent(1000).then(function (l) { return l.filter(function (v) { return v.type === 'vod' && sameFilm(v, like); })[0] || null; });
+      });
+    },
     remove: function (type, id) {
       return tx(['resume'], 'readwrite', function (t) { t.objectStore('resume').delete(ukey(type, id)); });
     },
@@ -216,6 +241,7 @@ KP.db = (function () {
     favs: favs,
     resume: resume,
     resumeDecision: resumeDecision,
+    sameFilm: sameFilm,
     pruneOrphans: pruneOrphans,
     dropPrefix: dropPrefix,
     clearAll: clearAll

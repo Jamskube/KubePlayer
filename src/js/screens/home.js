@@ -254,15 +254,15 @@ KP.screens.home = function () {
 
   function play(it, from) {
     if (type !== 'vod') { open(it); return; }
-    KP.db.resume.get('vod', it.id).then(function (r) {
-      A.push('watch', { kind: 'vod', id: it.id, ext: it.ext, name: it.name, icon: it.icon, start: from != null ? from : (r ? r.pos : 0) });
+    KP.db.resume.find(it.id, it).then(function (r) {
+      A.push('watch', { kind: 'vod', id: it.id, ext: it.ext, name: it.name, icon: it.icon, tmdb: it.tmdb, start: from != null ? from : (r ? r.pos : 0) });
     });
   }
 
   function playResume() {
     var r = resumes[idx.resume];
     if (!r) return;
-    if (r.type === 'vod') A.push('watch', { kind: 'vod', id: r.id, ext: r.ext, name: r.name, icon: r.icon, start: r.pos });
+    if (r.type === 'vod') A.push('watch', { kind: 'vod', id: r.id, ext: r.ext, name: r.name, icon: r.icon, tmdb: r.tmdb, start: r.pos });
     else A.push('watch', { kind: 'episode', id: r.type === 'next' ? r.ep : r.id, ext: r.ext, name: r.name, icon: r.icon, seriesId: r.seriesId, start: r.pos });
   }
   function resumeMenu() {

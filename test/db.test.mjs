@@ -17,3 +17,12 @@ test('resume rule: under 2 min skipped, past 95 % removed, in between saved', ()
 test('loading db.js does not touch IndexedDB', () => {
   assert.equal(typeof db.open, 'function');
 });
+
+test('same film: one TMDB id is one film, whatever its name; without one, the very same name', () => {
+  assert.equal(db.sameFilm({ name: 'EN - X (2026)', tmdb: 7 }, { name: 'FR - X (2026)', tmdb: 7 }), true);
+  assert.equal(db.sameFilm({ name: 'X', tmdb: 7 }, { name: 'X', tmdb: 8 }), false);
+  assert.equal(db.sameFilm({ name: 'X' }, { name: 'X', tmdb: 7 }), true);
+  assert.equal(db.sameFilm({ name: 'X' }, { name: 'Y' }), false);
+  assert.equal(db.sameFilm({ name: '' }, { name: '' }), false);
+  assert.equal(db.sameFilm(null, { name: 'X' }), false);
+});

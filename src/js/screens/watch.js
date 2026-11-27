@@ -380,7 +380,7 @@ KP.screens.watch = function (arg) {
   function toggle() { if (P.state() === 'paused') P.resume(); else P.pause(); }
 
   function record(p, d) {
-    return KP.db.resume.save(arg.kind, arg.id, { pos: p, dur: d, name: arg.name, icon: arg.icon, ext: arg.ext, seriesId: arg.seriesId, next: nextEp });
+    return KP.db.resume.save(arg.kind, arg.id, { pos: p, dur: d, name: arg.name, icon: arg.icon, ext: arg.ext, tmdb: arg.tmdb, seriesId: arg.seriesId, next: nextEp });
   }
   function saveResume() {
     if (live || replay || ended) return;

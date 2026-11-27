@@ -81,7 +81,7 @@ KP.screens.film = function (it) {
   }
 
   function play(from) {
-    A.push('watch', { kind: 'vod', id: it.id, ext: inf.movie_data && inf.movie_data.container_extension || it.ext, name: it.name, icon: it.icon, start: from });
+    A.push('watch', { kind: 'vod', id: it.id, ext: inf.movie_data && inf.movie_data.container_extension || it.ext, name: it.name, icon: it.icon, tmdb: tmdbId || it.tmdb, start: from });
   }
   function toggleFav() {
     KP.db.favs.toggle({ type: 'vod', id: it.id, name: it.name, icon: it.icon, rating: it.rating, ext: it.ext }).then(function (f) {
@@ -110,7 +110,7 @@ KP.screens.film = function (it) {
       // Watching to the end marks the film watched (db.js): back from the player the button must say so.
       seen = C.isWatched('vod', it.id);
       Promise.all([
-        KP.db.resume.get('vod', it.id), KP.db.favs.has('vod', it.id), A.info('vod', it.id), C.versions('vod', it)
+        KP.db.resume.find(it.id, it), KP.db.favs.has('vod', it.id), A.info('vod', it.id), C.versions('vod', it)
       ]).then(function (r) {
         // Left before the answer came (Back, or Play at once): nothing to draw, no backdrop, TMDB or OMDb asked. enter
         // asks again if the screen comes back.
