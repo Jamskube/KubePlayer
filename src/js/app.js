@@ -305,7 +305,8 @@ KP.app = (function () {
     document.addEventListener('keydown', onKey);
     document.addEventListener('keyup', onKeyUp);
     document.addEventListener('visibilitychange', function () {
-      if (document.hidden) KP.player.suspend(); else KP.player.restore();
+      if (document.hidden) KP.player.suspend();
+      else { KP.player.restore(); if (KP.sys) KP.sys.freshen(); }
     });
     var a = load('account');
     // The hooks run even when the first screen throws; that error still reaches the error log.

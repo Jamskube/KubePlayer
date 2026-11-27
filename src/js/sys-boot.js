@@ -1,5 +1,5 @@
 var KP = self.KP || (self.KP = {});
-// Start-up checks: FR-11 expiry alert, FR-13 last channel.
+// Start-up checks: FR-11 expiry alert, FR-13 last channel, and the catalogue kept fresh (freshen).
 KP.sys = (function () {
   'use strict';
   var DAY = 86400000, WARN_MS = 7 * DAY, SCAN_MAX = 8;
@@ -65,12 +65,44 @@ KP.sys = (function () {
   var keyed = false;
   function touch() { keyed = true; }
 
+  // The catalogue is downloaded again in the background once older than STALE_MS: the provider adds titles every
+  // night, and nothing else re-synced after the first login (two films added at 03:20 on 2026-11-27 were missing
+  // all day while another app showed them). The catalogue is replaced in one transaction (db.writeCatalog): a
+  // screen reads the old one or the new one, never half of each. Started only while no stream plays.
+  // ponytail: a film started during the download shares the TV's link with it for about a minute.
+  var STALE_MS = 6 * 3600000, CHECK_MS = 3600000, bg = null;
+  function freshen() {
+    var A = KP.app, a = A.load('account');
+    if (bg || !a || !self.Worker) return Promise.resolve(false);
+    return KP.db.getMeta().then(function (meta) {
+      if (bg || !meta || Date.now() - meta.at < STALE_MS || KP.player.state() !== 'idle') return false;
+      var before = meta.counts || {};
+      bg = new Worker('js/sync-worker.js');
+      bg.onmessage = function (e) {
+        var m = e.data || {};
+        if (m.type === 'progress') return;
+        bg.terminate();
+        bg = null;
+        if (m.type !== 'done') { if (KP.errlog) KP.errlog.record('Mise à jour du catalogue : ' + (m.message || 'échec')); return; }
+        var films = (m.counts.vod || 0) - (before.vod || 0), series = (m.counts.series || 0) - (before.series || 0);
+        var said = (films > 0 ? films + (films > 1 ? ' nouveaux films' : ' nouveau film') : '') +
+          (films > 0 && series > 0 ? ' · ' : '') + (series > 0 ? series + (series > 1 ? ' nouvelles séries' : ' nouvelle série') : '');
+        if (said) A.toast(said, { title: 'Catalogue mis à jour' });
+      };
+      // The languages of the last sync (null: all of them), as « Synchroniser maintenant » would.
+      bg.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, langs: 'langs' in meta ? meta.langs : A.settings().langs || ['fr'] });
+      return true;
+    }, function () { return false; });
+  }
+
   // Once the first screen is up; meta is the synced catalogue's (null before the first sync).
   function boot(meta) {
     if (!meta) return;
     checkExpiry(meta);
     offerLast();
+    freshen();
+    setInterval(freshen, CHECK_MS);
   }
 
-  return { boot: boot, touch: touch, expiryDue: expiryDue, expiryText: expiryText, dayKey: dayKey, findChannel: findChannel, offerLast: offerLast };
+  return { boot: boot, freshen: freshen, touch: touch, expiryDue: expiryDue, expiryText: expiryText, dayKey: dayKey, findChannel: findChannel, offerLast: offerLast };
 })();
