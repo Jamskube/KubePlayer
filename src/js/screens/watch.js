@@ -67,6 +67,9 @@ KP.screens.watch = function (arg) {
   // in use (path or blob URL) and osList its search state (null: not asked, 'busy', or the results).
   var livePaused = 0, lateAt = [], lateWarned = false, idsP = null, extSub = null, extSubId = null, osList = null, osLeft = null, imageToast = false;
   var osGen = 0, keptAudio = null, lost = false;
+  // Over the black of a reconnection. Not « n/6 »: the owner read the count as repeated failures, while the
+  // provider was only holding the cut connection for about 20 s (journal of 2026-11-26, 22:25).
+  var CUT_TEXT = 'Le flux a été coupé. La lecture reprend toute seule, il n’y a rien à faire…';
   var simklOn = !!(S.simklClient && S.simklToken) && !live && !replay;
 
   function fitKey() { return arg.kind === 'episode' ? 'series:' + arg.seriesId : (replay ? 'live' : arg.kind) + ':' + arg.id; }
@@ -880,7 +883,7 @@ KP.screens.watch = function (arg) {
   function key(act) {
     if (!ask.hidden) { stillHere(); return true; }
     if (act === 'stop') { A.back(); return true; }
-    if (lost && act === 'enter') { wait.textContent = 'Reconnexion…'; P.retry(); return true; }
+    if (lost && act === 'enter') { wait.textContent = 'Nouvel essai…'; P.retry(); return true; }
     // The card answers OK; any other key dismisses it and, while the episode still plays, acts as usual.
     if (upState === 'on') {
       if (act === 'enter') { playEpisode(nextEp); return true; }
@@ -985,6 +988,8 @@ KP.screens.watch = function (arg) {
       P.setRect(FULL);
       P.persist(S.reconnect !== false);
       wait.hidden = P.state() !== 'opening' && P.state() !== 'buffering';
+      // The stream may have come back, or moved on to its slow tries, while the preview had no listener here.
+      if (P.state() !== 'opening') lost = false;
       langDone = true;
       if (live && P.state() === 'playing') recordSoon();
     } else {
@@ -1029,7 +1034,7 @@ KP.screens.watch = function (arg) {
         // Tries spent, or the TV off its network: the stream is still asked for, and OK asks at once.
         lost = r.slow || r.offline;
         wait.textContent = r.offline ? 'Le téléviseur n’est plus relié au réseau. La lecture reprendra dès son retour.' :
-          r.slow ? 'Le flux ne répond pas. Nouvel essai toutes les 30 secondes · OK : réessayer · Retour : quitter' : 'Reconnexion… (' + r.n + '/' + r.max + ')';
+          r.slow ? 'Le flux ne répond pas. Nouvel essai toutes les 30 secondes · OK : réessayer · Retour : quitter' : CUT_TEXT;
         wait.hidden = false;
       }));
       offs.push(P.on('suspend', saveResume));

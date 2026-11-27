@@ -841,3 +841,24 @@ test('restore: a try still waiting from a cut during the sleep does not reopen o
   assert.equal(av.maxOpen, 1);
   player.stop();
 });
+
+test('journal: a cut and every quick try that fails are written, numbered; the slow tries once', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av, lines } = setupHeld();
+  const ko = () => av.prepares.at(-1).ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  player.open('L', { retries: 2, persist: true });
+  av.prepares[0].ok();
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  t.mock.timers.tick(2000);
+  ko();
+  t.mock.timers.tick(5000);
+  ko();
+  t.mock.timers.tick(30000);
+  ko();
+  const cuts = lines.filter((l) => /CONNECTION_FAILED/.test(l));
+  assert.equal(cuts.length, 3, 'the cut, try 1 and try 2; the first slow try repeats try 2 and is not written');
+  assert.match(cuts[1], /· essai 1 ·/);
+  assert.match(cuts[2], /· essai 2 ·/);
+  assert.doesNotMatch(cuts[0], /essai/);
+  player.stop();
+});

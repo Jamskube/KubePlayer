@@ -38,7 +38,7 @@ KP.player = (function () {
   // played: this open() has shown pictures; rolling: so has the stream now open (three seconds of a playhead
   // that moves: a seek alone moves it once); softDone: the soft repair is spent until the film plays GOOD_MS;
   // softAt: the stillMs it was tried at; repair: the one under way, for the log; bufMs: how long this refill lasts.
-  var played = false, rolling = false, softDone = false, softAt = 0, repair = null, bufMs = 0, bufAt = 0, pausedAt = 0, lastSaid = '';
+  var played = false, rolling = false, softDone = false, softAt = 0, repair = null, bufMs = 0, bufAt = 0, pausedAt = 0, lastSaid = '', saidTry = -1;
 
   // The TV's link to its router (Samsung webapis.network; navigator.onLine off the TV). Unknown counts as up.
   function netUp() {
@@ -258,9 +258,11 @@ KP.player = (function () {
     var code = String((err && (err.name || err.message)) || err || 'PLAYER_ERROR');
     // A WebAPIException may carry a generic name and the PLAYER_ERROR code in its message.
     var said = code + (err && err.message && err.message !== code ? ' ' + err.message : '');
-    // The same answer at every slow try is written once.
-    if (said !== lastSaid) note(said);
+    // Every quick try is written, numbered (they tell how long the provider holds a cut stream); the same answer
+    // at every slow try is written once.
+    if (said !== lastSaid || tries !== saidTry) note(said + (repair && tries ? ' · essai ' + tries : ''));
     lastSaid = said;
+    saidTry = tries;
     // A stream that has shown pictures is one this TV can read: whatever avplay says afterwards is a cut.
     var cut = /CONNECTION|NETWORK|TIMEOUT|STALL/i.test(said) || played;
     if (cut && maxTries() > 0 && (tries < maxTries() || opts.persist)) { reconnect(my); return; }
@@ -295,7 +297,7 @@ KP.player = (function () {
             note('réparé ' + (repair.soft ? 'sans réouverture' : 'par réouverture') + ' en ' + Math.max(0, Math.round((Date.now() - repair.at) / 1000) - 3) + ' s');
             repair = null;
           }
-          if (goodMs >= GOOD_MS) { tries = 0; softDone = false; lastSaid = ''; }
+          if (goodMs >= GOOD_MS) { tries = 0; softDone = false; lastSaid = ''; saidTry = -1; }
         }
         lastPos = pos;
         if (pos > 0) lastGood = pos;
@@ -438,6 +440,7 @@ KP.player = (function () {
     played = false;
     repair = null;
     lastSaid = '';
+    saidTry = -1;
     stats = { rebuffers: 0, reconnects: 0 };
     openedAt = Date.now();
     // opts.paused: the stream is reopened under a paused picture (a subtitle file added) and waits paused too.
