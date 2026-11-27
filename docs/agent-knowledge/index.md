@@ -3,7 +3,7 @@
 
 # Project lessons index (KubePlayer)
 
-Records: **7** · active 7
+Records: **10** · active 10
 
 | ID | Rule | scope | severity | status | verified | retrieved | distill |
 |---|---|---|---|---|---|---|---|
@@ -14,3 +14,6 @@ Records: **7** · active 7
 | [LES-20261125-004](records/LES-20261125-004.md) | Keep `will-change: transform` on every block that slides on each key. Without it Chromium promotes the block f… | performance | warning | active | — | — | — |
 | [LES-20261125-005](records/LES-20261125-005.md) | No `infinite` animation outside a loading skeleton: give it a count (live dot 6, marquee 3). At rest, `documen… | performance | warning | active | — | — | — |
 | [LES-20261126-001](records/LES-20261126-001.md) | Fiches without synopsis or episodes in the browser while lists show: check the relay on 8790 first, restart … | dev | warning | active | 2026-11-26 | — | — |
+| [LES-20261127-001](records/LES-20261127-001.md) | Install a one-shot copy of the build with an extra script that POSTs `kp.errors` to a listener on the PC 3 s a… | tv | warning | active | 2026-11-27 | — | — |
+| [LES-20261127-002](records/LES-20261127-002.md) | Ffprobe the VOD file before blaming the app: the provider's mp4 carry video and audio only. Other apps' subtit… | player | warning | active | 2026-11-27 | — | — |
+| [LES-20261127-003](records/LES-20261127-003.md) | The panel lists one film under several stream ids (exact duplicates, VF and VO copies). Match per-title state … | catalogue | warning | active | 2026-11-27 | — | — |

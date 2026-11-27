@@ -1,17 +1,18 @@
 # Next session pointer
-_Updated: 2026-11-26 22:10_
+_Updated: 2026-11-27 21:05_
 
 ## Where I left off
-The TV (QE55QN86DBTXXN, 192.168.0.191) runs `9b27cc4`, installed and launched on 2026-11-26 around 22:05 with the owner in front of it. Nothing installed that evening has been checked on the TV yet. Ask the owner what they saw:
-- the Direct preview gesture (OK, OK for full screen, Back): does the picture fit the preview?
-- the plainer live banner;
-- the Favoris page;
-- the profile avatar in the top-left corner (▲ from Recherche, two profiles or more);
-- OK held on an episode, a channel, a Reprendre card;
-- the next-episode card, which now waits for OK and never starts on its own;
-- Réglages › Journal after watching: lines « rechargement », « réparé », « reconnexion » (the playback hardening `88a2b76`, first run on the real TV).
+The TV (QE55QN86DBTXXN, 192.168.0.191) runs `235535b`, installed on 2026-11-27 around 20:52. The owner checked on the TV:
+- per-film subtitle language: confirmed;
+- one Reprendre place per film: confirmed;
+- weighted top rows: confirmed.
 
-220 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22, measured at `9b27cc4`).
+Not yet checked on the TV:
+- moving along a 50-poster row (`235535b`);
+- the background sync toast « N nouveaux films » after 6 h (`7ae9aa0`);
+- whether The Mosquito Bowl EN now shows.
+
+225 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22, measured at `235535b`). The owner's OpenSubtitles key (consumer `KubePlayerTV`, « Under dev », 100 downloads a day) is entered on the TV and kept in `~/.kubeplayer/cles.txt`.
 
 Install recipe (PowerShell):
 1. `$env:PATH = "C:\tizen-studio\tools;C:\tizen-studio\tools\ide\bin;" + $env:PATH`
@@ -22,27 +23,33 @@ Install recipe (PowerShell):
 6. `tizen run -p KubPlay001.KubePlayer -t QE55QN86DBTXXN`
 
 ## Open work
-- Branch: main, clean. Nothing pushed since `760b656` (the local `origin/main` ref, 2026-11-26 10:24, not re-fetched); count with `git rev-list --count origin/main..HEAD`. The remote is PUBLIC: scan the added lines (`git log -p origin/main..`) for server URLs, credentials, keys and `C:\Users\<name>` paths, and push from PowerShell only when the owner asks.
+- Branch: `main`, clean (the wrap is committed). Pushed up to `f69202b` (push of 2026-11-27 ~20:40). `c4feee1`, `235535b` and the wrap commit are not pushed; count them with `git rev-list --count origin/main..HEAD` after a `git fetch` from PowerShell.
+  - The remote is PUBLIC: scan the added lines (`git log -p origin/main..`) for server URLs, credentials, keys and `C:\Users\<name>` paths. Push from PowerShell only when the owner asks.
 - Open PRs: none.
 - Mother's TV, weekend of 2026-11-28/29 (memory `mother-tv-install`):
   1. developer mode on her TV;
   2. `sdb connect`, read her DUID and Tizen version;
   3. the owner makes a NEW distributor certificate with both DUIDs in Certificate Manager, with the SAME author certificate (password in `~/.kubeplayer/certificat.txt`, never shown in the conversation);
   4. repackage and install;
-  5. she types her own Xtream credentials.
-- Browser dev view of the real account: it needs the relay `node tools/xtream-relay.mjs --port 8790` (LES-20261126-001), the static server (`scratchpad/serve.mjs` on 8781) and, for tests, the mock on 8780. All three die with the Claude Code session.
+  5. she types her own Xtream credentials;
+  6. the TMDB, OMDb and OpenSubtitles keys from `~/.kubeplayer/cles.txt` can be typed on her TV too.
+- TV journal: the sink-build trick is in LES-20261127-001. Its helper scripts were in the session scratchpad; rewrite them if needed.
 - Offered, not asked yet:
-  - a « Résumé indisponible » message when a fiche's info fails;
+  - a « Voir tout » card at the end of the top and decade rows (the owner said « ça va comme ça pour l'instant »);
+  - the weighted rule for the decade rows;
+  - a still card during a live cut;
+  - HLS for live;
+  - a « Résumé indisponible » message;
   - a Chaînes row in Favoris;
-  - a small key hint on the live banner for the mother.
+  - a key hint on the live banner for the mother.
 - Older open questions:
-  - remove the hero kicker « arrivé aujourd'hui »?
-  - put the fake 10/10 titles after the real ratings in the Note sort?
-  - add a LICENSE?
-  - put `LES-20261120-001` and `-002` back to `active`?
+  - the hero kicker « arrivé aujourd'hui »;
+  - fake 10/10 titles in the Note sort;
+  - a LICENSE;
+  - `LES-20261120-001` and `-002` back to `active`.
 
 ## Active Autopilot
 - Goal: none
 
 ## Next concrete step
-Collect the owner's feedback on the `9b27cc4` install (list above) and fix what they report; then the mother's install at the weekend.
+Ask the owner how the 50-poster rows and The Mosquito Bowl look on the TV, then prepare the mother's install for the weekend.
