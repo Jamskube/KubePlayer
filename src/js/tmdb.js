@@ -110,6 +110,18 @@ KP.tmdb = (function () {
     });
   }
 
+  // The titles at least minVotes people rated, best average first, over `pages` pages of TMDB's discover:
+  // { tmdbId: { vote, votes } }. Rejects when a page fails, so a half list never ranks.
+  function wellRated(kind, minVotes, pages) {
+    var out = {}, reqs = [];
+    for (var p = 1; p <= pages; p++) {
+      reqs.push(get('/discover/' + kindPath(kind), 'include_adult=false&sort_by=vote_average.desc&vote_count.gte=' + minVotes + '&page=' + p).then(function (j) {
+        ((j && j.results) || []).forEach(function (r) { out[r.id] = { vote: Number(r.vote_average) || 0, votes: Number(r.vote_count) || 0 }; });
+      }));
+    }
+    return Promise.all(reqs).then(function () { return out; });
+  }
+
   // A saga's films in release order: { name, parts: works }.
   function collection(id) {
     return get('/collection/' + encodeURIComponent(id), 'language=fr-FR').then(function (j) {
@@ -119,5 +131,5 @@ KP.tmdb = (function () {
   }
 
   return { enabled: enabled, testKey: testKey, videos: videos, cast: cast, person: person, people: people, img: img,
-    details: details, collection: collection, certification: certification, certLabel: certLabel };
+    details: details, wellRated: wellRated, collection: collection, certification: certification, certLabel: certLabel };
 })();

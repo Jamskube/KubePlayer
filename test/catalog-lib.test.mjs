@@ -127,6 +127,22 @@ test('home rows: a 10/10 nobody voted for stays out, a real 9.7 stays in', () =>
   assert.deepEqual(plain(acc.result().top.map((x) => x.id)), [2]);
 });
 
+test('home rows with TMDB: many votes beat a high note from a few, titles TMDB lacks stay out of the top only', () => {
+  const { C } = lib();
+  const f = C.weighted({ 1: { vote: 9, votes: 1200 }, 2: { vote: 8.7, votes: 28000 }, 3: { vote: 8, votes: 5000 } }, 5000);
+  const acc = C.rowsAcc(f);
+  acc.add({ id: 10, name: 'Peu vu (2024)', rating: 9.9, tmdb: 1 }, 'c');
+  acc.add({ id: 20, name: 'Classique (1994)', rating: 8.7, tmdb: 2 }, 'c');
+  acc.add({ id: 30, name: 'Bon (1995)', rating: 7.9, tmdb: 3 }, 'c');
+  acc.add({ id: 40, name: 'Inconnu de TMDB (1996)', rating: 9.6 }, 'c');
+  const r = acc.result();
+  assert.deepEqual(plain(r.top.map((x) => x.id)), [20, 30, 10]);
+  assert.equal(r.top[0].rating, 8.7, 'the card shows the TMDB note');
+  assert.ok(f({ tmdb: 1 }).score < 7.5 && f({ tmdb: 1 }).score > 7, 'few votes pull toward an ordinary note');
+  assert.equal(f({ tmdb: 99 }), null);
+  assert.equal(C.weighted({}, 1000), null);
+});
+
 test('home rows: one card per work, by TMDB id or by title and year', () => {
   const { C } = lib();
   const acc = C.rowsAcc();

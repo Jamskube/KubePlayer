@@ -264,13 +264,15 @@ KP.catlib = (function () {
   }
 
   // Top-rated and per-decade rows, fed one category at a time: only ROW_KEEP titles per row stay in memory.
+  // topScore(it): { score, vote } when TMDB ranks the top row (weighted), null to leave the title out of it;
+  // without topScore the top row ranks by the panel's rating, as the decade rows always do.
   var TOP_MAX = 9.8;
-  function rowsAcc() {
+  function rowsAcc(topScore) {
     var top = [], dec = {}, seen = {};
-    function keep(arr, x) {
-      if (arr.length >= ROW_KEEP && x.rating <= arr[arr.length - 1].rating) return;
+    function keep(arr, x, k) {
+      if (arr.length >= ROW_KEEP && x[k] <= arr[arr.length - 1][k]) return;
       var i = arr.length;
-      while (i > 0 && arr[i - 1].rating < x.rating) i--;
+      while (i > 0 && arr[i - 1][k] < x[k]) i--;
       arr.splice(i, 0, x);
       if (arr.length > ROW_KEEP) arr.pop();
     }
@@ -280,15 +282,18 @@ KP.catlib = (function () {
         // 9.8 and above is no audience's average: panels give 10 to new titles nobody has rated yet.
         // One card per work: its versions (FR and EN copies, same TMDB id or same title and year) count once.
         var n = KP.fmt.title(it.name), work = it.tmdb ? 't' + it.tmdb : 'n' + n.title.toLowerCase() + '|' + n.year;
-        if (seen[it.id] || seen[work] || r <= 0 || r >= TOP_MAX) return;
+        var rated = r > 0 && r < TOP_MAX, t = topScore ? topScore(it) : rated ? { score: r, vote: r } : null;
+        if (seen[it.id] || seen[work] || (!rated && !t)) return;
         seen[it.id] = seen[work] = true;
         var x = { id: it.id, name: it.name, icon: it.icon, rating: r, ext: it.ext, added: it.added, tmdb: it.tmdb, cat: cat };
-        keep(top, x);
+        // The top card shows the note it was ranked by.
+        if (t) keep(top, Object.assign({}, x, { rating: t.vote, score: t.score }), 'score');
+        if (!rated) return;
         var y = year(it);
         if (y < 1920 || y > 2100) return;
         var d = y - y % 10, b = dec[d] || (dec[d] = { n: 0, list: [] });
         b.n++;
-        keep(b.list, x);
+        keep(b.list, x, 'rating');
       },
       result: function () {
         var decades = Object.keys(dec).map(Number).filter(function (d) { return dec[d].n >= DECADE_MIN; })
@@ -308,10 +313,13 @@ KP.catlib = (function () {
   function homeRows(type) {
     return KP.db.getMeta().then(function (m) {
       // The leading 2 is the rule's version: rows stored under an older rule are computed again.
-      var sig = JSON.stringify([3, m && m.at, Object.keys(hiddenCats(type)).sort()]), memo = rowsMemo[type];
+      var tm = !!(KP.tmdb && KP.tmdb.enabled());
+      var sig = JSON.stringify([4, m && m.at, Object.keys(hiddenCats(type)).sort(), tm]), memo = rowsMemo[type];
       if (memo && memo.sig === sig) return memo.p;
       var stored = (app().load('homeRows') || {})[type];
-      var p = stored && stored.sig === sig ? Promise.resolve(stored.r) : scanRows(type).then(function (r) {
+      var p = stored && stored.sig === sig ? Promise.resolve(stored.r) : scanRows(type, tm).then(function (r) {
+        // Rows ranked without TMDB because it failed are not kept: the next start asks again.
+        if (r.fallback) return r;
         var s = app().load('homeRows') || {};
         s[type] = { sig: sig, r: r };
         app().save('homeRows', s);
@@ -321,11 +329,29 @@ KP.catlib = (function () {
       return p;
     });
   }
-  function scanRows(type) {
-    var acc = rowsAcc(), hidden = hiddenCats(type);
-    return KP.db.eachCategory(type, function (list, cat) {
-      if (!hidden[cat]) list.forEach(function (it) { acc.add(it, cat); });
-    }).then(function () { return acc.result(); });
+  // The panel's rating says nothing of how many rated it: a 9.5 from three viewers topped the row. With a TMDB key
+  // the top row takes TMDB's titles rated by at least TOP_VOTES people, weighted by their count (the IMDb Top 250
+  // formula): (v·R + m·C) / (v + m), m = TOP_WEIGHT and C = TOP_PRIOR, about TMDB's average note: few votes pull a
+  // title toward an ordinary film. The list's own mean (8.5 for series) pulled too little: a 9.6 from 436 viewers
+  // ranked above Chernobyl on the owner's catalogue (2026-11-27).
+  // ponytail: TOP_PAGES × 20 best averages only; a catalogue holding few of them gets a short row.
+  var TOP_VOTES = { vod: 1000, series: 200 }, TOP_WEIGHT = { vod: 5000, series: 2000 }, TOP_PRIOR = 7, TOP_PAGES = 20;
+  function weighted(scores, m) {
+    if (!Object.keys(scores).length) return null;
+    return function (it) {
+      var s = it.tmdb && scores[it.tmdb];
+      return s ? { score: (s.votes * s.vote + m * TOP_PRIOR) / (s.votes + m), vote: s.vote } : null;
+    };
+  }
+  function scanRows(type, tm) {
+    var hidden = hiddenCats(type), v = TOP_VOTES[type] || 1000, m = TOP_WEIGHT[type] || 5000;
+    var scores = tm ? KP.tmdb.wellRated(type === 'series' ? 'tv' : 'movie', v, TOP_PAGES).then(function (s) { return weighted(s, m); }, function () { return false; }) : Promise.resolve(null);
+    return scores.then(function (f) {
+      var acc = rowsAcc(f || undefined);
+      return KP.db.eachCategory(type, function (list, cat) {
+        if (!hidden[cat]) list.forEach(function (it) { acc.add(it, cat); });
+      }).then(function () { var r = acc.result(); if (f === false) r.fallback = true; return r; });
+    });
   }
 
   // TMDB id → [{ id, cat, n }] (every version of a work in the synced catalogue, server order; n is the
@@ -427,7 +453,7 @@ KP.catlib = (function () {
     sortItems: sortItems, initial: initial, letterJump: letterJump, year: year,
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
-    rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
+    rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, infoArt: infoArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
