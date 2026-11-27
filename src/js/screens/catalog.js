@@ -126,9 +126,8 @@ KP.screens.catalog = function (arg) {
     $('.peek .plot').textContent = '';
     C.cancelArt(art);
     // Fetched only once the focus rests: holding an arrow key must not fire one request per poster, nor download and
-    // decode one full-size poster per key. Shown as before: at once on an empty backdrop, else 1.2 s after the key.
+    // decode one full-size picture per key. The previous title's picture stays until this one's is in.
     infoTimer = setTimeout(function () {
-      C.setArt(art, it.icon, false, $('.backdrop .art.shown') ? C.POSTER_WAIT_UP - INFO_MS : 0);
       A.info(type, it.id).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
@@ -138,8 +137,7 @@ KP.screens.catalog = function (arg) {
         var r2 = Number(inf.rating) || it.rating;
         $('.peek .meta').innerHTML = [esc(genre), year, dur ? F.duration(dur) : '', r2 ? I.star + F.rating(r2) : ''].filter(Boolean).join(' · ');
         $('.peek .plot').textContent = inf.plot || inf.description || '';
-        var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-        if (bd) C.setArt(art, bd, true);
+        C.infoArt(art, inf, it.icon);
       });
     }, INFO_MS);
   }

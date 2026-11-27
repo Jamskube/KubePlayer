@@ -61,12 +61,11 @@ KP.screens.favorites = function () {
     $('.peek .meta').innerHTML = x.meta;
     $('.peek .plot').textContent = '';
     infoTimer = setTimeout(function () {
-      if (x.img) C.setArt(art, x.img, false, $('.backdrop .art.shown') ? C.POSTER_WAIT_UP - INFO_MS : 0);
       A.info(x.type, x.id).then(function (r) {
         if (my !== gen) return;
-        var inf = r.info || {}, bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
+        var inf = r.info || {};
         $('.peek .plot').textContent = inf.plot || inf.description || '';
-        if (bd) C.setArt(art, bd, true);
+        C.infoArt(art, inf, x.img);
       }, function () { /* the card's own lines stay */ });
     }, INFO_MS);
   }

@@ -44,11 +44,9 @@ KP.screens.home = function () {
     heroTimer = setTimeout(function () {
       if (zone !== 'more') return;
       var my = ++artGen;
-      C.setArt(art, x.item.icon, false, C.POSTER_WAIT_UP);
       A.info(x.type, x.item.id).then(function (res) {
-        var inf = res.info || {}, bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
         if (my !== artGen || zone !== 'more') return;
-        if (bd) C.setArt(art, bd, true); else C.setArt(art, x.item.icon, false, 0);
+        C.infoArt(art, res.info || {}, x.item.icon);
       });
     }, HERO_REST_MS);
   }
@@ -68,7 +66,6 @@ KP.screens.home = function () {
       $('.plot').classList.toggle('two', hero.querySelector('h1').offsetHeight > 104);
       $('.plot').textContent = '';
       metaLine(it, n, {});
-      C.setArt(art, it.icon, false);
       hero.classList.remove('fading');
       KP.db.favs.has(type, it.id).then(function (f) { if (my === heroGen) acts[2].classList.toggle('fav', f); });
       A.info(type, it.id).then(function (r) {
@@ -76,8 +73,7 @@ KP.screens.home = function () {
         if (my !== heroGen) return;
         $('.plot').textContent = inf.plot || inf.description || '';
         metaLine(it, n, inf);
-        var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-        if (bd) C.setArt(art, bd, true);
+        C.infoArt(art, inf, it.icon);
       });
     }, fade ? 400 : 0);
   }

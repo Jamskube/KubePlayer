@@ -135,15 +135,10 @@ KP.catlib = (function () {
   }
 
   // Two layers (picture + projection) cross-fade: the next picture loads unseen and fades in over the current one,
-  // so nothing flashes black or draws itself while loading. A poster waits first (POSTER_WAIT, longer while a
-  // picture is up: the panel answers in about a second): when the backdrop arrives in that time it goes straight
-  // in, without the poster showing for a moment. The latest call wins.
-  var POSTER_WAIT = 300, POSTER_WAIT_UP = 1200;
-  // `wait` (ms) overrides the poster's wait: a fiche passes POSTER_WAIT_UP (its backdrop comes with the info it is
-  // fetching), and 0 once the info said there is none.
+  // so nothing flashes black or draws itself while loading. The latest call wins.
   // The picture asked last for this backdrop, if still on its way, is dropped (a key moved on before it showed).
   function cancelArt(art) { var box = art.parentNode; box.kpTok = (box.kpTok || 0) + 1; }
-  function setArt(art, url, wide, wait) {
+  function setArt(art, url, wide) {
     if (url && wide) url = thumb(url, BACKDROP);
     var box = art.parentNode, tok = box.kpTok = (box.kpTok || 0) + 1, slots = box.kpSlots;
     if (!slots) {
@@ -168,9 +163,9 @@ KP.catlib = (function () {
       return;
     }
     if (live.url === url && live.art.classList.contains('shown')) return;
-    var img = new Image(), loaded = false, failed = false, waited = !!wide || wait === 0;
+    var img = new Image(), loaded = false, failed = false;
     function show() {
-      if (box.kpTok !== tok || !loaded || !waited) return;
+      if (box.kpTok !== tok || !loaded) return;
       next.art.style.backgroundImage = 'url("' + encodeURI(url) + '")';
       next.art.className = 'art shown' + (wide ? '' : ' poster-art');
       next.amb.className = 'proj' + (wide ? ' wide' : '');
@@ -193,8 +188,15 @@ KP.catlib = (function () {
       else { loaded = true; show(); }
     };
     img.onerror = function () { loaded = failed = true; show(); };
-    if (!waited) setTimeout(function () { waited = true; show(); }, wait != null ? wait : live.url ? POSTER_WAIT_UP : POSTER_WAIT);
     img.src = url;
+  }
+  // A title's picture once its info is in (app.info resolves {} on failure): its backdrop, else its poster. Never the
+  // poster first then the backdrop: on the TV the info and the 1920 px backdrop come after any wait worth setting,
+  // and the poster, cut by its projection, gave way to the backdrop seconds later on every title (2026-11-27).
+  function infoArt(art, inf, poster) {
+    var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
+    if (bd) setArt(art, bd, true);
+    else if (poster) setArt(art, poster, false);
   }
 
 
@@ -427,6 +429,6 @@ KP.catlib = (function () {
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     rowsAcc: rowsAcc, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
-    langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, POSTER_WAIT_UP: POSTER_WAIT_UP, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, infoArt: infoArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

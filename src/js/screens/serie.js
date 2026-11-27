@@ -22,8 +22,6 @@ KP.screens.serie = function (it) {
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
   KP.glassCat.tint(el, it.icon);
-  // One picture, not the poster then the backdrop: the poster waits for the info (paintInfo) that brings the backdrop.
-  KP.catlib.setArt($('.art'), it.icon, false, KP.catlib.POSTER_WAIT_UP);
   var inf = {}, seasons = [], byS = {}, sIdx = 0, sFocus = 0, epIdx = 0, eps = [], resumes = {}, last = null, trailer = '', tmdbId = '', fav = false;
   var zone = 'acts', actIdx = 0, acts = [], stopClock = null, menu = null, reader = null;
   // TMDB summaries by season, for the episodes the panel leaves without one (KP.synopsis.season).
@@ -188,9 +186,8 @@ KP.screens.serie = function (it) {
     $('.meta').innerHTML = '<span>' + [year, seasons.length ? seasons.length + (seasons.length > 1 ? ' saisons' : ' saison') : '', r ? I.star + F.rating(r) : '']
       .filter(Boolean).join(' · ') + '</span>' + votes.map(KP.glassCat.rating).join('') + (cert ? '<span class="cert">' + esc(cert) + '</span>' : '');
     $('.plot').textContent = inf.plot || '';
-    var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-    if (bd) KP.catlib.setArt($('.art'), bd, true);
-    else KP.catlib.setArt($('.art'), it.icon, false, 0);
+    // One picture, not the poster then the backdrop (KP.catlib.infoArt).
+    KP.catlib.infoArt($('.art'), inf, it.icon);
     trailer = inf.youtube_trailer || '';
     tmdbId = inf.tmdb || inf.tmdb_id || it.tmdb || '';
   }

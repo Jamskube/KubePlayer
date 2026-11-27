@@ -16,8 +16,6 @@ KP.screens.film = function (it) {
   KP.glassCat.tint(el, it.icon);
   var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = false, stopClock = null, zone = 'acts', reader = null;
   var extras = KP.sheetExtras('vod', el), tm = null, versions = [], seen = C.isWatched('vod', it.id), later = C.inWatchlist('vod', it.id);
-  // One picture, not the poster then the backdrop: the poster waits for the info (paintInfo) that brings the backdrop.
-  KP.catlib.setArt($('.art'), it.icon, false, KP.catlib.POSTER_WAIT_UP);
 
   function paintInfo() {
     var genres = String(inf.genre || '').split(/\s*[,/]\s*/).filter(Boolean).slice(0, 3);
@@ -40,9 +38,8 @@ KP.screens.film = function (it) {
     var cast = String(inf.cast || inf.actors || '').split(/\s*,\s*/).filter(Boolean).slice(0, 5).join(', ');
     if (cast) rows.push('<span class="c3">Avec</span><span class="c2">' + esc(cast) + '</span>');
     $('.who').innerHTML = rows.join('');
-    var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-    if (bd) KP.catlib.setArt($('.art'), bd, true);
-    else KP.catlib.setArt($('.art'), it.icon, false, 0);
+    // One picture, not the poster then the backdrop (KP.catlib.infoArt).
+    KP.catlib.infoArt($('.art'), inf, it.icon);
     trailer = inf.youtube_trailer || inf.trailer || '';
     tmdbId = inf.tmdb_id || inf.tmdb || it.tmdb || '';
     KP.fiche.peek(el);
