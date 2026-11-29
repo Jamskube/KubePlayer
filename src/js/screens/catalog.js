@@ -33,7 +33,8 @@ KP.screens.catalog = function (arg) {
   var segIdx = Math.max(0, C.sorts.map(function (s) { return s[0]; }).indexOf(sort)), sortTimer = null;
   KP.ui.seg(seg, segIdx);
   KP.glassCat.skel(el);
-  var catTimer = null, catGen = 0;
+  // searching: the open genre category is still asking TMDB for its other titles (catlib.genreItems).
+  var catTimer = null, catGen = 0, searching = false;
   // Long OK on a category chip lifts it: left and right move it, any other key puts it down.
   var moving = false, okHold = C.holdOk(enterChip, function () {
     moving = true;
@@ -201,7 +202,8 @@ KP.screens.catalog = function (arg) {
   }
   function noneText() {
     $('.none').hidden = items.length > 0;
-    $('.none').innerHTML = raw.length && lang ? KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien en ' + lang + ' dans cette catégorie', 'Choisissez « Toutes » en haut, ou une autre catégorie.') :
+    $('.none').innerHTML = searching ? KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Recherche des titres de ce genre…', 'Les autres catégories sont parcourues.') :
+      raw.length && lang ? KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien en ' + lang + ' dans cette catégorie', 'Choisissez « Toutes » en haut, ou une autre catégorie.') :
       KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien dans cette catégorie', 'Choisissez-en une autre au-dessus.');
   }
 
@@ -223,12 +225,35 @@ KP.screens.catalog = function (arg) {
       if (my !== catGen) return;
       raw = list || [];
       items = [];
+      var extra = C.genreItems(type, c);
+      searching = !!extra;
       arrange();
       $('.sub').textContent = c.name;
       noneText();
       peek();
       paint();
+      if (extra) extra.then(function (more) { addGenre(my, more); }, function (e) {
+        if (KP.errlog) KP.errlog.record('Genre « ' + c.name + ' » : ' + (e && e.message || 'TMDB injoignable'));
+        addGenre(my, []);
+      });
     });
+  }
+  // The genre's titles found in the other categories join the open one. In the grid the focus stays on its title;
+  // elsewhere the grid starts again from its first title.
+  function addGenre(my, more) {
+    if (my !== catGen) return;
+    searching = false;
+    var have = {}, was = items[idx];
+    raw.forEach(function (it) { have[it.id] = true; });
+    more = more.filter(function (it) { return !have[it.id]; });
+    if (more.length) {
+      raw = raw.concat(more);
+      arrange();
+      if (zone !== 'grid') idx = 0;
+    }
+    noneText();
+    if (items[idx] !== was) peek();
+    paint();
   }
 
   function open(it) {

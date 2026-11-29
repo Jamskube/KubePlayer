@@ -19,6 +19,8 @@ KP.tmdb = (function () {
     if (!cache[url]) cache[url] = getJSON(url).catch(function (e) { delete cache[url]; throw e; });
     return cache[url];
   }
+  // Not kept in `cache`: for lists read many pages at a time, whose caller keeps the few numbers it wants.
+  function fresh(path, query) { return getJSON(API + path + '?api_key=' + encodeURIComponent(key()) + '&' + query); }
   function img(p, size) { return p ? IMG + (size || 'w185') + p : ''; }
   function kindPath(kind) { return kind === 'series' || kind === 'tv' ? 'tv' : 'movie'; }
 
@@ -115,11 +117,29 @@ KP.tmdb = (function () {
   function wellRated(kind, minVotes, pages) {
     var out = {}, reqs = [];
     for (var p = 1; p <= pages; p++) {
-      reqs.push(get('/discover/' + kindPath(kind), 'include_adult=false&sort_by=vote_average.desc&vote_count.gte=' + minVotes + '&page=' + p).then(function (j) {
+      reqs.push(fresh('/discover/' + kindPath(kind), 'include_adult=false&sort_by=vote_average.desc&vote_count.gte=' + minVotes + '&page=' + p).then(function (j) {
         ((j && j.results) || []).forEach(function (r) { out[r.id] = { vote: Number(r.vote_average) || 0, votes: Number(r.vote_count) || 0 }; });
       }));
     }
     return Promise.all(reqs).then(function () { return out; });
+  }
+
+  // The titles TMDB files under a discover query ("with_genres=27"): its `pages` most voted pages and its `pages`
+  // most popular ones, so both the classics and this year's releases are in. { tmdbId: true }; rejects when a
+  // page fails. GENRE_BATCH pages at a time: TMDB refuses bursts above about 50 requests a second.
+  var GENRE_BATCH = 20;
+  function byGenre(kind, query, pages) {
+    var out = {}, qs = [];
+    ['vote_count.desc', 'popularity.desc'].forEach(function (sort) {
+      for (var p = 1; p <= pages; p++) qs.push('include_adult=false&' + query + '&sort_by=' + sort + '&page=' + p);
+    });
+    function batch(i) {
+      if (i >= qs.length) return Promise.resolve(out);
+      return Promise.all(qs.slice(i, i + GENRE_BATCH).map(function (q) {
+        return fresh('/discover/' + kindPath(kind), q).then(function (j) { ((j && j.results) || []).forEach(function (r) { out[r.id] = true; }); });
+      })).then(function () { return batch(i + GENRE_BATCH); });
+    }
+    return batch(0);
   }
 
   // A saga's films in release order: { name, parts: works }.
@@ -131,5 +151,5 @@ KP.tmdb = (function () {
   }
 
   return { enabled: enabled, testKey: testKey, videos: videos, cast: cast, person: person, people: people, img: img,
-    details: details, wellRated: wellRated, collection: collection, certification: certification, certLabel: certLabel };
+    details: details, wellRated: wellRated, byGenre: byGenre, collection: collection, certification: certification, certLabel: certLabel };
 })();

@@ -114,3 +114,14 @@ test('sync keeps the TMDB id on items and in the search index, only when the pan
   const ix = plain(KP.search.buildIndex([{ id: 1, name: 'F', c: 'x', tmdb: 5 }, { id: 2, name: 'G', c: 'x' }], 'c'));
   assert.deepEqual(ix, [['f', 1, 'x', 5], ['g', 2, 'x']]);
 });
+
+test('byGenre: the most voted and the most popular pages of a discover query, each id once; a failed page rejects', async () => {
+  const { KP, asked } = withAnswers({
+    'sort_by=vote_count.desc&page=1': { results: [{ id: 1 }, { id: 2 }] }, 'sort_by=vote_count.desc&page=2': { results: [{ id: 3 }] },
+    'sort_by=popularity.desc&page=1': { results: [{ id: 2 }, { id: 9 }] }, 'sort_by=popularity.desc&page=2': {}
+  });
+  assert.deepEqual(Object.keys(plain(await KP.tmdb.byGenre('tv', 'with_genres=18', 2))), ['1', '2', '3', '9']);
+  assert.equal(asked.length, 4);
+  assert.ok(asked.every((u) => u.includes('/discover/tv?api_key=k&include_adult=false&with_genres=18&sort_by=')));
+  await assert.rejects(KP.tmdb.byGenre('movie', 'with_genres=18', 3), /TMDB 404/);
+});

@@ -355,6 +355,46 @@ KP.catlib = (function () {
     });
   }
 
+  // The owner's panel sorts only its French films by genre: its 16 000 English ones sit in « Nouveautés » and
+  // « Autres », and its film list carries no genre (measured 2026-11-29), so « Horreur » was empty under the EN
+  // filter. With a TMDB key, a genre chip also lists the catalogue's titles TMDB files under that genre, whatever
+  // their category. Keyed by the category's cleaned name (names.js); the value is a TMDB discover query.
+  // ponytail: TMDB's GENRE_PAGES most voted and most popular pages per genre (about 340 of the owner's English
+  // horror films), asked again at each start of the app; the series list does carry `genre`, to keep at sync if
+  // series ever need every title.
+  var GENRES = {
+    vod: { 'action': '28', 'animation': '16', 'comédie': '35', 'documentaires': '99', 'drame': '18', 'enfants': '10751',
+      'horreur': '27', 'policier et thriller': '80|53', 'romance': '10749', 'science-fiction': '878' },
+    series: { 'action': '10759', 'animation': '16', 'comédie': '35', 'documentaires': '99', 'drame': '18', 'enfants': '10762',
+      'guerre et politique': '10768', 'manga': '16&with_original_language=ja', 'policier et mystère': '80|9648',
+      'science-fiction': '10765', 'téléréalité': '10764' }
+  };
+  var GENRE_PAGES = 30, genreMemo = {};
+  function genreQuery(type, name) {
+    var g = (GENRES[type] || {})[String(name || '').toLowerCase()];
+    return g ? 'with_genres=' + g.replace('|', '%7C') : '';
+  }
+  // null when the category is no genre or there is no TMDB key; else a promise of the catalogue's titles of that
+  // genre (hidden categories left out, each title once), kept until the next sync.
+  function genreItems(type, cat) {
+    var q = genreQuery(type, cat && cat.name);
+    if (!q || !KP.tmdb || !KP.tmdb.enabled()) return null;
+    return KP.db.getMeta().then(function (m) {
+      var hidden = hiddenCats(type), sig = JSON.stringify([m && m.at, Object.keys(hidden).sort()]), k = type + q, memo = genreMemo[k];
+      if (memo && memo.sig === sig) return memo.p;
+      var p = KP.tmdb.byGenre(type === 'series' ? 'tv' : 'movie', q, GENRE_PAGES).then(function (ids) {
+        var out = [], seen = {};
+        return KP.db.eachCategory(type, function (list, c) {
+          if (hidden[c]) return;
+          list.forEach(function (it) { if (it.tmdb && ids[it.tmdb] && !seen[it.id]) { seen[it.id] = true; out.push(it); } });
+        }).then(function () { return out; });
+      });
+      genreMemo[k] = { sig: sig, p: p };
+      p.catch(function () { if (genreMemo[k] && genreMemo[k].p === p) delete genreMemo[k]; });
+      return p;
+    });
+  }
+
   // TMDB id → [{ id, cat, n }] (every version of a work in the synced catalogue, server order; n is the
   // normalised name). Rebuilt when a sync changes meta.at; the promise is memoised.
   var mapMemo = {};
@@ -454,7 +494,7 @@ KP.catlib = (function () {
     sortItems: sortItems, initial: initial, letterJump: letterJump, year: year,
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
-    ROW_KEEP: ROW_KEEP, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
+    ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, infoArt: infoArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };

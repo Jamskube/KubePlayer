@@ -199,3 +199,31 @@ test('thumb: a denser screen (devicePixelRatio 2) gets the next width up, other 
   assert.equal(KP2.catlib.thumb('https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg', 'w780'), 'https://image.tmdb.org/t/p/w780/a.jpg');
   assert.equal(KP2.catlib.thumb('https://image.tmdb.org/t/p/w1280/b.jpg', 'w1920_and_h1080_bestv2'), 'https://image.tmdb.org/t/p/w1920_and_h1080_bestv2/b.jpg');
 });
+
+test('genre chips: a genre category also lists the titles TMDB files under it, from every shown category, once per sync', async () => {
+  const settings = { tmdbKey: 'k', hiddenCats: { vod: ['h'] } };
+  const { C, KP } = lib({}, settings);
+  assert.equal(C.genreQuery('vod', 'Horreur'), 'with_genres=27');
+  assert.equal(C.genreQuery('vod', 'Policier et thriller'), 'with_genres=80%7C53');
+  assert.equal(C.genreQuery('series', 'Manga'), 'with_genres=16&with_original_language=ja');
+  assert.equal(C.genreQuery('vod', 'Nouveautés'), '');
+  assert.equal(C.genreQuery('series', 'Horreur'), '', 'TMDB has no horror genre for series');
+  const cats = {
+    a: [{ id: 1, name: 'EN - Scream (1996)', tmdb: 4232 }, { id: 2, name: 'EN - Heat (1995)', tmdb: 949 }],
+    b: [{ id: 1, name: 'EN - Scream (1996)', tmdb: 4232 }, { id: 3, name: 'FR - Alien (1979)', tmdb: 348 }, { id: 4, name: 'Sans id' }],
+    h: [{ id: 5, name: 'EN - Saw (2004)', tmdb: 176 }]
+  };
+  let asks = 0, scans = 0, at = 1;
+  KP.db = { getMeta: async () => ({ at }), eachCategory: async (type, fn) => { scans++; for (const c of Object.keys(cats)) fn(cats[c], c); } };
+  assert.equal(C.genreItems('vod', { name: 'Horreur' }), null, 'no TMDB module: the category stays as the panel gives it');
+  KP.tmdb = { enabled: () => !!settings.tmdbKey, byGenre: async (kind, q, pages) => { asks++; assert.deepEqual([kind, q, pages], ['movie', 'with_genres=27', 30]); return { 4232: true, 348: true, 176: true }; } };
+  assert.equal(C.genreItems('vod', { name: 'Nouveautés' }), null);
+  assert.deepEqual(plain(await C.genreItems('vod', { name: 'Horreur' })).map((x) => x.id), [1, 3], 'each title once, the hidden category left out');
+  await C.genreItems('vod', { name: 'Horreur' });
+  assert.deepEqual([asks, scans], [1, 1], 'kept until the next sync');
+  at = 2;
+  await C.genreItems('vod', { name: 'Horreur' });
+  assert.deepEqual([asks, scans], [2, 2]);
+  settings.tmdbKey = '';
+  assert.equal(C.genreItems('vod', { name: 'Horreur' }), null, 'no key');
+});
