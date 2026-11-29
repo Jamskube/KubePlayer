@@ -1040,7 +1040,9 @@ KP.screens.watch = function (arg) {
         // Tries spent, or the TV off its network: the stream is still asked for, and OK asks at once.
         lost = r.slow || r.offline;
         wait.textContent = r.offline ? 'Le téléviseur n’est plus relié au réseau. La lecture reprendra dès son retour.' :
-          r.slow ? 'Le flux ne répond pas. Nouvel essai toutes les 30 secondes · OK : réessayer · Retour : quitter' : CUT_TEXT;
+          r.slow ? 'Le flux ne répond pas. Nouvel essai toutes les 30 secondes · OK : réessayer · Retour : quitter' :
+          // Reopened by the player on the way back from a long pause: nothing was cut under the viewer's eyes.
+          r.resumed ? 'Chargement…' : CUT_TEXT;
         wait.hidden = false;
       }));
       offs.push(P.on('suspend', saveResume));

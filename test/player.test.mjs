@@ -760,7 +760,7 @@ test('refill: a percentage that moves is not a frozen picture; 90 s of it is', (
   w.player.stop();
 });
 
-test('long pause: a film paused 5 min is asked for again in place on resume; a short pause is not', () => {
+test('long pause: a film paused 5 min is reopened at its position on resume; a short pause is not', () => {
   const h = setupHeld();
   h.player.open('V', { seekable: true, soft: true });
   h.av.prepares[0].ok();
@@ -768,14 +768,18 @@ test('long pause: a film paused 5 min is asked for again in place on resume; a s
   h.player.pause();
   h.clock.t += 299000;
   h.player.resume();
-  assert.deepEqual(h.seeks, [], 'under 5 min: plain resume');
+  assert.deepEqual([h.av.opened.length, h.player.state(), h.seeks.length], [1, 'playing', 0], 'under 5 min: plain resume');
   h.player.pause();
   h.clock.t += 300000;
-  const plays = h.av.playCalls;
+  let openAtEvent = -1;
+  h.player.on('reconnect', () => { openAtEvent = h.av.live; });
   h.player.resume();
-  assert.equal(h.av.playCalls, plays + 1);
-  assert.deepEqual(h.seeks, [1200000]);
-  assert.ok(h.lines.some((l) => /reprise après 5 min de pause/.test(l)));
+  assert.equal(openAtEvent, 1, 'announced while the old stream is still open: its audio track can be read');
+  assert.deepEqual(copy(h.events.at(-1)), ['reconnect', { n: 0, max: 3, resumed: true }]);
+  assert.deepEqual([h.av.opened.length, h.av.maxOpen, h.player.state(), h.seeks.length], [2, 1, 'opening', 0], 'reopened at once, no seek in place');
+  h.av.prepares[1].ok();
+  assert.deepEqual([h.seeks, h.player.state()], [[1200000], 'playing'], 'at the position, playing');
+  assert.ok(h.lines.some((l) => /reprise après 5 min de pause : flux rouvert/.test(l)));
   h.player.stop();
   const w = setupHeld();
   w.player.open('R', { seekable: true });
@@ -783,7 +787,7 @@ test('long pause: a film paused 5 min is asked for again in place on resume; a s
   w.player.pause();
   w.clock.t += 3600000;
   w.player.resume();
-  assert.deepEqual(w.seeks, [], 'a replay (no opts.soft) is never seeked in place');
+  assert.deepEqual([w.av.opened.length, w.seeks.length], [1, 0], 'a replay (no opts.soft) is never reopened');
   w.player.stop();
 });
 
@@ -861,4 +865,43 @@ test('journal: a cut and every quick try that fails are written, numbered; the s
   assert.match(cuts[2], /· essai 2 ·/);
   assert.doesNotMatch(cuts[0], /essai/);
   player.stop();
+});
+
+test('jerks: four refills begun within 20 s reopen a film once; a seek, a slower pace and a live stream do not', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const blink = (h, gap) => { h.clock.t += gap; h.av.listener.onbufferingstart(); h.av.listener.onbufferingcomplete(); };
+  const h = setupHeld();
+  h.player.open('V', { seekable: true, soft: true });
+  h.av.prepares[0].ok();
+  h.av.pos = 600000;
+  t.mock.timers.tick(1000);
+  for (let i = 0; i < 3; i++) blink(h, 2000);
+  assert.equal(h.av.opened.length, 1, 'three: left alone');
+  h.clock.t += 2000;
+  h.av.listener.onbufferingstart();
+  assert.deepEqual([h.av.live, count(h.events, 'reconnect')], [0, 1], 'the fourth closes the stream');
+  assert.ok(h.lines.some((l) => /saccades/.test(l)));
+  t.mock.timers.tick(2000);
+  h.av.prepares[1].ok();
+  assert.deepEqual(h.seeks, [600000], 'reopened where the film was');
+  for (let i = 0; i < 6; i++) blink(h, 2000);
+  assert.equal(h.av.opened.length, 2, 'still jerky after the reopen: a slow line, not reopened in a loop');
+  h.clock.t += 120000;
+  for (let i = 0; i < 4; i++) blink(h, 2000);
+  assert.equal(h.av.live, 0, 'two minutes later it is tried again: closed, the reopen waiting its turn');
+  h.player.stop();
+  const slow = setupHeld();
+  slow.player.open('V', { seekable: true, soft: true });
+  slow.av.prepares[0].ok();
+  for (let i = 0; i < 8; i++) blink(slow, 7000);
+  assert.equal(slow.av.opened.length, 1, 'a refill every 7 s is three within 20 s');
+  for (let i = 0; i < 8; i++) { blink(slow, 1000); if (i % 3 === 2) slow.player.seek(1000 * i); }
+  assert.equal(slow.av.opened.length, 1, 'each seek refills once and starts the count again');
+  slow.player.stop();
+  const live = setupHeld();
+  live.player.open('L', {});
+  live.av.prepares[0].ok();
+  for (let i = 0; i < 8; i++) blink(live, 1000);
+  assert.equal(live.av.opened.length, 1, 'live: its refills are its line');
+  live.player.stop();
 });
