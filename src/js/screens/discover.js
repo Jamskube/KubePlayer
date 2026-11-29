@@ -204,11 +204,11 @@ KP.screens.discover = function () {
     $('.peek .why').textContent = x.why || '';
     $('.peek .plot').textContent = '';
     infoTimer = setTimeout(function () {
+      C.titleArt(art, x.type, { id: x.id, tmdb: (x.item || x).tmdb }, x.img, function () { return my === gen; });
       A.info(x.type, x.id).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
         $('.peek .plot').textContent = inf.plot || inf.description || '';
-        C.infoArt(art, inf, x.img);
       }, function () { /* the card's own lines stay */ });
     }, INFO_MS);
   }

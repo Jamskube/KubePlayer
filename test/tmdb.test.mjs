@@ -125,3 +125,14 @@ test('byGenre: the most voted and the most popular pages of a discover query, ea
   assert.ok(asked.every((u) => u.includes('/discover/tv?api_key=k&include_adult=false&with_genres=18&sort_by=')));
   await assert.rejects(KP.tmdb.byGenre('movie', 'with_genres=18', 3), /TMDB 404/);
 });
+
+test('backdrop: the address of a title\'s backdrop at w1280, asked once; none gives an empty address; a failure is asked again', async () => {
+  const { KP, asked } = withAnswers({ '/movie/7?': { backdrop_path: '/b.jpg' }, '/tv/9?': { backdrop_path: null } });
+  assert.equal(await KP.tmdb.backdrop('vod', 7), 'https://image.tmdb.org/t/p/w1280/b.jpg');
+  assert.equal(await KP.tmdb.backdrop('series', 9), '');
+  await KP.tmdb.backdrop('vod', 7);
+  assert.equal(asked.length, 2);
+  await assert.rejects(KP.tmdb.backdrop('vod', 404), /TMDB 404/);
+  await assert.rejects(KP.tmdb.backdrop('vod', 404), /TMDB 404/);
+  assert.equal(asked.length, 4, 'a failure is not kept');
+});

@@ -186,8 +186,6 @@ KP.screens.serie = function (it) {
     $('.meta').innerHTML = '<span>' + [year, seasons.length ? seasons.length + (seasons.length > 1 ? ' saisons' : ' saison') : '', r ? I.star + F.rating(r) : '']
       .filter(Boolean).join(' · ') + '</span>' + votes.map(KP.glassCat.rating).join('') + (cert ? '<span class="cert">' + esc(cert) + '</span>' : '');
     $('.plot').textContent = inf.plot || '';
-    // One picture, not the poster then the backdrop (KP.catlib.infoArt).
-    KP.catlib.infoArt($('.art'), inf, it.icon);
     trailer = inf.youtube_trailer || '';
     tmdbId = inf.tmdb || inf.tmdb_id || it.tmdb || '';
   }
@@ -225,6 +223,8 @@ KP.screens.serie = function (it) {
     el: el,
     enter: function () {
       stopClock = A.clock(el);
+      // One picture, not the poster then the backdrop, and asked before the info is in (KP.catlib.titleArt).
+      KP.catlib.titleArt($('.art'), 'series', it, it.icon, function () { return el.isConnected; });
       // One line, so the buttons never reach the season row: smaller type for a long title, then an ellipsis.
       var h1 = $('.sheet h1');
       h1.classList.toggle('long', h1.scrollWidth > h1.clientWidth);

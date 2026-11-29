@@ -112,6 +112,18 @@ KP.tmdb = (function () {
     });
   }
 
+  // A title's backdrop at TMDB's own address ('' when it has none), from its lightest answer: 130 ms where the
+  // panel's info takes 440 ms for a film and 1250 ms for a series (measured 2026-11-29). Only the address is kept.
+  var backdrops = {};
+  function backdrop(kind, id) {
+    var k = kindPath(kind) + '/' + encodeURIComponent(id);
+    if (!backdrops[k]) {
+      backdrops[k] = fresh('/' + k, '').then(function (j) { return img(j && j.backdrop_path, 'w1280'); });
+      backdrops[k].catch(function () { delete backdrops[k]; });
+    }
+    return backdrops[k];
+  }
+
   // The titles at least minVotes people rated, best average first, over `pages` pages of TMDB's discover:
   // { tmdbId: { vote, votes } }. Rejects when a page fails, so a half list never ranks.
   function wellRated(kind, minVotes, pages) {
@@ -151,5 +163,5 @@ KP.tmdb = (function () {
   }
 
   return { enabled: enabled, testKey: testKey, videos: videos, cast: cast, person: person, people: people, img: img,
-    details: details, wellRated: wellRated, byGenre: byGenre, collection: collection, certification: certification, certLabel: certLabel };
+    details: details, backdrop: backdrop, wellRated: wellRated, byGenre: byGenre, collection: collection, certification: certification, certLabel: certLabel };
 })();

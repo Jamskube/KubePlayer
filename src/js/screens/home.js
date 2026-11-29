@@ -44,10 +44,7 @@ KP.screens.home = function () {
     heroTimer = setTimeout(function () {
       if (zone !== 'more') return;
       var my = ++artGen;
-      A.info(x.type, x.item.id).then(function (res) {
-        if (my !== artGen || zone !== 'more') return;
-        C.infoArt(art, res.info || {}, x.item.icon);
-      });
+      C.titleArt(art, x.type, x.item, x.item.icon, function () { return my === artGen && zone === 'more'; });
     }, HERO_REST_MS);
   }
 
@@ -68,12 +65,12 @@ KP.screens.home = function () {
       metaLine(it, n, {});
       hero.classList.remove('fading');
       KP.db.favs.has(type, it.id).then(function (f) { if (my === heroGen) acts[2].classList.toggle('fav', f); });
+      C.titleArt(art, type, it, it.icon, function () { return my === heroGen; });
       A.info(type, it.id).then(function (r) {
         var inf = r.info || {};
         if (my !== heroGen) return;
         $('.plot').textContent = inf.plot || inf.description || '';
         metaLine(it, n, inf);
-        C.infoArt(art, inf, it.icon);
       });
     }, fade ? 400 : 0);
   }

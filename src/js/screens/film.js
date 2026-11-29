@@ -38,8 +38,6 @@ KP.screens.film = function (it) {
     var cast = String(inf.cast || inf.actors || '').split(/\s*,\s*/).filter(Boolean).slice(0, 5).join(', ');
     if (cast) rows.push('<span class="c3">Avec</span><span class="c2">' + esc(cast) + '</span>');
     $('.who').innerHTML = rows.join('');
-    // One picture, not the poster then the backdrop (KP.catlib.infoArt).
-    KP.catlib.infoArt($('.art'), inf, it.icon);
     trailer = inf.youtube_trailer || inf.trailer || '';
     tmdbId = inf.tmdb_id || inf.tmdb || it.tmdb || '';
     KP.fiche.peek(el);
@@ -107,6 +105,8 @@ KP.screens.film = function (it) {
     el: el,
     enter: function () {
       stopClock = A.clock(el);
+      // One picture, not the poster then the backdrop, and asked before the info is in (KP.catlib.titleArt).
+      C.titleArt($('.art'), 'vod', it, it.icon, function () { return el.isConnected; });
       // Watching to the end marks the film watched (db.js): back from the player the button must say so.
       seen = C.isWatched('vod', it.id);
       Promise.all([

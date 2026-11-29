@@ -100,7 +100,9 @@ KP.catlib = (function () {
   // A landscape backdrop fills the 1920 px screen; the panel gives w1280 (stretched 1.5x, blurred on a TV). This TMDB
   // size is the picture at exactly 1920x1080 whatever its original (checked 2026-11-25 on four of the owner's titles:
   // 3840x2160, 1920x1080 and 1280x720 originals all came back 1920x1080).
-  var BACKDROP = 'w1920_and_h1080_bestv2';
+  // TMDB makes that size on demand (530 ms, measured 2026-11-29) while it serves w1280 from its cache (35 ms): a
+  // backdrop shows at QUICK first, and sharpens when the other is in.
+  var BACKDROP = 'w1920_and_h1080_bestv2', QUICK = 'w1280';
 
   // The owner's category order per type (local key `catOrder`: ids, set by moving a chip). Categories it does not
   // list (new on the panel, or hidden when the order was saved) follow, in the panel's order.
@@ -140,7 +142,6 @@ KP.catlib = (function () {
   // The picture asked last for this backdrop, if still on its way, is dropped (a key moved on before it showed).
   function cancelArt(art) { var box = art.parentNode; box.kpTok = (box.kpTok || 0) + 1; }
   function setArt(art, url, wide) {
-    if (url && wide) url = thumb(url, BACKDROP);
     var box = art.parentNode, tok = box.kpTok = (box.kpTok || 0) + 1, slots = box.kpSlots;
     if (!slots) {
       var twin = art.cloneNode(false);
@@ -156,40 +157,49 @@ KP.catlib = (function () {
       });
       box.kpLive = 0;
     }
-    var live = slots[box.kpLive], next = slots[1 - box.kpLive];
     if (!url) {
-      live.art.classList.remove('shown');
-      live.amb.classList.remove('shown');
-      live.url = '';
+      var cur = slots[box.kpLive];
+      cur.art.classList.remove('shown');
+      cur.amb.classList.remove('shown');
+      cur.url = '';
       return;
     }
-    if (live.url === url && live.art.classList.contains('shown')) return;
-    var img = new Image(), loaded = false, failed = false;
-    function show() {
-      if (box.kpTok !== tok || !loaded) return;
-      next.art.style.backgroundImage = 'url("' + encodeURI(url) + '")';
-      next.art.className = 'art shown' + (wide ? '' : ' poster-art');
-      next.amb.className = 'proj' + (wide ? ' wide' : '');
-      if (!failed) {
-        var x = next.amb.getContext('2d');
-        x.clearRect(0, 0, 8, 48);
-        x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
-        next.amb.classList.add('shown');
+    function on(u) { var l = slots[box.kpLive]; return l.url === u && l.art.classList.contains('shown'); }
+    // best: the rank of the step on screen. A step never replaces a later one, and a step that failed never
+    // replaces one that shows.
+    var steps = wide && TMDB_SIZE.test(url) ? [thumb(url, QUICK), thumb(url, BACKDROP)] : [url], best = -1;
+    if (on(steps[steps.length - 1])) return;
+    steps.forEach(function (u, rank) {
+      if (on(u)) { best = rank; return; }
+      var img = new Image();
+      function show(failed) {
+        if (box.kpTok !== tok || rank < best || (failed && best >= 0)) return;
+        best = rank;
+        var live = slots[box.kpLive], next = slots[1 - box.kpLive];
+        next.art.style.backgroundImage = 'url("' + encodeURI(u) + '")';
+        next.art.className = 'art shown' + (wide ? '' : ' poster-art');
+        next.amb.className = 'proj' + (wide ? ' wide' : '');
+        if (!failed) {
+          var x = next.amb.getContext('2d');
+          x.clearRect(0, 0, 8, 48);
+          x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
+          next.amb.classList.add('shown');
+        }
+        next.url = u;
+        live.art.classList.remove('shown');
+        live.amb.classList.remove('shown');
+        box.kpLive = 1 - box.kpLive;
       }
-      next.url = url;
-      live.art.classList.remove('shown');
-      live.amb.classList.remove('shown');
-      box.kpLive = 1 - box.kpLive;
-    }
-    // decode() decodes off the main thread; without it drawImage (and the first paint) decode a 1280 px JPEG on it.
-    img.onload = function () {
-      // A newer picture was asked meanwhile: this one is never shown, so it is not decoded either.
-      if (box.kpTok !== tok) return;
-      if (img.decode) img.decode().then(function () { loaded = true; show(); }, function () { loaded = true; show(); });
-      else { loaded = true; show(); }
-    };
-    img.onerror = function () { loaded = failed = true; show(); };
-    img.src = url;
+      // decode() decodes off the main thread; without it drawImage (and the first paint) decode the JPEG on it.
+      img.onload = function () {
+        // A newer picture was asked meanwhile, or the sharper one is in: this one is never shown, so not decoded either.
+        if (box.kpTok !== tok || rank < best) return;
+        if (img.decode) img.decode().then(function () { show(false); }, function () { show(false); });
+        else show(false);
+      };
+      img.onerror = function () { show(true); };
+      img.src = u;
+    });
   }
   // A title's picture once its info is in (app.info resolves {} on failure): its backdrop, else its poster. Never the
   // poster first then the backdrop: on the TV the info and the 1920 px backdrop come after any wait worth setting,
@@ -198,6 +208,18 @@ KP.catlib = (function () {
     var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
     if (bd) setArt(art, bd, true);
     else if (poster) setArt(art, poster, false);
+  }
+  // The picture behind title `it` ({ id, tmdb }), asked as soon as the title is known: its backdrop's address comes
+  // from TMDB while the panel's info is still on its way; without a TMDB key, id or backdrop, the panel's info
+  // decides as before (app.info is kept in memory: the screen's own request is the same one). live() is false once
+  // the screen has moved on to another title.
+  function titleArt(art, type, it, poster, live) {
+    function panel() { app().info(type, it.id).then(function (r) { if (live()) infoArt(art, (r && r.info) || {}, poster); }); }
+    if (!it.tmdb || !KP.tmdb || !KP.tmdb.enabled()) { panel(); return; }
+    KP.tmdb.backdrop(type, it.tmdb).then(function (u) {
+      if (!live()) return;
+      if (u) setArt(art, u, true); else panel();
+    }, function () { if (live()) panel(); });
   }
 
 
@@ -496,6 +518,6 @@ KP.catlib = (function () {
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
-    langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, infoArt: infoArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

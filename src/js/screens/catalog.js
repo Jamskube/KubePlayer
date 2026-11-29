@@ -129,6 +129,7 @@ KP.screens.catalog = function (arg) {
     // Fetched only once the focus rests: holding an arrow key must not fire one request per poster, nor download and
     // decode one full-size picture per key. The previous title's picture stays until this one's is in.
     infoTimer = setTimeout(function () {
+      C.titleArt(art, type, it, it.icon, function () { return my === gen; });
       A.info(type, it.id).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
@@ -138,7 +139,6 @@ KP.screens.catalog = function (arg) {
         var r2 = Number(inf.rating) || it.rating;
         $('.peek .meta').innerHTML = [esc(genre), year, dur ? F.duration(dur) : '', r2 ? I.star + F.rating(r2) : ''].filter(Boolean).join(' · ');
         $('.peek .plot').textContent = inf.plot || inf.description || '';
-        C.infoArt(art, inf, it.icon);
       });
     }, INFO_MS);
   }
