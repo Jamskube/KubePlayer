@@ -3,7 +3,7 @@
 
 # Project lessons index (KubePlayer)
 
-Records: **12** · active 12
+Records: **13** · active 13
 
 | ID | Rule | scope | severity | status | verified | retrieved | distill |
 |---|---|---|---|---|---|---|---|
@@ -17,5 +17,6 @@ Records: **12** · active 12
 | [LES-20261127-001](records/LES-20261127-001.md) | Install a one-shot copy of the build with an extra script that POSTs `kp.errors` to a listener on the PC 3 s a… | tv | warning | active | 2026-11-27 | — | — |
 | [LES-20261127-002](records/LES-20261127-002.md) | Ffprobe the VOD file before blaming the app: the provider's mp4 carry video and audio only. Other apps' subtit… | player | warning | active | 2026-11-27 | — | — |
 | [LES-20261127-003](records/LES-20261127-003.md) | The panel lists one film under several stream ids (exact duplicates, VF and VO copies). Match per-title state … | catalogue | warning | active | 2026-11-27 | — | — |
-| [LES-20261128-001](records/LES-20261128-001.md) | In Certificate Manager, select the existing profile `kubeplayer`, answer **No** to « remove the author certifi… | deploy | warning | active | 2026-11-28 | — | — |
-| [LES-20261128-002](records/LES-20261128-002.md) | Suspect the panel first: lists are in IndexedDB and posters come from TMDB, while fiches and streams ask the p… | tv | warning | active | 2026-11-28 | — | — |
+| [LES-20261128-001](records/LES-20261128-001.md) | In Certificate Manager, select the existing profile `kubeplayer`, answer **No** to « remove the author certifi… | deploy | warning | active | 2026-11-29 | — | — |
+| [LES-20261128-002](records/LES-20261128-002.md) | Suspect the path to the panel first: lists are in IndexedDB and posters come from TMDB, while fiches and strea… | tv | warning | active | 2026-11-28 | — | — |
+| [LES-20261129-001](records/LES-20261129-001.md) | That browser profile holds the mock account (fake TMDB ids) and a TMDB key that answers 401. Run real TMDB cal… | dev | warning | active | — | — | — |

@@ -1,20 +1,15 @@
 # Next session pointer
-_Updated: 2026-11-28 15:30_
+_Updated: 2026-11-29 14:49_
 
 ## Where I left off
-**2026-11-28: KubePlayer is installed on the mother's TV** (QE55QN77FATXXN, Tizen 9.0, armv7, laptop on her Wi-Fi; build `bc54167`, same `src/` as `235535b`). Signing profile `kubeplayer` = same author certificate + a new distributor certificate holding both DUIDs (LES-20261128-001). Her keys (TMDB, OMDb, OpenSubtitles: the owner's) are typed in. **Her provider's panel was unreachable** (no answer in 20 s from her TV, « serveur injoignable » in another app, LES-20261128-002); the owner contacted the provider. When it is back: check a series fiche and a stream on her TV. The owner's own TV has NOT yet received an install signed with the new distributor certificate: check it at the next install there (backup of the old profile in the user's `SamsungCertificate\_sauvegarde-2026-11-28`). The password in `~/.kubeplayer/certificat.txt` is wrong.
+The owner's TV (QE55QN86DBTXXN, 192.168.0.191) runs `8cc79aa`, installed on 2026-11-29. `origin/main` is at `8cc79aa` too (pushed on 2026-11-29 after a secret scan). 229 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22, measured at `8cc79aa`).
 
-From 2026-11-27: The TV (QE55QN86DBTXXN, 192.168.0.191) runs `235535b`, installed on 2026-11-27 around 20:52. The owner checked on the TV:
-- per-film subtitle language: confirmed;
-- one Reprendre place per film: confirmed;
-- weighted top rows: confirmed.
+Three fixes of 2026-11-29:
+- genre chips under the EN filter (`3b446e0`): confirmed by the owner on the TV;
+- backdrops shown sooner (`8cc79aa`): the owner said « ok ça marche »;
+- film moving by jerks after a pause (`5eec55e`): **not confirmed**. Test: pause a film over 5 minutes, resume; « Chargement… » for a few seconds, then smooth playback. If jerks return, the TV journal holds a « saccades » line (read it with the sink build, LES-20261127-001).
 
-Not yet checked on the TV:
-- moving along a 50-poster row (`235535b`);
-- the background sync toast « N nouveaux films » after 6 h (`7ae9aa0`);
-- whether The Mosquito Bowl EN now shows.
-
-225 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22, measured at `235535b`). The owner's OpenSubtitles key (consumer `KubePlayerTV`, « Under dev », 100 downloads a day) is entered on the TV and kept in `~/.kubeplayer/cles.txt`.
+Mother's TV (QE55QN77FATXXN) runs `bc54167` and cannot play: her home line reaches no IPTV panel (hers or the owner's), while 4G does (LES-20261128-002). Same ISP as the owner. The owner will look on site: note her public address before and after a long box power-off, and check the box's firewall, parental control and security options. The owner refused a relay through their Mac (memory `mother-tv-install`): do not offer it again.
 
 Install recipe (PowerShell):
 1. `$env:PATH = "C:\tizen-studio\tools;C:\tizen-studio\tools\ide\bin;" + $env:PATH`
@@ -25,13 +20,19 @@ Install recipe (PowerShell):
 6. `tizen run -p KubPlay001.KubePlayer -t QE55QN86DBTXXN`
 
 ## Open work
-- Branch: `main`, clean (the wrap is committed). Pushed up to `f69202b` (push of 2026-11-27 ~20:40). `c4feee1`, `235535b` and the wrap commit are not pushed; count them with `git rev-list --count origin/main..HEAD` after a `git fetch` from PowerShell.
+- Branch: `main`, clean once the wrap is committed. The wrap commit is not pushed; count with `git rev-list --count origin/main..HEAD` after a `git fetch` from PowerShell.
   - The remote is PUBLIC: scan the added lines (`git log -p origin/main..`) for server URLs, credentials, keys and `C:\Users\<name>` paths. Push from PowerShell only when the owner asks.
 - Open PRs: none.
-- Mother's TV: installed 2026-11-28 (memory `mother-tv-install`). Waiting on her provider; every update there needs the laptop on her Wi-Fi: `tizen install -n KubePlayer.wgt -t QE55QN77FATXXN -- <dir>`.
-- TV journal: the sink-build trick is in LES-20261127-001. Its helper scripts were in the session scratchpad; rewrite them if needed.
+- Not yet checked on the owner's TV:
+  - favourites and Reprendre still there after the install signed with the new distributor certificate (the install itself went through);
+  - moving along a 50-poster row (`235535b`);
+  - the background sync toast « N nouveaux films » after 6 h (`7ae9aa0`);
+  - whether The Mosquito Bowl EN shows.
+- Mother's TV: every update there needs the laptop on her Wi-Fi (`-t QE55QN77FATXXN`). The password in `~/.kubeplayer/certificat.txt` is wrong (LES-20261128-001 gives the route without it).
+- Browser checks: the automated browser's profile on `localhost:8781` is a mock account with a dead TMDB key (LES-20261129-001). Helper scripts were in the session scratchpad; rewrite them if needed.
+- Possible further gains on backdrops, not asked: a shorter `INFO_MS`; keeping the series list's `backdrop_path` at sync.
 - Offered, not asked yet:
-  - a « Voir tout » card at the end of the top and decade rows (the owner said « ça va comme ça pour l'instant »);
+  - a « Voir tout » card at the end of the top and decade rows;
   - the weighted rule for the decade rows;
   - a still card during a live cut;
   - HLS for live;
@@ -48,4 +49,4 @@ Install recipe (PowerShell):
 - Goal: none
 
 ## Next concrete step
-When the owner says her provider is back, confirm fiches and playback on the mother's TV; at the next install at home, confirm the owner's TV accepts the new distributor certificate. Otherwise: Ask the owner how the 50-poster rows and The Mosquito Bowl look on the TV, then prepare the mother's install for the weekend.
+Ask the owner whether a film resumed after a pause of over 5 minutes now plays smoothly, and whether favourites and Reprendre are still on their TV.
