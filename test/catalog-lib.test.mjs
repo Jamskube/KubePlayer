@@ -274,3 +274,17 @@ test('a title found by its id for a Reprendre entry; null once a sync dropped it
   assert.equal(plain(await C.itemById('vod', '8')).name, 'Alien (1979)');
   assert.equal(await C.itemById('vod', 9), null);
 });
+
+test('a title is read from its id bucket; a catalogue synced before the buckets falls back to its category', async () => {
+  const { C, KP } = lib();
+  const reads = [];
+  KP.db = {
+    getMeta: async () => ({ at: 1 }),
+    getBucket: async (type, id) => { reads.push('b' + id); return id === 9 ? null : [{ id: 7, name: 'Heat (1995)' }]; },
+    getItems: async (type, cat) => { reads.push('c' + cat); return [{ id: 9, name: 'Alien (1979)' }]; }
+  };
+  assert.equal(plain(await C.item('vod', { id: 7, cat: '__autres' })).name, 'Heat (1995)');
+  assert.equal(await C.item('vod', { id: 8, cat: '__autres' }), null, 'a bucket answers alone: not there is not there');
+  assert.equal(plain(await C.item('vod', { id: 9, cat: 'g-sf' })).name, 'Alien (1979)');
+  assert.deepEqual(reads, ['b7', 'b8', 'b9', 'cg-sf']);
+});

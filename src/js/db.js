@@ -69,6 +69,8 @@ KP.db = (function () {
   function getMeta() { return get('meta', 'sync'); }
   function getCats(type) { return get('cats', type).then(function (v) { return v || []; }); }
   function getItems(type, catId) { return get('items', key(type, catId)).then(function (v) { return v || []; }); }
+  // The id bucket holding a film or series (sync-worker classify); null for a catalogue synced before 2026-12-05.
+  function getBucket(type, id) { return get('items', 'byid:' + type + ':' + KP.xtream.bucket(id)).then(function (v) { return v || null; }); }
   function getIndex(type) { return get('index', type).then(function (v) { return v || []; }); }
 
   // Calls fn(items, catId) for each category of the type, one at a time, so a scan never holds the whole catalogue.
@@ -237,6 +239,7 @@ KP.db = (function () {
     getCats: getCats,
     getItems: getItems,
     getIndex: getIndex,
+    getBucket: getBucket,
     eachCategory: eachCategory,
     favs: favs,
     resume: resume,

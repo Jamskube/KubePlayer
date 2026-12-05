@@ -28,7 +28,8 @@ KP.screens.search = function () {
   var query = '', kIdx = 0, zone = 'keys', sec = 0, pos = 0, found = [], timer = null, gen = 0, stopClock = null;
   var indexes = {}, itemsByCat = {}, pools = {};
 
-  function index(type) { return indexes[type] || (indexes[type] = KP.db.getIndex(type)); }
+  // Films and series share the catalogue's index memo (catlib); live stays here (its index is small).
+  function index(type) { return indexes[type] || (indexes[type] = type === 'live' ? KP.db.getIndex(type) : KP.catlib.index(type)); }
   function items(type, catId) {
     var k = type + ':' + catId;
     return itemsByCat[k] || (itemsByCat[k] = KP.db.getItems(type, catId));
@@ -88,7 +89,9 @@ KP.screens.search = function () {
         // One more than shown, to tell "50" from "more than 50".
         var ids = S.find(p.rows, query, HITS + 1);
         var shown = ids.slice(0, t.type === 'live' ? CH_ROWS : HITS);
+        // A film or series comes from its id bucket (catlib.item), never from its whole genre.
         return Promise.all(shown.map(function (id) {
+          if (t.type !== 'live') return KP.catlib.item(t.type, { id: id, cat: byId[id] });
           return items(t.type, byId[id]).then(function (list) {
             return (list || []).filter(function (x) { return x.id === id; })[0];
           });

@@ -73,7 +73,7 @@
 .drows .kp-skel::after{animation:none}
 /* Centred right of the rail, like the empty grid (.catalog .none), and on the screen's height. */
 .discover .none{top:416px;left:688px}
-.scrolled>.more .kp-skel::after,.scrolled>.below .kp-skel::after{animation:kp-sweep 1.6s ease-in-out infinite}
+.scrolled>.more .kp-skel::after,.scrolled>.below .kp-skel::after{animation:kp-sweep 1.6s ease-in-out 3}
 /* The card name scrolls (KP.ui.marquee): an overflowing line starts at the left, as a marquee needs. */
 .pn.kp-marquee.run{text-align:left}
 /* Fiche ambient tint from the poster (catalog-rows.js KP.glassCat.tint): fades in once sampled. */

@@ -82,7 +82,7 @@ body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast
 
 /* Skeleton: give it the size and radius of what it stands for. */
 .kp-skel{position:relative;display:block;overflow:hidden;background:rgba(255,255,255,.07)}
-.kp-skel::after{content:'';position:absolute;top:0;left:0;width:60%;height:100%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.12),rgba(255,255,255,0));transform:translateX(-120%);animation:kp-sweep 1.6s ease-in-out infinite}
+.kp-skel::after{content:'';position:absolute;top:0;left:0;width:60%;height:100%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.12),rgba(255,255,255,0));transform:translateX(-120%);animation:kp-sweep 1.6s ease-in-out 3}
 @keyframes kp-sweep{to{transform:translateX(260%)}}
 
 /* Empty state: .kp-empty > .kp-empty-ic (icon) + b (title) + span (one line of help). */

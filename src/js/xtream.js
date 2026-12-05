@@ -9,6 +9,15 @@ KP.xtream = (function () {
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
   // Panels send ids as numbers or as numeric strings; one canonical form keeps favs/resume keys stable.
   function id(v) { var s = str(v); return s !== '' && isFinite(Number(s)) ? Number(s) : s; }
+  // The id bucket of a film or series: the sync stores every title once more under 'byid:<type>:<bucket>', so opening
+  // one title reads about 1/BUCKETS of the catalogue, not one of its genres (« Autres » held 20 000 films, 2026-12-05).
+  var BUCKETS = 512;
+  function bucket(v) {
+    var k = id(v), n = 0;
+    if (typeof k === 'number') n = Math.abs(Math.floor(k));
+    else for (var i = 0; i < k.length; i++) n = (n * 31 + k.charCodeAt(i)) % 1000003;
+    return n % BUCKETS;
+  }
   function enc(v) { return encodeURIComponent(str(v)); }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -158,6 +167,7 @@ KP.xtream = (function () {
   function isSeparator(name) { return /#{3,}|={3,}|-{4,}|\*{3,}/.test(str(name)); }
 
   return {
+    bucket: bucket,
     isSeparator: isSeparator,
     normalizeServer: normalizeServer,
     apiUrl: apiUrl,

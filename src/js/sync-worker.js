@@ -185,6 +185,8 @@ KP.sync = (function () {
     });
     var out = KP.genres.all().concat([{ id: OTHER_ID, name: OTHER_NAME }]).filter(function (c) { return count[c.id]; })
       .map(function (c) { return { id: c.id, name: c.name, country: '', count: count[c.id] }; });
+    // Every title once more in its id bucket (KP.xtream.bucket), out of the 'type:' key range the category scans read.
+    order.forEach(function (t) { var k = 'byid:' + type + ':' + X.bucket(t.s.id); (items[k] || (items[k] = [])).push(t.s); });
     return { cats: out, items: items, index: KP.search.buildIndex(flat, 'catId'), count: flat.length };
   }
 

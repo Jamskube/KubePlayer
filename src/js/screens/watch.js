@@ -264,7 +264,7 @@ KP.screens.watch = function (arg) {
 
   // TMDB ids of the title: { tmdb } for a film, { tmdb (series), season, episode } for an episode, null when unknown.
   function indexTmdb(type, id) {
-    return KP.db.getIndex(type).then(function (index) {
+    return KP.catlib.index(type).then(function (index) {
       var row = index.filter(function (r) { return String(r[1]) === String(id); })[0];
       return row && row[3] ? row[3] : null;
     });
@@ -427,7 +427,7 @@ KP.screens.watch = function (arg) {
   // TheIntroDB (free, no key needed, by TMDB id + season + episode). No answer means the manual +85 s button.
   function loadIntro(my) {
     if (S.skipIntro === 'off') return;
-    KP.db.getIndex('series').then(function (index) {
+    KP.catlib.index('series').then(function (index) {
       var row = index.filter(function (r) { return String(r[1]) === String(arg.seriesId); })[0];
       if (!row || !row[3] || !curEp) throw new Error('no tmdb');
       return fetch(INTRODB + '?tmdb_id=' + encodeURIComponent(row[3]) + '&season=' + encodeURIComponent(curEp.season) + '&episode=' + encodeURIComponent(curEp.num));
@@ -500,7 +500,7 @@ KP.screens.watch = function (arg) {
     versions = [];
     if (live || replay) return;
     var id = series ? arg.seriesId : arg.id;
-    KP.db.getIndex(series ? 'series' : 'vod').then(function (index) {
+    KP.catlib.index(series ? 'series' : 'vod').then(function (index) {
       var me = index.filter(function (r) { return String(r[1]) === String(id); })[0];
       var mine = me ? KP.lang.ofTitle(me[0].toUpperCase()) : '';
       versions = L.otherVersions(index, id).slice(0, 3).map(function (r) {
@@ -922,7 +922,8 @@ KP.screens.watch = function (arg) {
       if (!livePaused && (act === 'playPause' || act === 'pause')) { pauseLive(); return true; }
       if (act === 'chUp' || act === 'up') tune(arg.index + 1);
       else if (act === 'chDown' || act === 'down') tune(arg.index - 1);
-      else if (act === 'prevCh') prevChannel();
+      // ◀ is the previous channel too: the owner's remote has no PreviousChannel key.
+      else if (act === 'prevCh' || act === 'left') prevChannel();
       else if (act === 'enter' && osd.classList.contains('on')) openPanel();
       else showOsd();
       return true;

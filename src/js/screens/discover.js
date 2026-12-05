@@ -21,7 +21,9 @@ KP.screens.discover = function () {
   KP.glassCat.skel(el);
   var stack = $('.dstack'), art = $('.art');
   var rows = {}, order = [], mIdx = 0, zone = 'rows', peeked = null, infoTimer = null, gen = 0, loadGen = 0, stopClock = null;
-  var ctx = null, sigDone = null, idxMemo = null;
+  // The id tables of the catalogue outlive the screen (rebuilt on each visit, they cost about a second on the TV,
+  // 2026-12-05): kept on the factory until the next sync. ponytail: a few MB for 78 000 titles.
+  var ctx = null, sigDone = null, memoOf = KP.screens.discover;
 
   function kind(type) { return type === 'vod' ? 'Film' : 'Série'; }
   function meta(type, year, rating) { return [kind(type), year, rating ? I.star + F.rating(rating) : ''].filter(Boolean).join(' · '); }
@@ -160,12 +162,13 @@ KP.screens.discover = function () {
       if (sig === sigDone) return null;
       sigDone = sig;
       var seeds = D.seeds({ resume: r[0], watched: w, favs: { vod: r[1], series: r[2] }, later: later });
+      var idxMemo = memoOf.idx;
       return (idxMemo && idxMemo.at === m.at ? Promise.resolve(idxMemo) :
-        Promise.all([KP.db.getIndex('vod'), KP.db.getIndex('series'), KP.db.getCats('vod'), KP.db.getCats('series')]).then(function (x) {
+        Promise.all([C.index('vod'), C.index('series'), KP.db.getCats('vod'), KP.db.getCats('series')]).then(function (x) {
           var cats = {};
           (x[2] || []).forEach(function (c) { cats['vod:' + c.id] = c.name; });
           (x[3] || []).forEach(function (c) { cats['series:' + c.id] = c.name; });
-          return (idxMemo = { at: m.at, idx: { vod: byId(x[0]), series: byId(x[1]) }, cats: cats });
+          return (memoOf.idx = { at: m.at, idx: { vod: byId(x[0]), series: byId(x[1]) }, cats: cats });
         })).then(function (memo) {
         if (my !== loadGen) return null;
         ctx = { w: w, seeds: seeds, idx: memo.idx, cats: memo.cats, langs: m.langs, names: {}, mine: {}, skip: { vod: {}, series: {} },

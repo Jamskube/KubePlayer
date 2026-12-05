@@ -293,3 +293,18 @@ test('live by country: one request for the list, channels kept by their category
     assert.deepEqual(c.meta.countries, ['France']);
   });
 });
+
+test('films and series are stored once more by id bucket, out of the category key range', async () => {
+  await withMock({ live: 20, vod: 300, series: 60 }, async (port) => {
+    const { KP, db, result } = await runSync({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' });
+    assert.equal(result.type, 'done', JSON.stringify(result));
+    const c = plain(db.writes[0]);
+    for (const type of ['vod', 'series']) {
+      const keys = Object.keys(c.items).filter((k) => k.startsWith('byid:' + type + ':'));
+      const inBuckets = keys.flatMap((k) => c.items[k].map((it) => [k, it.id]));
+      assert.equal(inBuckets.length, c.index[type].length, `${type}: every title once`);
+      assert.ok(inBuckets.every(([k, id]) => k === 'byid:' + type + ':' + KP.xtream.bucket(id)), `${type}: in its own bucket`);
+    }
+    assert.ok(!Object.keys(c.items).some((k) => k.startsWith('byid:live:')), 'live keeps its categories only');
+  });
+});

@@ -448,11 +448,22 @@ KP.catlib = (function () {
     }
     return null;
   }
+  // The index rows of a type, read once per sync for every screen (Découvrir, Recherche, the player, Reprendre).
+  // ponytail: about 10 MB kept for 78 000 titles; drop it on leaving the app if the TV runs short.
+  var indexMemo = {};
+  function index(type) {
+    return KP.db.getMeta().then(function (m) {
+      var at = m && m.at, memo = indexMemo[type];
+      if (memo && memo.at === at) return memo.p;
+      indexMemo[type] = { at: at, p: KP.db.getIndex(type).catch(function (e) { delete indexMemo[type]; throw e; }) };
+      return indexMemo[type].p;
+    });
+  }
   function tmdbMap(type) {
     return KP.db.getMeta().then(function (m) {
       var at = m && m.at, memo = mapMemo[type];
       if (memo && memo.at === at) return memo.p;
-      mapMemo[type] = { at: at, p: KP.db.getIndex(type).then(buildMap) };
+      mapMemo[type] = { at: at, p: index(type).then(buildMap) };
       return mapMemo[type].p;
     });
   }
@@ -494,7 +505,7 @@ KP.catlib = (function () {
   }
   // The synced item of an id (a Reprendre entry), null when the last sync dropped it.
   function itemById(type, id) {
-    return KP.db.getIndex(type).then(function (rows) {
+    return index(type).then(function (rows) {
       var r = rows.filter(function (x) { return String(x[1]) === String(id); })[0];
       return r ? item(type, { id: r[1], cat: r[2] }) : null;
     });
@@ -522,7 +533,14 @@ KP.catlib = (function () {
   // often hits the same ones. ponytail: 4 categories; raise it if the TV has memory to spare.
   // Keyed on the sync too, so a new sync never serves an old category; a failed read is not kept.
   var catCache = [];
+  function same(v) { return function (it) { return String(it.id) === String(v.id); }; }
+  // A film or series comes from its id bucket (a few hundred titles); a catalogue synced before the buckets, and the
+  // live channels, from the category.
   function item(type, v) {
+    if (type === 'live' || !KP.db.getBucket) return fromCat(type, v);
+    return KP.db.getBucket(type, v.id).then(function (b) { return b ? b.filter(same(v))[0] || null : fromCat(type, v); });
+  }
+  function fromCat(type, v) {
     return KP.db.getMeta().then(function (m) {
       var k = (m && m.at) + ':' + type + ':' + v.cat, hit = catCache.filter(function (c) { return c.k === k; })[0];
       if (!hit) {
@@ -533,7 +551,7 @@ KP.catlib = (function () {
       }
       return hit.p;
     }).then(function (list) {
-      return list.filter(function (it) { return String(it.id) === String(v.id); })[0] || null;
+      return list.filter(same(v))[0] || null;
     });
   }
   var ico = {
@@ -561,7 +579,7 @@ KP.catlib = (function () {
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
-    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, itemById: itemById, inCatalog: inCatalog, item: item,
+    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, itemById: itemById, index: index, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

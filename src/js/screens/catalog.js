@@ -153,6 +153,15 @@ KP.screens.catalog = function (arg) {
     if (items[idx]) $('.az b').textContent = C.initial(items[idx].name);
   }
 
+  function refreshTicks() {
+    seen = C.watched();
+    if (type !== 'vod') return;
+    for (var j in made) {
+      var p = made[j].querySelector('.poster'), t = p && p.querySelector('.tick'), vu = !!(items[j] && seen['vod:' + items[j].id]);
+      if (vu && !t) p.insertAdjacentHTML('beforeend', C.TICK);
+      else if (!vu && t) p.removeChild(t);
+    }
+  }
   // The category as shown: filtered, then sorted. The focus stays on the same title when it can.
   function arrange() {
     var keep = items[idx];
@@ -316,8 +325,9 @@ KP.screens.catalog = function (arg) {
         cats.forEach(function (c, i) { if (was != null && c.id === was) keep = i; });
         if (keep >= 0) {
           catIdx = chipIdx = keep;
-          // Back from a fiche: the title may have been hidden or marked watched there.
-          arrange();
+          // Back from a fiche: nothing there changes the order, only a watched tick may have. The cells stay (no
+          // re-sort of the whole category, no posters loaded again). A child profile's locks may have changed in Réglages.
+          if (KP.profiles && KP.profiles.restricted()) arrange(); else refreshTicks();
           $('.none').hidden = items.length > 0;
           peek();
           paint();
