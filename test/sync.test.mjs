@@ -15,13 +15,13 @@ async function withMock(opts, fn) {
 
 const MODULES = ['xtream.js', 'search.js', 'db.js', 'lang.js', 'names.js', 'sync-worker.js'];
 
-// fetchHook(url) may return a Response to stand in for the panel's answer.
-function runSync(account, langs, fetchHook) {
+// fetchHook(url) may return a Response to stand in for the panel's answer; wait(ms) stands in for the 429 pause.
+function runSync(account, langs, fetchHook, wait) {
   const KP = load(MODULES);
   const posted = [], urls = [];
   const fetch = (u, o) => { urls.push(u); return (fetchHook && fetchHook(u)) || globalThis.fetch(u, o); };
   const db = { writes: [], prunes: 0, writeCatalog(c) { this.writes.push(c); return Promise.resolve(); }, pruneOrphans() { this.prunes++; return Promise.resolve(0); } };
-  return KP.sync.run(account, { db, fetch, post: (m) => posted.push(plain(m)) }, langs).then((result) => ({ KP, posted, db, urls, result: plain(result) }));
+  return KP.sync.run(account, { db, fetch, wait, post: (m) => posted.push(plain(m)) }, langs).then((result) => ({ KP, posted, db, urls, result: plain(result) }));
 }
 
 const KINDS = [['live', 'liveCats', 'stream_id', 'get_live_streams'], ['vod', 'vodCats', 'stream_id', 'get_vod_streams'], ['series', 'seriesCats', 'series_id', 'get_series']];
@@ -170,6 +170,39 @@ test('a failing category request stops the sync: error reported, nothing written
     assert.deepEqual(result, { type: 'error', reason: 'http', message: 'le serveur a répondu une erreur (HTTP 500)' });
     assert.equal(db.writes.length, 0);
     assert.ok(urls.filter((u) => u.includes('category_id=')).length <= 4, 'the other worker stops after its current request');
+  });
+});
+
+test('a panel answering 429 is asked the same request again after a pause, Retry-After first', async () => {
+  await withMock({}, async (port) => {
+    const account = { server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' };
+    const normal = await runSync(account, ['fr']);
+    let n = 0, limited = null;
+    const answers = [new Response('', { status: 429 }), new Response('', { status: 429, headers: { 'Retry-After': '7' } })];
+    const hook = (u) => {
+      if (!u.includes('category_id=')) return null;
+      if (++n === 3) limited = u;
+      return u === limited && answers.length ? Promise.resolve(answers.shift()) : null;
+    };
+    const waits = [];
+    const { result, posted, urls } = await runSync(account, ['fr'], hook, (ms) => { waits.push(ms); return Promise.resolve(); });
+    assert.equal(result.type, 'done', JSON.stringify(result));
+    assert.deepEqual(result.counts, normal.result.counts);
+    assert.deepEqual(waits, [5000, 7000]);
+    assert.equal(urls.filter((u) => u === limited).length, 3);
+    assert.deepEqual(posted.filter((m) => m.wait).map((m) => m.wait), [5, 7]);
+  });
+});
+
+test('a panel that keeps answering 429 fails the sync after five pauses, with its own message', async () => {
+  await withMock({}, async (port) => {
+    const hook = (u) => (u.includes('category_id=') ? Promise.resolve(new Response('', { status: 429 })) : null);
+    const waits = [];
+    const { result, db } = await runSync({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, ['fr'], hook, (ms) => { waits.push(ms); return Promise.resolve(); });
+    assert.equal(result.reason, 'busy');
+    assert.match(result.message, /HTTP 429/);
+    assert.equal(db.writes.length, 0);
+    assert.deepEqual(waits.slice(0, 5), [5000, 15000, 30000, 60000, 60000]);
   });
 });
 

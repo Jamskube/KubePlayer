@@ -18,11 +18,24 @@ KP.sync = (function () {
 
   function fail(reason, message) { var e = new Error(message); e.reason = reason; return e; }
 
-  function getJson(env, url, ms) {
+  // A panel that limits its request rate answers 429 (the owner's new panel, after ~70 category requests, 2026-12-05):
+  // the same request is asked again after the wait its Retry-After states, or else these, instead of failing the sync.
+  var BUSY_MS = [5000, 15000, 30000, 60000, 60000];
+
+  function getJson(env, url, ms, tries) {
+    tries = tries || 0;
     var ctl = new AbortController();
     var timer = setTimeout(function () { ctl.abort(); }, ms);
     // The timer stays armed through the body download, which is the long part for the big lists.
     return env.fetch(url, { signal: ctl.signal, cache: 'no-store' }).then(function (r) {
+      if (r.status === 429) {
+        if (tries >= BUSY_MS.length) throw fail('busy', 'le serveur limite le nombre de demandes (HTTP 429) : réessayez dans quelques minutes');
+        clearTimeout(timer);
+        var after = Number(r.headers.get('retry-after')) * 1000;
+        var wait = after > 0 ? Math.min(after, 120000) : BUSY_MS[tries];
+        env.post({ type: 'progress', wait: Math.ceil(wait / 1000), label: 'Le serveur demande une pause' });
+        return env.wait(wait).then(function () { return getJson(env, url, ms, tries + 1); });
+      }
       if (!r.ok) throw fail('http', 'le serveur a répondu une erreur (HTTP ' + r.status + ')');
       return r.json().catch(function () { throw fail('format', 'réponse du serveur illisible'); });
     }).then(function (json) {
@@ -188,6 +201,7 @@ KP.sync = (function () {
     env.db = env.db || KP.db;
     env.post = env.post || function (m) { self.postMessage(m); };
     env.now = env.now || Date.now;
+    env.wait = env.wait || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
     return env;
   }
 

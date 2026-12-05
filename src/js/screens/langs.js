@@ -105,6 +105,7 @@ KP.screens.sync = function (arg) {
     worker.onmessage = function (e) {
       var m = e.data || {};
       if (m.type === 'progress') {
+        if (m.wait) { what.textContent = m.label + ', reprise dans ' + m.wait + ' s…'; return; }
         what.textContent = m.label + (m.parts ? ' · ' + m.part + ' sur ' + m.parts : '') + '…';
         var done = (m.step - 1 + (m.parts ? m.part / m.parts : 0)) / 6;
         KP.ui.prog(bar, done);
