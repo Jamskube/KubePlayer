@@ -267,3 +267,10 @@ test('one card per work: copies of a title show once, the first synced language 
   assert.deepEqual(plain(C.onePerWork(list, ['en']).map((x) => x.id)), [1, 2, 5]);
   assert.deepEqual(plain(C.onePerWork(list, null).map((x) => x.id)), [1, 2, 5]);
 });
+
+test('a title found by its id for a Reprendre entry; null once a sync dropped it', async () => {
+  const { C, KP } = lib();
+  KP.db = { getMeta: async () => ({ at: 1 }), getIndex: async () => [['heat', 7, 'g-action', 949], ['alien', 8, 'g-sf', 348]], getItems: async (type, cat) => (cat === 'g-sf' ? [{ id: 8, name: 'Alien (1979)' }] : []) };
+  assert.equal(plain(await C.itemById('vod', '8')).name, 'Alien (1979)');
+  assert.equal(await C.itemById('vod', 9), null);
+});

@@ -15,7 +15,7 @@ KP.screens.home = function () {
     '<button class="btn icon" aria-label="Ajouter aux favoris">' + I.heart + '</button></div></section>' +
     '<section class="latest" aria-label="Derniers arrivés"><h2 class="h2"></h2><div class="strip">' +
     KP.glassCat.skelRow(10, '<div class="slot"><span class="poster kp-skel"></span><span class="mark"></span></div>') + '</div></section>' +
-    '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre <span class="c3">· OK maintenu : retirer</span></h2><div class="cards"></div></section>' +
+    '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre <span class="c3">· OK maintenu : fiche ou retirer</span></h2><div class="cards"></div></section>' +
     '<div class="more"></div><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>' + rail.html +
     '<div class="empty" hidden></div>';
 
@@ -265,10 +265,20 @@ KP.screens.home = function () {
   function resumeMenu() {
     var rr = resumes[idx.resume];
     if (!rr || menu) return;
-    menu = KP.catmenu(el, rr.type === 'vod' ? F.title(rr.name).title : String(rr.name).split(' · ')[0],
-      [{ label: 'Retirer de Reprendre', run: function () { removeResume(rr); } }, { label: 'Annuler', run: function () {} }]);
+    var film = rr.type === 'vod';
+    menu = KP.catmenu(el, film ? F.title(rr.name).title : String(rr.name).split(' · ')[0], [
+      { label: film ? 'Voir la fiche du film' : 'Voir la fiche de la série', run: function () { openFiche(rr); } },
+      { label: 'Retirer de Reprendre', run: function () { removeResume(rr); } }, { label: 'Annuler', run: function () {} }]);
   }
-  // OK on a Reprendre card: a tap resumes it, held it offers to remove it (the owner's remote has no Info key).
+  // The fiche of a Reprendre title without playing it (the owner's request, 2026-12-05).
+  function openFiche(r) {
+    var type = r.type === 'vod' ? 'vod' : 'series';
+    C.itemById(type, type === 'vod' ? r.id : r.seriesId).then(function (it) {
+      if (it) A.push(type === 'vod' ? 'film' : 'serie', it);
+      else A.toast('Ce titre n’est plus dans le catalogue.');
+    });
+  }
+  // OK on a Reprendre card: a tap resumes it, held it offers its fiche or to remove it (the owner's remote has no Info key).
   var resumeHold = KP.catlib.holdOk(playResume, resumeMenu);
 
   function key(act) {

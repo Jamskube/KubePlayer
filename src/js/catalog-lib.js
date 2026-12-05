@@ -492,6 +492,13 @@ KP.catlib = (function () {
       });
     });
   }
+  // The synced item of an id (a Reprendre entry), null when the last sync dropped it.
+  function itemById(type, id) {
+    return KP.db.getIndex(type).then(function (rows) {
+      var r = rows.filter(function (x) { return String(x[1]) === String(id); })[0];
+      return r ? item(type, { id: r[1], cat: r[2] }) : null;
+    });
+  }
   // Replaces the fiche on top with the same title's other version.
   function switchVersion(type, x) {
     return item(type, x.v).then(function (it) {
@@ -554,7 +561,7 @@ KP.catlib = (function () {
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
-    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
+    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, itemById: itemById, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();
