@@ -1,15 +1,10 @@
 # Next session pointer
-_Updated: 2026-11-29 14:49_
+_Updated: 2026-12-05 16:40_
 
 ## Where I left off
-The owner's TV (QE55QN86DBTXXN, 192.168.0.191) runs `8cc79aa`, installed on 2026-11-29. `origin/main` is at `8cc79aa` too (pushed on 2026-11-29 after a secret scan). 229 tests pass (`node --test "test/*.test.mjs"`, Windows, Node 22, measured at `8cc79aa`).
+The owner is choosing a new IPTV provider: their old panel account ends about 2026-12-10, and the provider's new server (« NS » below) does not suit them. On 2026-12-05 the app was generalised for other panels (app-owned film/series categories, live by country, title matching without TMDB ids, throttling waits, manual « Synchroniser ») and « Bench serveurs » was built: a Tauri app installed on the PC (Start menu), source in `tools/server-bench/`.
 
-Three fixes of 2026-11-29:
-- genre chips under the EN filter (`3b446e0`): confirmed by the owner on the TV;
-- backdrops shown sooner (`8cc79aa`): the owner said « ok ça marche »;
-- film moving by jerks after a pause (`5eec55e`): **not confirmed**. Test: pause a film over 5 minutes, resume; « Chargement… » for a few seconds, then smooth playback. If jerks return, the TV journal holds a « saccades » line (read it with the sink build, LES-20261127-001).
-
-Mother's TV (QE55QN77FATXXN) runs `bc54167` and cannot play: her home line reaches no IPTV panel (hers or the owner's), while 4G does (LES-20261128-002). Same ISP as the owner. The owner will look on site: note her public address before and after a long box power-off, and check the box's firewall, parental control and security options. The owner refused a relay through their Mac (memory `mother-tv-install`): do not offer it again.
+**Nothing of 2026-12-05 is on the owner's TV.** The TV (QE55QN86DBTXXN, 192.168.0.191) was off from mid-afternoon; it still runs `8cc79aa`. After installing, the owner must run « Synchroniser » (rail): the new categories need a sync. `origin/main` is at `8cc79aa`: today's 11 commits are local, not pushed.
 
 Install recipe (PowerShell):
 1. `$env:PATH = "C:\tizen-studio\tools;C:\tizen-studio\tools\ide\bin;" + $env:PATH`
@@ -17,36 +12,23 @@ Install recipe (PowerShell):
 3. Copy `src` to `$env:TEMP\kp-build`.
 4. `tizen package -t wgt -s kubeplayer -- <dir>`
 5. `tizen install -n KubePlayer.wgt -t QE55QN86DBTXXN -- <dir>`
-6. `tizen run -p KubPlay001.KubePlayer -t QE55QN86DBTXXN`
+6. `tizen run` can hang: skip it, or start it with a 20 s timeout.
+
+Mother's TV (QE55QN77FATXXN, 192.168.0.46 on her Wi-Fi) runs the `src/` of `8cc79aa` and cannot play on her line: since 2026-11-29 the panel answers her public address with an nginx « 403 Forbidden »; the same account works over 4G and at the owner's home (LES-20261128-002). The owner considers a CyberGhost VPN (needs a VPN router; test first with the VPN app on the laptop on her Wi-Fi). The owner refused a relay through their Mac: do not offer it again. A new provider may change this.
 
 ## Open work
-- Branch: `main`, clean once the wrap is committed. The wrap commit is not pushed; count with `git rev-list --count origin/main..HEAD` after a `git fetch` from PowerShell.
-  - The remote is PUBLIC: scan the added lines (`git log -p origin/main..`) for server URLs, credentials, keys and `C:\Users\<name>` paths. Push from PowerShell only when the owner asks.
+- Branch: `main`, 1 uncommitted file before the wrap commit (this pointer, folded in). Not pushed. The remote is PUBLIC: before any push, scan `git log -p origin/main..` for server URLs, credentials (VIP, VIP+, NS accounts were pasted in the session) and `C:\Users\<name>` paths. Push from PowerShell, only when asked.
 - Open PRs: none.
-- Not yet checked on the owner's TV:
-  - favourites and Reprendre still there after the install signed with the new distributor certificate (the install itself went through);
-  - moving along a 50-poster row (`235535b`);
-  - the background sync toast « N nouveaux films » after 6 h (`7ae9aa0`);
-  - whether The Mosquito Bowl EN shows.
-- Mother's TV: every update there needs the laptop on her Wi-Fi (`-t QE55QN77FATXXN`). The password in `~/.kubeplayer/certificat.txt` is wrong (LES-20261128-001 gives the route without it).
-- Browser checks: the automated browser's profile on `localhost:8781` is a mock account with a dead TMDB key (LES-20261129-001). Helper scripts were in the session scratchpad; rewrite them if needed.
-- Possible further gains on backdrops, not asked: a shorter `INFO_MS`; keeping the series list's `backdrop_path` at sync.
-- Offered, not asked yet:
-  - a « Voir tout » card at the end of the top and decade rows;
-  - the weighted rule for the decade rows;
-  - a still card during a live cut;
-  - HLS for live;
-  - a « Résumé indisponible » message;
-  - a Chaînes row in Favoris;
-  - a key hint on the live banner for the mother.
-- Older open questions:
-  - the hero kicker « arrivé aujourd'hui »;
-  - fake 10/10 titles in the Note sort;
-  - a LICENSE;
-  - `LES-20261120-001` and `-002` back to `active`.
+- To check on the owner's TV once installed: app categories and one card per work; « Pays des chaînes » with Belgian channels present; the « Synchroniser » rail entry; the 429/503 countdown; the 65 MB whole-list parse of VIP+ on the TV (never measured).
+- Subtitles (open since the NS switch): constant offset and fewer OpenSubtitles results than on the old panel. Waiting for the owner: a film title, and permission to use their OpenSubtitles key from `~/.kubeplayer/cles.txt` (search only). Possible lead: OpenSubtitles moviehash (needs the stream before playback; one connection).
+- Bench: evening re-test of VIP+ (20 h–23 h) with « Refaire le test »; VIP and NS cannot be measured from the PC. Rebuild the installer with `npm run build` in `tools/server-bench` (ARM64; an x64 PC needs `--target x86_64-pc-windows-msvc`).
+- Generalisation left: top/decade rows and TMDB genre widening for panels without list `tmdb`; busy-wait in browsing requests (`A.info`, EPG); a clear message for odd auth statuses (NS 520).
+- Older items still unchecked on the TV (from 2026-11-29): favourites and Reprendre after the two-DUID certificate install; the film jerks after a long pause (`5eec55e`).
 
 ## Active Autopilot
 - Goal: none
+- Status: —
+- Next action: —
 
 ## Next concrete step
-Ask the owner whether a film resumed after a pause of over 5 minutes now plays smoothly, and whether favourites and Reprendre are still on their TV.
+Install `main` on the owner's TV when it is on, run « Synchroniser », and check the new categories and the Belgian channels with the owner.

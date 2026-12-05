@@ -3,7 +3,7 @@
 
 # Project lessons index (KubePlayer)
 
-Records: **13** · active 13
+Records: **15** · active 15
 
 | ID | Rule | scope | severity | status | verified | retrieved | distill |
 |---|---|---|---|---|---|---|---|
@@ -20,3 +20,5 @@ Records: **13** · active 13
 | [LES-20261128-001](records/LES-20261128-001.md) | In Certificate Manager, select the existing profile `kubeplayer`, answer **No** to « remove the author certifi… | deploy | warning | active | 2026-11-29 | — | — |
 | [LES-20261128-002](records/LES-20261128-002.md) | Suspect the path to the panel first: lists are in IndexedDB and posters come from TMDB, while fiches and strea… | tv | warning | active | 2026-11-28 | — | — |
 | [LES-20261129-001](records/LES-20261129-001.md) | That browser profile holds the mock account (fake TMDB ids) and a TMDB key that answers 401. Run real TMDB cal… | dev | warning | active | — | — | — |
+| [LES-20261205-001](records/LES-20261205-001.md) | Explore such a panel from the TV with the one-shot sink build (LES-20261127-001). Never replay its requests from t… | panel | warning | active | — | — | — |
+| [LES-20261205-002](records/LES-20261205-002.md) | Open a stream only while `user_info.active_cons` reads 0, and poll it again after closing: a closed stream still c… | panel | warning | active | — | — | — |
