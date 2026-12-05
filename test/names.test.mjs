@@ -48,6 +48,26 @@ test('live: the country is returned apart, so "Info" of two countries stay disti
   for (const [raw, [name, country]] of Object.entries(cases)) assert.deepEqual(cat(raw), { name, country }, raw);
 });
 
+// The owner's second panel (probe of 2026-12-05): a symbol after the language code, English genre words.
+test('second panel: the symbol goes, English genres read as the French ones, other bracket tags stay', () => {
+  const cases = {
+    'FR ✪ NOUVEAUTES 2026': 'Nouveautés 2026',
+    'FR ◉ SERIES NOUVEAUTES 2026': 'Séries nouveautés 2026',
+    'FR ✪ COMÉDIE': 'Comédie',
+    'EN ✪ COMEDY': 'Comédie',
+    'EN ✪ DRAMA': 'Drame',
+    'EN ✪ SCI-FI': 'Science-fiction',
+    'EN ✪ THRILLER': 'Thriller',
+    'EN ✪ ACTION [4K]': 'Action 4K',
+    'FR ✪ FILMS[4K]': 'Films 4K',
+    'FR ✪ FILMS [VOSTFR]': 'Films',
+    'EN ✪ TOP 500 [IMDB]': 'Top 500 IMDb',
+    'FR ✪ NOEL': 'Noël',
+  };
+  for (const [raw, name] of Object.entries(cases)) assert.equal(cat(raw).name, name, raw);
+  assert.deepEqual(cat('FR ❖ SPORTS'), { name: 'Sport', country: 'France' });
+});
+
 test('names without Latin letters are kept as they are', () => {
   assert.deepEqual(cat('مسلسلات أجنبيه'), { name: 'مسلسلات أجنبيه', country: '' });
   assert.deepEqual(cat(''), { name: '', country: '' });

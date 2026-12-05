@@ -24,6 +24,22 @@ KP.tmdb = (function () {
   function img(p, size) { return p ? IMG + (size || 'w185') + p : ''; }
   function kindPath(kind) { return kind === 'series' || kind === 'tv' ? 'tv' : 'movie'; }
 
+  // TMDB id of a title the panel gives none for (the second panel's series, 2026-12-05): the first answer of a search by
+  // title, within the year when one is known and else without it; '' when TMDB finds nothing.
+  // ponytail: trusts TMDB's first match; two works of one title and year can swap. Compare original titles if it bites.
+  function find(kind, title, year) {
+    var tv = kindPath(kind) === 'tv';
+    function ask(y) {
+      return get('/search/' + (tv ? 'tv' : 'movie'), 'language=fr-FR&include_adult=false&query=' + encodeURIComponent(title) +
+        (y ? (tv ? '&first_air_date_year=' : '&year=') + y : '')).then(function (j) {
+        var r = j && j.results && j.results[0];
+        return r ? String(r.id) : '';
+      });
+    }
+    if (!title) return Promise.resolve('');
+    return ask(year).then(function (id) { return id || !year ? id : ask(''); });
+  }
+
   // True when TMDB accepts the key.
   function testKey(k) {
     return getJSON(API + '/configuration?api_key=' + encodeURIComponent(k)).then(function (j) { return !!(j && j.images); }, function () { return false; });
@@ -162,6 +178,6 @@ KP.tmdb = (function () {
     });
   }
 
-  return { enabled: enabled, testKey: testKey, videos: videos, cast: cast, person: person, people: people, img: img,
+  return { enabled: enabled, testKey: testKey, find: find, videos: videos, cast: cast, person: person, people: people, img: img,
     details: details, backdrop: backdrop, wellRated: wellRated, byGenre: byGenre, collection: collection, certification: certification, certLabel: certLabel };
 })();

@@ -31,6 +31,11 @@ test('titles: a language prefix wins, anything else falls back to the category',
   assert.equal(L.ofTitle('SP - TSN 1 HD', 'en'), 'en', 'SP means sports here, not Spanish');
   assert.equal(L.ofTitle('It - Chapitre 2', 'fr'), 'fr', 'a lower-case title word is not a prefix');
   assert.equal(L.ofTitle('العقرب (2026)', ''), 'ar');
+  // Second panel (2026-12-05): a symbol, not a dash, ends the code.
+  assert.equal(L.ofTitle('FR ★ Equilibrium - 2002 [HD]', 'en'), 'fr');
+  assert.equal(L.ofTitle('EN ★ Dredd - 2012 [4K]', ''), 'en');
+  assert.equal(L.ofTitle('TEN ★ Master Omur', 'en'), 'en', 'TEN is no language: the category decides');
+  assert.equal(L.ofTitle('Cassex - 2021 [FHD]', 'en'), 'en');
   assert.equal(L.label('fr'), 'Français');
   assert.equal(L.label(''), 'Langue non indiquée');
 });

@@ -23,7 +23,9 @@ KP.names = (function () {
     'SCIENCE-FICTION=science-fiction|DOCUMENTAIRE=documentaires|DOCUMENTAIRES=documentaires|DOCUMENTARY=documentaires|' +
     'KIDS=enfants|ENFANTS=enfants|SERIES=séries|MOVIES=films|FILMS=films|CINEMA=cinéma|MUSIQUE=musique|MUSIC=musique|' +
     'SPORT=sport|SPORTS=sport|SOCCER=football|FOOTBALL=football|ENTERTAINMENT=divertissement|REALITY=téléréalité|' +
-    'CRIME=policier|MYSTERE=mystère|GUERRE=guerre|POLITIQUE=politique|EVENTS=événements|EVENT=événement|GENERAL=généralistes|' +
+    'CRIME=policier|MYSTERE=mystère|NOUVEAUTES=nouveautés|CLASSIQUES=classiques|CLASSICS=classiques|FAMILLE=famille|' +
+    'FAMILY=famille|DRAMA=drame|COMEDY=comédie|HORROR=horreur|THRILLER=thriller|SCI-FI=science-fiction|FANTASTIQUE=fantastique|' +
+    'FANTASY=fantastique|WESTERN=western|HISTOIRE=histoire|HISTORY=histoire|WAR=guerre|ANIMATION=animation|NOEL=Noël|CHRISTMAS=Noël|GUERRE=guerre|POLITIQUE=politique|EVENTS=événements|EVENT=événement|GENERAL=généralistes|' +
     'ASIA=Asie|INDIA=Inde|AFRICAN=Afrique|SCANDINAVIA=Scandinavie|CARRIBEAN=Caraïbes|CARIBBEAN=Caraïbes|FORMULA=Formule|' +
     'NETFLIX=Netflix|DISNEY+=Disney+|PRIME+=Prime Video|APPLE+=Apple TV+|APPLE=Apple|AMAZON=Amazon|PRIME=Prime|' +
     'HULU=Hulu|MAX=Max|PARAMOUNT+=Paramount+|CANAL+=Canal+|EUROSPORTS=Eurosport|EUROSPORT=Eurosport|L\'EQUIPE=L’Équipe|' +
@@ -40,6 +42,8 @@ KP.names = (function () {
     LIVE: 1, PLAY: 1, FLEX: 1, MOTO: 1, TOP: 1, REP: 1, RICA: 1, PERU: 1, LIGA: 1 };
   var TYPE_PREFIX = /^\s*(?:VOD|SRS|SERIES|SÉRIES|FILMS?|MOVIES)\s*[-:|]\s*/i;
   var TAG = /[\[|]\s*([^\]|]{1,10}?)\s*[\]|]/g;
+  // Decoration between the language and the name on the second panel: "FR ✪ COMÉDIE", "FR ◉ NETFLIX", "FR ❖ SPORTS".
+  var SYMBOLS = /[★☆✪◉❖●•]/g;
 
   function word(w) {
     var k = key(w);
@@ -55,9 +59,10 @@ KP.names = (function () {
     if (!/[A-Za-z]/.test(s)) return { name: s, country: '' };
     var country = '';
     // "|UK|" names a country; "[FR]" only a language, already chosen.
-    s = s.replace(TYPE_PREFIX, '').replace(TAG, function (m, t) {
+    // A bracket tag that is no language code stays a word: "ACTION [4K]" is not "ACTION".
+    s = s.replace(SYMBOLS, ' ').replace(TYPE_PREFIX, '').replace(TAG, function (m, t) {
       if (!country && m.charAt(0) === '|') country = COUNTRIES[key(t)] || '';
-      return ' ';
+      return m.charAt(0) === '[' && !LANGUAGES[key(t)] && !/^[A-Z]{2,3}$/.test(key(t)) ? ' ' + t + ' ' : ' ';
     }).replace(/\s+/g, ' ').trim();
     if (PHRASES[key(s)]) return { name: PHRASES[key(s)], country: country };
 

@@ -2,14 +2,15 @@ var KP = self.KP || (self.KP = {});
 // Pure display helpers shared by the screens.
 KP.fmt = (function () {
   'use strict';
-  var PREFIX = /^\s*(\|[^|]{1,8}\||\[[^\]]{1,8}\]|[A-Z0-9+]{2,5}\s*[-:|])\s*/;
+  var PREFIX = /^\s*(\|[^|]{1,8}\||\[[^\]]{1,8}\]|[A-Z0-9+]{2,5}(?:\s*[-:|]|\s+[★☆✪◉❖●•]))\s*/;
 
   // "EN - The Secret Agent (2025)" -> { title: "The Secret Agent", year: "2025" }; a country tag after the year
-  // ("The Witch Farm (2026) (GB)") goes with it.
+  // ("The Witch Farm (2026) (GB)") goes with it. The second panel writes "FR ★ Equilibrium - 2002 [HD]": its
+  // trailing tags (quality, "[Multi Sub]") go and the year follows a dash.
   function title(name) {
-    var s = String(name == null ? '' : name).replace(PREFIX, '');
-    var m = /\s*[([](\d{4})[)\]](?:\s*[([][A-Z]{2,3}[)\]])?\s*$/.exec(s);
-    return { title: (m ? s.slice(0, m.index) : s).trim(), year: m ? m[1] : '' };
+    var s = String(name == null ? '' : name).replace(PREFIX, '').replace(/(?:\s*\[(?!\d{4}\])[^\]]*\])+\s*$/, '');
+    var m = /\s*(?:[([](\d{4})[)\]](?:\s*[([][A-Z]{2,3}[)\]])?|\s-\s(\d{4}))\s*$/.exec(s);
+    return { title: (m ? s.slice(0, m.index) : s).trim(), year: m ? m[1] || m[2] : '' };
   }
 
   // Age of a Unix time in seconds, short ("Hier", "3 j") or as a phrase ("arrivé hier", the home hero's kicker).

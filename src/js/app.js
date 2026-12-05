@@ -120,9 +120,21 @@ KP.app = (function () {
     var k = type + ':' + id;
     if (!infoCache[k]) {
       infoCache[k] = (type === 'vod' ? api('get_vod_info', { vod_id: id }) : api('get_series_info', { series_id: id }))
-        .then(function (r) { return r || {}; }, function () { delete infoCache[k]; return {}; });
+        .then(function (r) { return withTmdb(type, r || {}); }, function () { delete infoCache[k]; return {}; });
     }
     return infoCache[k];
+  }
+  // A panel that gives no TMDB id (the second panel's series): TMDB is searched by title and year, into info.tmdb,
+  // so the fiche, OpenSubtitles and the intro skip find the title as before.
+  function withTmdb(type, r) {
+    var inf = r.info;
+    if (!inf || typeof inf !== 'object' || Array.isArray(inf) || inf.tmdb || inf.tmdb_id || !KP.tmdb.enabled()) return r;
+    var n = KP.fmt.title(inf.name);
+    var year = n.year || String(inf.releaseDate || inf.releasedate || '').slice(0, 4);
+    return KP.tmdb.find(type, n.title, /^\d{4}$/.test(year) ? year : '').then(function (t) {
+      if (t) inf.tmdb = t;
+      return r;
+    }, function () { return r; });
   }
 
   var RAIL = [

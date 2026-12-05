@@ -386,7 +386,9 @@ KP.catlib = (function () {
   // series ever need every title.
   var GENRES = {
     vod: { 'action': '28', 'animation': '16', 'comédie': '35', 'documentaires': '99', 'drame': '18', 'enfants': '10751',
-      'horreur': '27', 'policier et thriller': '80|53', 'romance': '10749', 'science-fiction': '878' },
+      'horreur': '27', 'policier et thriller': '80|53', 'romance': '10749', 'science-fiction': '878',
+      // The second panel's genres (2026-12-05).
+      'policier': '80', 'thriller': '53', 'famille': '10751', 'fantastique': '14', 'western': '37', 'histoire': '36', 'guerre': '10752' },
     series: { 'action': '10759', 'animation': '16', 'comédie': '35', 'documentaires': '99', 'drame': '18', 'enfants': '10762',
       'guerre et politique': '10768', 'manga': '16&with_original_language=ja', 'policier et mystère': '80|9648',
       'science-fiction': '10765', 'téléréalité': '10764' }

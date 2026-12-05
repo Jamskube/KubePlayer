@@ -14,6 +14,16 @@ test('title: language prefix and trailing year leave the displayed title', () =>
   assert.deepEqual({ ...F.title('Bluey (US)') }, { title: 'Bluey (US)', year: '' });
 });
 
+// The owner's second panel (probe of 2026-12-05): a symbol after the language, the year after a dash, tags last.
+test('title: second panel names, "FR ★ Title - 2002 [HD]"', () => {
+  assert.deepEqual({ ...F.title('FR ★ Equilibrium - 2002 [HD]') }, { title: 'Equilibrium', year: '2002' });
+  assert.deepEqual({ ...F.title('EN ★ Clayface - 2026 [CAM-VERSION] [FHD]') }, { title: 'Clayface', year: '2026' });
+  assert.deepEqual({ ...F.title('FR ★ Dieudonné - 1905 - 2006 [SD]') }, { title: 'Dieudonné - 1905', year: '2006' });
+  assert.deepEqual({ ...F.title('EN ★ Silo [Multi Sub]') }, { title: 'Silo', year: '' });
+  assert.deepEqual({ ...F.title('FR ★ Naruto') }, { title: 'Naruto', year: '' });
+  assert.deepEqual({ ...F.title('Spider-Man - Far From Home') }, { title: 'Spider-Man - Far From Home', year: '' });
+});
+
 test('ago and arrived count whole days back from now', () => {
   const now = Date.UTC(2026, 10, 23, 20) , s = now / 1000;
   assert.equal(F.ago(s - 3600, now), 'Nouveau');

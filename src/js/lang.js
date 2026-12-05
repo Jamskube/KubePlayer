@@ -46,7 +46,8 @@ KP.lang = (function () {
     row[3].split(' ').forEach(function (w) { if (w) COUNTRY[w] = row[0]; });
   });
   var ARABIC_SCRIPT = /[؀-ۿ]/;
-  var TITLE_PREFIX = /^\s*(?:\|([^|]{1,8})\||\[([^\]]{1,8})\]|([A-Z0-9+]{2,5})\s*[-:|])/;
+  // The code ends at a dash, colon or bar ("FR - …"), or at a symbol (the owner's second panel, 2026-12-05: "FR ★ …").
+  var TITLE_PREFIX = /^\s*(?:\|([^|]{1,8})\||\[([^\]]{1,8})\]|([A-Z0-9+]{2,5})(?:\s*[-:|]|\s+[★☆✪◉❖●•]))/;
 
   function lookup(token) { return LANG[token] || COUNTRY[token] || ''; }
 

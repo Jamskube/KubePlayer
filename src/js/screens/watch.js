@@ -283,7 +283,7 @@ KP.screens.watch = function (arg) {
       });
     } else {
       idsP = A.info('vod', arg.id).then(function (r) {
-        var t = (r.info || {}).tmdb_id || (r.movie_data || {}).tmdb_id;
+        var t = (r.info || {}).tmdb_id || (r.info || {}).tmdb || (r.movie_data || {}).tmdb_id;
         return t ? t : indexTmdb('vod', arg.id);
       }).then(function (t) { return t ? { tmdb: t } : null; });
     }

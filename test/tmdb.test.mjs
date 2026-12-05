@@ -136,3 +136,19 @@ test('backdrop: the address of a title\'s backdrop at w1280, asked once; none gi
   await assert.rejects(KP.tmdb.backdrop('vod', 404), /TMDB 404/);
   assert.equal(asked.length, 4, 'a failure is not kept');
 });
+
+test('find: a title the panel gives no id for, searched within its year first, then without it', async () => {
+  const { KP, asked } = withAnswers({
+    'query=Silo&first_air_date_year=2023': { results: [{ id: 125988 }, { id: 1 }] },
+    'query=Equilibrium&year=2002': { results: [] },
+    'query=Equilibrium': { results: [{ id: 7299 }] },
+    'query=Nowhere': { results: [] }
+  });
+  assert.equal(await KP.tmdb.find('series', 'Silo', '2023'), '125988');
+  assert.match(asked[0], /\/search\/tv\?/);
+  assert.equal(await KP.tmdb.find('vod', 'Equilibrium', '2002'), '7299', 'no answer within the year: asked again without it');
+  assert.match(asked[1], /\/search\/movie\?.*&year=2002/);
+  assert.equal(await KP.tmdb.find('vod', 'Nowhere', ''), '');
+  assert.equal(await KP.tmdb.find('vod', '', '2002'), '');
+  assert.equal(asked.length, 4, 'an empty title asks nothing');
+});
