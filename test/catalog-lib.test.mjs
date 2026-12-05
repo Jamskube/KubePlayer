@@ -163,7 +163,19 @@ test('TMDB id map: versions grouped, a row without id filed by title; the first 
   assert.equal(C.pickVersion(map[77], ['en', 'fr']).id, 2);
   assert.equal(C.pickVersion(map[77], ['de']).id, 1, 'no match: the first version');
   assert.equal(C.pickVersion(map[77], null).id, 1);
-  assert.equal(C.nextVersion([{ v: { id: 1 } }, { v: { id: 2 } }], 2).v.id, 1);
+});
+
+test('versions as rows of a choice: language and what tells the copies apart, the title, the one shown marked', async () => {
+  const { C, KP } = lib();
+  const items = { g: [{ id: 1, name: 'FR - Heat (1995)' }, { id: 2, name: '4K-FR-HDR - Heat (1995)' }, { id: 3, name: 'EN - Heat (1995) [VOSTFR]' }, { id: 4, name: 'Heat (1995)' }] };
+  KP.db = { getMeta: async () => ({ at: 1 }), getItems: async (type, cat) => items[cat] };
+  assert.deepEqual(plain(C.versionTags('4K-FR-HDR - Heat ᴴᴰᴿ (1995) DOLBY VISION')), ['4K', 'HDR', 'DOLBY VISION']);
+  const list = [1, 2, 3, 4].map((id) => ({ v: { id, cat: 'g', n: 'heat' }, label: KP.lang.label(KP.lang.ofTitle(items.g[id - 1].name)) }));
+  const rows = plain(await C.versionRows('vod', list, 2)).map((r) => [r.label, r.sub, r.current]);
+  assert.deepEqual(rows, [
+    ['Français', 'Heat (1995)', false], ['Français · 4K · HDR', 'Heat (1995)', true],
+    ['Anglais · VOSTFR', 'Heat (1995)', false], ['Langue non indiquée', 'Heat (1995)', false]
+  ]);
 });
 
 // The second and third panels (2026-12-05) give no TMDB id in their lists: works are found by title and year.

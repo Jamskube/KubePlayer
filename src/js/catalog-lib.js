@@ -464,21 +464,33 @@ KP.catlib = (function () {
     return versions[0];
   }
   // The catalogue versions of a title (same TMDB id, FR-16) as [{ v, label }], current one included; [] when alone.
-  // label: the language from the title prefix, else the category's name.
+  // label: the language from the title prefix (the categories are the app's genres since 2026-12-05: they no longer
+  // tell a copy from another).
   function versions(type, it) {
     var key = it.tmdb || nameKey(KP.search.normalize(it.name));
     if (!key) return Promise.resolve([]);
-    return Promise.all([tmdbMap(type), KP.db.getCats(type)]).then(function (r) {
-      var vs = r[0][key] || [], names = {};
+    return tmdbMap(type).then(function (map) {
+      var vs = map[key] || [];
       if (vs.length < 2) return [];
-      r[1].forEach(function (c) { names[c.id] = c.name; });
-      return vs.map(function (v) { var l = versionLang(v); return { v: v, label: l ? KP.lang.label(l) : names[v.cat] || 'Autre' }; });
+      return vs.map(function (v) { return { v: v, label: KP.lang.label(versionLang(v)) }; });
     });
   }
-  function nextVersion(list, id) {
-    var i = 0;
-    list.forEach(function (x, k) { if (String(x.v.id) === String(id)) i = k; });
-    return list[(i + 1) % list.length];
+  // What tells copies of one title apart besides the language: "4K · HDR · VOSTFR".
+  var VERSION_TAG = /(?:^|[^A-Z0-9])(2160P|1080P|720P|4K|UHD|FHD|HDR10\+?|HDR|DOLBY VISION|DV|ATMOS|HEVC|H265|3D|IMAX|MULTI|VOSTFR|VOST|VFF|VFQ|EXTENDED|REMASTERED|DIRECTOR'?S CUT)(?=[^A-Z0-9]|$)/g;
+  function versionTags(name) {
+    var s = String(name || '').normalize('NFKC').toUpperCase(), out = [], m;
+    VERSION_TAG.lastIndex = 0;
+    while ((m = VERSION_TAG.exec(s))) if (out.indexOf(m[1]) < 0) out.push(m[1]);
+    return out;
+  }
+  // The versions as rows of a choice [{ x, label, sub, current }], their names read from the synced items.
+  function versionRows(type, list, id) {
+    return Promise.all(list.map(function (x) { return item(type, x.v).catch(function () { return null; }); })).then(function (its) {
+      return list.map(function (x, i) {
+        var name = its[i] ? its[i].name : x.v.n, t = KP.fmt.title(name);
+        return { x: x, label: [x.label].concat(versionTags(name)).join(' · '), sub: t.title + (t.year ? ' (' + t.year + ')' : ''), current: String(x.v.id) === String(id) };
+      });
+    });
   }
   // Replaces the fiche on top with the same title's other version.
   function switchVersion(type, x) {
@@ -542,7 +554,7 @@ KP.catlib = (function () {
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
-    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
+    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

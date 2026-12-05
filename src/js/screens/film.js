@@ -51,8 +51,12 @@ KP.screens.film = function (it) {
     } else list.push({ html: I.play + 'Regarder', run: function () { play(0); } });
     if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer, text: 'Bande-annonce', run: function () { KP.trailer.show('vod', tmdbId, trailer, F.title(it.name).title); } });
     if (versions.length) {
-      var other = C.nextVersion(versions, it.id);
-      list.push({ html: C.ico.version, text: 'Version · ' + other.label, run: function () { C.switchVersion('vod', other); } });
+      // Every version in a window (synopsis.js pick), however many the panel has.
+      list.push({ html: C.ico.version, text: 'Versions · ' + versions.length, run: function () {
+        C.versionRows('vod', versions, it.id).then(function (rows) {
+          reader = KP.synopsis.pick(el, 'Versions', F.title(it.name).title, rows, function (r) { C.switchVersion('vod', r.x); });
+        });
+      } });
     }
     list.push({ html: I.heart, icon: true, fav: fav, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
     list.push({ html: C.ico.check, icon: true, on: seen, label: seen ? 'Marquer comme non vu' : 'Marquer comme vu', run: toggleSeen });

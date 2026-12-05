@@ -41,8 +41,12 @@ KP.screens.serie = function (it) {
     else if (seasons.length) list.push({ html: I.play + 'Regarder', run: function () { var e = byS[seasons[0]][0]; if (e) play(e, 0); } });
     if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer, text: 'Bande-annonce', run: function () { KP.trailer.show('series', tmdbId, trailer, n.title); } });
     if (versions.length) {
-      var other = C.nextVersion(versions, it.id);
-      list.push({ html: C.ico.version, text: 'Version · ' + other.label, run: function () { C.switchVersion('series', other); } });
+      // Every version in a window (synopsis.js pick), however many the panel has.
+      list.push({ html: C.ico.version, text: 'Versions · ' + versions.length, run: function () {
+        C.versionRows('series', versions, it.id).then(function (rows) {
+          reader = KP.synopsis.pick(el, 'Versions', n.title, rows, function (r) { C.switchVersion('series', r.x); });
+        });
+      } });
     }
     list.push({ html: I.heart, icon: true, fav: fav, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
     list.push({ html: C.ico.later, icon: true, on: later, label: later ? 'Retirer de « À voir »' : 'Ajouter à « À voir »', run: toggleLater });

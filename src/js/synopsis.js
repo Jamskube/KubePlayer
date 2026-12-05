@@ -62,5 +62,40 @@ KP.synopsis = (function () {
     };
   }
 
-  return { cut: cut, season: season, seasonMap: seasonMap, plotOf: plotOf, open: open };
+  // The same window as a list to choose from (a title's versions, asked by the owner on 2026-12-05): ▲ ▼ move, OK
+  // picks, Back closes. rows [{ label, sub, current }]; the focus starts on the first row not shown already, so with
+  // two versions OK OK switches as the former toggle did. { key(act) -> false once closed, close() }.
+  function pick(root, kicker, title, rows, onPick) {
+    var esc = KP.app.esc, ROW = 112, SHOWN = 5, i = 0;
+    while (i < rows.length - 1 && rows[i].current) i++;
+    var el = document.createElement('div');
+    el.className = 'sread';
+    el.innerHTML = '<div class="sread-box"><span class="c2 sread-k">' + esc(kicker || '') + '</span><h2>' + esc(title || '') + '</h2>' +
+      '<div class="spick-clip"><div class="spick-list">' + rows.map(function (r) {
+        return '<button class="spick-row' + (r.current ? ' cur' : '') + '"><span class="spick-l">' + esc(r.label) + '</span>' +
+          '<span class="c2 spick-s">' + esc(r.sub) + (r.current ? ' · affichée' : '') + '</span></button>';
+      }).join('') + '</div></div><p class="c3 sread-h">▲ ▼ : choisir · OK : ouvrir · Retour : fermer</p></div>';
+    root.appendChild(el);
+    var list = el.querySelector('.spick-list'), buttons = list.children;
+    // Whole rows of fixed height: the list moves by rows, never by measuring the layout.
+    function paint() {
+      KP.app.focus(buttons, i);
+      list.style.transform = 'translateY(' + -Math.max(0, Math.min(i - 2, rows.length - SHOWN)) * ROW + 'px)';
+    }
+    function close() { if (el.parentNode) el.parentNode.removeChild(el); }
+    paint();
+    return {
+      key: function (act) {
+        if (act === 'back') { close(); return false; }
+        if (act === 'enter') { close(); if (!rows[i].current) onPick(rows[i]); return false; }
+        if (act === 'down') i = Math.min(rows.length - 1, i + 1);
+        else if (act === 'up') i = Math.max(0, i - 1);
+        paint();
+        return true;
+      },
+      close: close
+    };
+  }
+
+  return { cut: cut, season: season, seasonMap: seasonMap, plotOf: plotOf, open: open, pick: pick };
 })();
