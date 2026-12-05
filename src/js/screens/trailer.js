@@ -12,7 +12,7 @@ KP.screens.trailer = function (arg) {
   el.innerHTML =
     '<iframe class="yt" tabindex="-1" allow="autoplay; encrypted-media" src="about:blank"></iframe>' +
     '<div class="tr-osd on"><span class="c2 kick">Bande-annonce</span><h1 class="ttl"></h1>' +
-    '<p class="c3 tr-hint">OK : pause · ◀ ▶ : 10 s · Retour : fermer</p></div>' +
+    '<p class="c3 tr-hint">OK : pause · ◀ ▶ : 10 s · ▲ : ouvrir dans YouTube (publicité passable) · Retour : fermer</p></div>' +
     '<div class="tr-fail glass-menu" hidden><h2>Lecture impossible ici</h2><p class="c2 tr-why"></p>' +
     '<p class="c3">OK : ouvrir dans l’application YouTube · Retour : fermer</p></div>';
   var $ = function (s) { return el.querySelector(s); };
@@ -95,6 +95,9 @@ KP.screens.trailer = function (arg) {
         if (act === 'enter') { A.back(); KP.trailer.open(arg.ids[at], A.toast); }
         return true;
       }
+      // YouTube now shows ads in embeds, and their « Passer l'annonce » sits inside YouTube's frame, out of the
+      // remote's reach (2026-12-05): ▲ hands the trailer over to the TV's YouTube app (TizenTube first), where it is.
+      if (act === 'up') { A.back(); KP.trailer.open(arg.ids[at], A.toast); return true; }
       if (act === 'enter' || act === 'playPause') send(playing ? 'pauseVideo' : 'playVideo');
       else if (act === 'play') send('playVideo');
       else if (act === 'pause') send('pauseVideo');
