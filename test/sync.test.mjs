@@ -173,12 +173,12 @@ test('a failing category request stops the sync: error reported, nothing written
   });
 });
 
-test('a panel answering 429 is asked the same request again after a pause, Retry-After first', async () => {
+test('a panel answering 429 or 503 is asked the same request again after a pause, Retry-After first', async () => {
   await withMock({}, async (port) => {
     const account = { server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' };
     const normal = await runSync(account, ['fr']);
     let n = 0, limited = null;
-    const answers = [new Response('', { status: 429 }), new Response('', { status: 429, headers: { 'Retry-After': '7' } })];
+    const answers = [new Response('', { status: 429 }), new Response('', { status: 503, headers: { 'Retry-After': '7' } })];
     const hook = (u) => {
       if (!u.includes('category_id=')) return null;
       if (++n === 3) limited = u;

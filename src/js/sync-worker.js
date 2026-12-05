@@ -18,9 +18,11 @@ KP.sync = (function () {
 
   function fail(reason, message) { var e = new Error(message); e.reason = reason; return e; }
 
-  // A panel that limits its request rate answers 429 (the owner's new panel, after ~70 category requests, 2026-12-05):
-  // the same request is asked again after the wait its Retry-After states, or else these, instead of failing the sync.
+  // A panel that limits its request rate answers 429 (one panel, after ~70 category requests, 2026-12-05), or 503 (nginx's
+  // default for the same limit, another panel the same day); 502 and 504 say the panel behind its proxy is busy. The same
+  // request is asked again after the wait its Retry-After states, or else these, instead of failing the sync.
   var BUSY_MS = [5000, 15000, 30000, 60000, 60000];
+  var BUSY = { 429: 1, 502: 1, 503: 1, 504: 1 };
 
   function getJson(env, url, ms, tries) {
     tries = tries || 0;
@@ -28,8 +30,8 @@ KP.sync = (function () {
     var timer = setTimeout(function () { ctl.abort(); }, ms);
     // The timer stays armed through the body download, which is the long part for the big lists.
     return env.fetch(url, { signal: ctl.signal, cache: 'no-store' }).then(function (r) {
-      if (r.status === 429) {
-        if (tries >= BUSY_MS.length) throw fail('busy', 'le serveur limite le nombre de demandes (HTTP 429) : réessayez dans quelques minutes');
+      if (BUSY[r.status]) {
+        if (tries >= BUSY_MS.length) throw fail('busy', 'le serveur est saturé ou limite les demandes (HTTP ' + r.status + ') : réessayez dans quelques minutes');
         clearTimeout(timer);
         var after = Number(r.headers.get('retry-after')) * 1000;
         var wait = after > 0 ? Math.min(after, 120000) : BUSY_MS[tries];
