@@ -107,7 +107,9 @@ KP.sync = (function () {
   // category is wanted and its title is in one of them; otherwise unknown categories land in "Autres". A film or series
   // whose category and title state no language ("TOP 500 IMDB", "NETFLIX KIDS": a platform pick) is kept; a channel is
   // not, since thousands of foreign ones state none.
-  function group(type, cats, parts, slim, langs) {
+  // countries (live only): a channel is kept by the country of its category, else of its name; the languages then
+  // play no part, so Belgian channels, whose names state no language, are kept.
+  function group(type, cats, parts, slim, langs, countries) {
     var byId = {}, merged = {}, order = [], items = {}, inCat = {}, seen = {}, flat = [];
     function target(key, id, name, country) {
       if (!merged[key]) order.push(merged[key] = { id: id, name: name, country: country, count: 0 });
@@ -123,7 +125,8 @@ KP.sync = (function () {
         // Listed under the requested category when it belongs there, possibly through category_ids only.
         var src = byId[part.cid && belongs(raw, part.cid) ? part.cid : String(raw.category_id == null ? '' : raw.category_id).trim()];
         var tl = src ? KP.lang.ofTitle(raw.name, src.lang) : '';
-        if (langs && (!src || (src.lang && langs.indexOf(src.lang) < 0) || (langs.indexOf(tl) < 0 && (tl || type === 'live')))) return;
+        if (countries) { if (countries.indexOf(src && src.cat.country || KP.names.countryOf(raw.name)) < 0) return; }
+        else if (langs && (!src || (src.lang && langs.indexOf(src.lang) < 0) || (langs.indexOf(tl) < 0 && (tl || type === 'live')))) return;
         var cat = src ? src.cat : target('\n' + OTHER_NAME, OTHER_ID, OTHER_NAME, '');
         var s = slim(raw);
         if (inCat[cat.id + '\n' + s.id]) return;
@@ -234,7 +237,8 @@ KP.sync = (function () {
   // 644 of 701 live categories were wanted, 15 MB in 644 requests against 17 MB in one of 0.6 s.
   var WHOLE_SHARE = 0.75;
 
-  function syncType(env, acc, t, step, langs) {
+  function syncType(env, acc, t, step, langs, countries) {
+    countries = t.type === 'live' ? countries : null;
     env.post({ type: 'progress', step: step, label: t.labels[0] });
     return fetchList(env, acc, t.cats, null, LIST_MS).then(function (rawCats) {
       var skip = {};
@@ -244,12 +248,13 @@ KP.sync = (function () {
       });
       var wanted = langs ? cats.filter(function (c) { return !c.lang || langs.indexOf(c.lang) >= 0; }) : cats;
       env.post({ type: 'progress', step: step + 1, label: t.labels[1] });
-      var got = langs && wanted.length < cats.length * WHOLE_SHARE
+      // Live by country: the whole list, as channel names often tell the country their category does not.
+      var got = langs && !countries && wanted.length < cats.length * WHOLE_SHARE
         ? byCategory(env, acc, t, wanted, step + 1)
         : fetchList(env, acc, t.items, null, LIST_MS).then(function (list) {
           return [{ cid: null, list: list.filter(function (raw) { return !(raw && skip[String(raw.category_id == null ? '' : raw.category_id).trim()]); }) }];
         });
-      return got.then(function (parts) { return (t.type === 'live' ? group : classify)(t.type, cats, parts, t.slim, langs); });
+      return got.then(function (parts) { return (t.type === 'live' ? group : classify)(t.type, cats, parts, t.slim, langs, countries); });
     });
   }
 
@@ -272,9 +277,11 @@ KP.sync = (function () {
   }
 
   // langs: language codes to keep ('' = not stated), downloaded category by category; null downloads everything.
-  function run(account, env, langs) {
+  // countries: names of the countries whose channels are kept (names.js); null keeps live by language.
+  function run(account, env, langs, countries) {
     env = defaults(env);
     langs = Array.isArray(langs) ? langs : null;
+    countries = Array.isArray(countries) ? countries : null;
     var acc, info, groups = [];
 
     return authenticate(env, account).then(function (a) {
@@ -282,7 +289,7 @@ KP.sync = (function () {
       info = a.info;
       var chain = Promise.resolve();
       TYPES.forEach(function (t, i) {
-        chain = chain.then(function () { return syncType(env, acc, t, 2 * i + 1, langs); }).then(function (g) { groups[i] = g; });
+        chain = chain.then(function () { return syncType(env, acc, t, 2 * i + 1, langs, countries); }).then(function (g) { groups[i] = g; });
       });
       return chain;
     }).then(function () {
@@ -296,7 +303,7 @@ KP.sync = (function () {
       });
       groups = null;
       var catalog = {
-        meta: { at: env.now(), counts: counts, langs: langs, account: { exp: info.exp, maxConn: info.maxConn, status: info.status }, tzOff: info.tzOff },
+        meta: { at: env.now(), counts: counts, langs: langs, countries: countries, account: { exp: info.exp, maxConn: info.maxConn, status: info.status }, tzOff: info.tzOff },
         cats: cats,
         items: items,
         index: index
@@ -354,6 +361,6 @@ if (typeof importScripts === 'function') {
     var d = e.data || {};
     if (!d.account) return;
     if (d.ask === 'langs') KP.sync.languages(d.account);
-    else KP.sync.run(d.account, null, d.langs);
+    else KP.sync.run(d.account, null, d.langs, d.countries);
   };
 }

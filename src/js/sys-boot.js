@@ -90,7 +90,7 @@ KP.sys = (function () {
         if (said) A.toast(said, { title: 'Catalogue mis à jour' });
       };
       // The languages of the last sync (null: all of them), as « Synchroniser maintenant » would.
-      bg.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, langs: 'langs' in meta ? meta.langs : A.settings().langs || ['fr'] });
+      bg.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, langs: 'langs' in meta ? meta.langs : A.settings().langs || ['fr'], countries: A.liveCountries() });
       return true;
     }, function () { return false; });
   }

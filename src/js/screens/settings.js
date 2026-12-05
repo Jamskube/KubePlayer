@@ -4,6 +4,8 @@ KP.screens.settings = function () {
   'use strict';
   var A = KP.app, esc = A.esc, S = KP.sysControls;
   var FITS = [['auto', 'Automatique'], ['bars', 'Bandes noires'], ['fill', 'Plein écran étiré']];
+  // Country names as names.js writes them.
+  var COUNTRIES = ['France', 'Belgique', 'Suisse', 'Canada', 'États-Unis', 'Royaume-Uni'];
   var SECTIONS = ['Compte', 'Profils', 'Accueil', 'Lecture', 'Sous-titres', 'Direct et guide', 'Catégories masquées', 'Langues', 'Système', 'À propos'];
   var YES_NO = [[true, 'Oui'], [false, 'Non']];
   var TYPES = [['live', 'Direct'], ['vod', 'Films'], ['series', 'Séries']];
@@ -160,6 +162,21 @@ KP.screens.settings = function () {
       var langs = (m.langs || s.langs || []).map(function (c) { return KP.lang.label(c); }).join(', ');
       list.push({ label: 'Langues gardées', value: langs || 'Toutes' });
       list.push({ items: [{ text: 'Changer les langues', run: chooseLangs }] });
+      // Live is kept by country, not by language (sync-worker group()): Belgian channel names state no language.
+      var countries = A.liveCountries().slice(), cRow = { label: 'Pays des chaînes', sub: 'Appliqué à la prochaine synchronisation.', value: countries.join(', ') };
+      list.push(cRow);
+      list.push({ cats: true, items: COUNTRIES.map(function (name) {
+        var it = { text: name, on: countries.indexOf(name) >= 0, run: function () {
+          var i = countries.indexOf(name);
+          if (i >= 0 && countries.length === 1) { A.toast('Gardez au moins un pays.'); return; }
+          if (i >= 0) countries.splice(i, 1); else countries.push(name);
+          if (!A.setSetting('countries', countries.slice())) { full(); return; }
+          it.on = i < 0;
+          cRow.value = countries.join(', ');
+          render();
+        } };
+        return it;
+      }) });
       list.push({ items: [{ text: 'Synchroniser maintenant', run: function () { A.push('sync', { langs: m.langs || s.langs || ['fr'] }); } }] });
     } else if (sec === 'Système') {
       list.push({ label: 'Sauvegarde', sub: 'Réglages, favoris, reprises et listes, dans Téléchargements › ' + KP.backup.FILE + '. Restaurer : maintenez OK.', items: [

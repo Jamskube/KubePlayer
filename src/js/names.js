@@ -92,5 +92,9 @@ KP.names = (function () {
     return { name: name.charAt(0).toUpperCase() + name.slice(1), country: country };
   }
 
-  return { category: category };
+  // The country a channel's name starts with ("FR| TF1", "|BE| RTL TVI", "USA - FOX NEWS"), '' when none.
+  var LEAD_CODE = /^\s*\|?\s*([A-Za-z]{2,7})\s*[|:★✪◉❖-]/;
+  function countryOf(name) { var m = LEAD_CODE.exec(String(name == null ? '' : name)); return m ? COUNTRIES[key(m[1])] || '' : ''; }
+
+  return { category: category, countryOf: countryOf };
 })();

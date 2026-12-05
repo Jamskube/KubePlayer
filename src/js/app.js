@@ -27,6 +27,8 @@ KP.app = (function () {
   }
   // As the active profile sees them (profiles.js settingsView); a write goes to the stored object, never the view.
   function settings() { var s = load('settings') || {}; return KP.profiles ? KP.profiles.settingsView(s) : s; }
+  // The countries whose channels are downloaded (the owner's choice, 2026-12-05: French and Belgian, others on demand).
+  function liveCountries() { return settings().countries || ['France', 'Belgique']; }
   function setSetting(k, v) {
     var where = KP.profiles ? KP.profiles.settingsKey(k) : 'settings', s = load(where) || {};
     s[k] = v;
@@ -338,7 +340,7 @@ KP.app = (function () {
   }
 
   return {
-    load: load, save: save, esc: esc, account: account, settings: settings, setSetting: setSetting, api: api,
+    load: load, save: save, esc: esc, account: account, settings: settings, liveCountries: liveCountries, setSetting: setSetting, api: api,
     ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, hideToast: hideToast, start: start
   };
 })();

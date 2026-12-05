@@ -124,7 +124,7 @@ KP.screens.sync = function (arg) {
       retry.hidden = false;
       retry.classList.add('focus');
     };
-    worker.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, langs: arg.langs });
+    worker.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, langs: arg.langs, countries: A.liveCountries() });
   }
 
   return {

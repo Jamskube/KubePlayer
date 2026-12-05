@@ -89,3 +89,9 @@ test('names without Latin letters are kept as they are', () => {
   assert.deepEqual(cat(''), { name: '', country: '' });
   assert.deepEqual(cat(null), { name: '', country: '' });
 });
+
+test('a channel name tells its country by its leading code', () => {
+  const cases = { 'FR| TF1 HD': 'France', '|BE| RTL TVI': 'Belgique', 'BE: LA UNE': 'Belgique', 'USA - FOX NEWS HD': 'États-Unis',
+    'UK ★ BBC ONE': 'Royaume-Uni', 'TF1 HD': '', 'FRANCE 2 HD': '', 'DE| ZDF': '' };
+  for (const [name, want] of Object.entries(cases)) assert.equal(KP.names.countryOf(name), want, name);
+});

@@ -210,7 +210,7 @@ test('freshen: a catalogue older than 6 h is synced again in the background, nev
   Worker.prototype.terminate = function () { this.terminated = true; };
   const KP = load(['sys-boot.js'], { Worker });
   let meta = { at: Date.now() - 5 * H, counts: { vod: 100, series: 10 }, langs: ['fr', 'en'] }, state = 'idle';
-  KP.app = { load: (k) => (k === 'account' ? { server: 'http://s', user: 'u', pass: 'p' } : null), settings: () => ({}), toast: (m, o) => toasts.push([m, o.title]) };
+  KP.app = { load: (k) => (k === 'account' ? { server: 'http://s', user: 'u', pass: 'p' } : null), settings: () => ({}), liveCountries: () => ['France', 'Belgique'], toast: (m, o) => toasts.push([m, o.title]) };
   KP.db = { getMeta: () => Promise.resolve(meta) };
   KP.player = { state: () => state };
   assert.equal(await KP.sys.freshen(), false, '5 h old: still fresh');
@@ -222,6 +222,7 @@ test('freshen: a catalogue older than 6 h is synced again in the background, nev
   assert.equal(await KP.sys.freshen(), false, 'one download at a time');
   assert.equal(workers.length, 1);
   assert.deepEqual(plain(workers[0].sent[0].langs), ['fr', 'en'], 'the languages of the last sync');
+  assert.deepEqual(plain(workers[0].sent[0].countries), ['France', 'Belgique'], 'the countries of the settings');
   workers[0].onmessage({ data: { type: 'progress' } });
   assert.equal(workers[0].terminated, false);
   workers[0].onmessage({ data: { type: 'done', counts: { vod: 102, series: 10 } } });

@@ -16,12 +16,12 @@ async function withMock(opts, fn) {
 const MODULES = ['xtream.js', 'search.js', 'db.js', 'lang.js', 'names.js', 'genres.js', 'sync-worker.js'];
 
 // fetchHook(url) may return a Response to stand in for the panel's answer; wait(ms) stands in for the 429 pause.
-function runSync(account, langs, fetchHook, wait) {
+function runSync(account, langs, fetchHook, wait, countries) {
   const KP = load(MODULES);
   const posted = [], urls = [];
   const fetch = (u, o) => { urls.push(u); return (fetchHook && fetchHook(u)) || globalThis.fetch(u, o); };
   const db = { writes: [], prunes: 0, writeCatalog(c) { this.writes.push(c); return Promise.resolve(); }, pruneOrphans() { this.prunes++; return Promise.resolve(0); } };
-  return KP.sync.run(account, { db, fetch, wait, post: (m) => posted.push(plain(m)) }, langs).then((result) => ({ KP, posted, db, urls, result: plain(result) }));
+  return KP.sync.run(account, { db, fetch, wait, post: (m) => posted.push(plain(m)) }, langs, countries).then((result) => ({ KP, posted, db, urls, result: plain(result) }));
 }
 
 const KINDS = [['live', 'liveCats', 'stream_id', 'get_live_streams'], ['vod', 'vodCats', 'stream_id', 'get_vod_streams'], ['series', 'seriesCats', 'series_id', 'get_series']];
@@ -275,5 +275,21 @@ test('most categories wanted: the whole list in one request; 8K categories never
       assert.ok(c.index.vod.every((r) => !gone.has(r[1])), `8K films left out (langs ${langs ? 'all' : 'none'})`);
       assert.ok(!c.cats.vod.some((k) => /8K/.test(k.name)));
     }
+  });
+});
+
+test('live by country: one request for the list, channels kept by their category country, else their name', async () => {
+  await withMock({}, async (port) => {
+    const { KP, db, urls, result } = await runSync({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, ['en'], null, undefined, ['France']);
+    assert.equal(result.type, 'done', JSON.stringify(result));
+    assert.equal(urls.filter((u) => u.includes('action=get_live_streams')).length, 1);
+    assert.ok(urls.some((u) => u.includes('action=get_live_streams') && !u.includes('category_id')));
+    const c = plain(db.writes[0]), ref = buildCatalog(SIZES);
+    const country = new Map(ref.liveCats.map((k) => [k.category_id, KP.names.category(k.category_name).country]));
+    const want = ref.live.filter((it) => (country.get(it.category_id) || KP.names.countryOf(it.name)) === 'France').map((it) => KP.xtream.id(it.stream_id));
+    assert.ok(want.length > 0 && want.length < ref.live.length);
+    assert.deepEqual(c.index.live.map((r) => r[1]).sort((a, b) => a - b), [...new Set(want)].sort((a, b) => a - b), 'the languages (here EN only) play no part');
+    assert.ok(want.some((id) => !country.get(ref.live.find((it) => KP.xtream.id(it.stream_id) === id).category_id)), 'some come by their name alone');
+    assert.deepEqual(c.meta.countries, ['France']);
   });
 });
