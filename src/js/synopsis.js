@@ -63,7 +63,7 @@ KP.synopsis = (function () {
   }
 
   // The same window as a list to choose from (a title's versions, asked by the owner on 2026-12-05): ▲ ▼ move, OK
-  // picks, Back closes. rows [{ label, sub, current }]; the focus starts on the first row not shown already, so with
+  // picks, Back closes. rows [{ label, sub, current, now (what the current row says, « affichée » by default) }]; the focus starts on the first row not shown already, so with
   // two versions OK OK switches as the former toggle did; start sets it instead (a channel list opens on the one
   // playing). { key(act) -> false once closed, close() }.
   function pick(root, kicker, title, rows, onPick, start) {
@@ -75,7 +75,7 @@ KP.synopsis = (function () {
     el.innerHTML = '<div class="sread-box"><span class="c2 sread-k">' + esc(kicker || '') + '</span><h2>' + esc(title || '') + '</h2>' +
       '<div class="spick-clip"><div class="spick-list">' + rows.map(function (r) {
         return '<button class="spick-row' + (r.current ? ' cur' : '') + '"><span class="spick-l">' + esc(r.label) + '</span>' +
-          '<span class="c2 spick-s">' + esc(r.sub) + (r.current ? ' · affichée' : '') + '</span></button>';
+          '<span class="c2 spick-s">' + esc(r.sub) + (r.current ? ' · ' + (r.now || 'affichée') : '') + '</span></button>';
       }).join('') + '</div></div><p class="c3 sread-h">▲ ▼ : choisir · OK : ouvrir · Retour : fermer</p></div>';
     root.appendChild(el);
     var list = el.querySelector('.spick-list'), buttons = list.children;

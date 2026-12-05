@@ -216,3 +216,15 @@ test('app.api asks a busy panel again after a short pause, twice at most', async
   statuses.push(503, 503, 503);
   await assert.rejects(app.api('get_vod_info', { vod_id: 1 }), /HTTP 503/);
 });
+
+test('saved accounts (with their passwords) never travel in a backup, with or without secrets', () => {
+  const { backup } = load(['sys-backup.js']);
+  const state = { settings: {}, account: { server: 'http://a', user: 'u', pass: 'p1' }, favs: {}, resume: {},
+    data: { accounts: [{ server: 'http://b', user: 'v', pass: 'hunter2' }], watched: { 'vod:1': 1 } } };
+  for (const secrets of [false, true]) {
+    const b = plain(backup.pack(state, secrets, 1));
+    assert.ok(!JSON.stringify(b).includes('hunter2'), 'secrets=' + secrets);
+    assert.equal(b.data.accounts, undefined);
+    assert.deepEqual(b.data.watched, { 'vod:1': 1 });
+  }
+});

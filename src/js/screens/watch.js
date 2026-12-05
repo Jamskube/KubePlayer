@@ -370,7 +370,7 @@ KP.screens.watch = function (arg) {
     var E = KP.liveEpg, now = Date.now();
     var rows = arg.list.map(function (ch, i) {
       var l = E.peek(ch.id), e = l && l.length ? l[E.at(l, now)] : null;
-      return { label: (ch.num ? ch.num + '   ' : '') + F.title(ch.name).title, sub: e && e.start <= now ? e.title : '', current: i === arg.index };
+      return { label: (ch.num ? ch.num + '   ' : '') + F.title(ch.name).title, sub: e && e.start <= now ? e.title : '', current: i === arg.index, now: 'en cours' };
     });
     chanPick = KP.synopsis.pick(el, 'Changer de chaîne', F.title(arg.list[arg.index].name).title, rows, function (r) { tune(rows.indexOf(r)); }, arg.index);
   }

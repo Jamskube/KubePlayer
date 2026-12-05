@@ -1,8 +1,9 @@
 // Connexion: server, user, password, then the language list read from the panel (FR-15).
-KP.screens.login = function () {
+// arg.account fills the fields (a saved account chosen in Réglages › Compte).
+KP.screens.login = function (arg) {
   'use strict';
   var A = KP.app, esc = A.esc;
-  var prev = A.load('account') || {};
+  var prev = (arg && arg.account) || A.load('account') || {};
   var el = document.createElement('div');
   el.className = 'scr login';
   el.innerHTML =
@@ -35,6 +36,16 @@ KP.screens.login = function () {
 
   function paint() { A.focus(items, cur); }
 
+  // The accounts that worked, newest first, one per server and user, ACCOUNTS_MAX kept: the owner tries several
+  // providers, and Réglages › Compte brings one back without the TV keyboard. Never in a backup (sys-backup keeps
+  // its own list of keys).
+  var ACCOUNTS_MAX = 6;
+  function remember(acc) {
+    var list = (A.load('accounts', true) || []).filter(function (x) { return x && !(x.server === acc.server && x.user === acc.user); });
+    list.unshift({ server: acc.server, user: acc.user, pass: acc.pass, resolved: acc.resolved });
+    A.save('accounts', list.slice(0, ACCOUNTS_MAX), true);
+  }
+
   function connect() {
     var acc = { server: inputs[0].value.trim(), user: inputs[1].value.trim(), pass: inputs[2].value };
     if (!acc.server || !acc.user) { err.textContent = 'Renseignez l’adresse du serveur et le nom d’utilisateur.'; return; }
@@ -51,6 +62,7 @@ KP.screens.login = function () {
       if (m.type !== 'langs') { err.textContent = m.message || 'Connexion impossible.'; return; }
       acc.resolved = m.server;
       A.save('account', acc);
+      remember(acc);
       err.textContent = '';
       A.push('langs', { rows: m.langs });
     };

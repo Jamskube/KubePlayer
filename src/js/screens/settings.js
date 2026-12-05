@@ -88,6 +88,8 @@ KP.screens.settings = function () {
       list.push({ label: 'Serveur', value: String(a.resolved || a.server || '').replace(/^https?:\/\//, '') });
       list.push({ label: 'Utilisateur', value: a.user });
       list.push({ items: [{ text: 'Changer de compte', run: function () { A.push('login'); } }] });
+      var saved = savedAccounts(a);
+      if (saved.length > 1) list.push({ items: [{ text: 'Comptes enregistrés (' + saved.length + ')', run: function () { chooseAccount(saved, a); } }] });
     } else if (sec === 'Profils') {
       if (P) profileRows(list);
     } else if (sec === 'Accueil') {
@@ -464,7 +466,24 @@ KP.screens.settings = function () {
   // Leaving the Profils section closes the profile being edited and asks for the code again next time.
   function leaveSection() { editId = null; if (P) P.relock(); }
 
+  // The accounts that worked (login.js), the current one included even when it predates the list. A chosen one
+  // opens Connexion filled in: OK on « Se connecter » and the languages follow as for a new account.
+  function savedAccounts(a) {
+    var list = (A.load('accounts', true) || []).filter(Boolean);
+    if (a && a.user && !list.some(function (x) { return x.server === a.server && x.user === a.user; })) list.unshift(a);
+    return list;
+  }
+  var picker = null;
+  function chooseAccount(saved, a) {
+    var rows = saved.map(function (x) {
+      return { label: String(x.resolved || x.server || '').replace(/^https?:\/\//, ''), sub: x.user, now: 'actuel', acc: x,
+        current: !!a && x.server === a.server && x.user === a.user };
+    });
+    picker = KP.synopsis.pick(el, 'Comptes enregistrés', 'Changer de serveur', rows, function (r) { A.push('login', { account: r.acc }); });
+  }
+
   function key(act, e) {
+    if (picker) { if (!picker.key(act)) picker = null; return true; }
     // Any other key drops a hold in progress: it never completes on a button the focus has left.
     if (act !== 'enter') KP.ui.cancel();
     if (act === 'back') {
@@ -513,7 +532,7 @@ KP.screens.settings = function () {
       KP.db.getMeta().then(function (m) { meta = m || null; paint(true); });
       paint(true);
     },
-    leave: function () { if (stopClock) stopClock(); if (worker) { worker.terminate(); worker = null; } },
+    leave: function () { if (stopClock) stopClock(); if (worker) { worker.terminate(); worker = null; } if (picker) { picker.close(); picker = null; } },
     // A text field, when the on-screen keyboard closes: a profile's name, or the TMDB or OMDb key (empty removes it).
     typed: function (input, ok) {
       var k = input.value.trim();
