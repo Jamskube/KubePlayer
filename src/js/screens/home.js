@@ -281,11 +281,17 @@ KP.screens.home = function () {
   // OK on a Reprendre card: a tap resumes it, held it offers its fiche or to remove it (the owner's remote has no Info key).
   var resumeHold = KP.catlib.holdOk(playResume, resumeMenu);
 
+  // Held OK on a poster of the rows: KP.posterMenu (fiche, favourites, watched, À voir); a tap does what it did.
+  var posterAt = null, posterHold = C.holdOk(function () { if (posterAt) posterAt.tap(); }, function () {
+    if (posterAt) KP.posterMenu(el, posterAt.type, posterAt.it).then(function (m) { menu = m; });
+  });
+  function holdPoster(type, it, tap) { posterAt = { type: type, it: it, tap: tap }; posterHold.press(); return true; }
+
   function key(act) {
     // Any key means someone is reading or choosing: the featured title stops changing under their finger.
     if (rotate) { rotate = false; clearTimeout(timer); }
     // The repeats of a held OK: swallowed until its keyup, so they never pick a row of the menu it opened.
-    if (act === 'enter' && resumeHold.held()) return true;
+    if (act === 'enter' && (resumeHold.held() || posterHold.held())) return true;
     if (menu) { if (!menu.key(act)) menu = null; return true; }
     if (act === 'info' && zone === 'resume' && resumes[idx.resume]) { resumeMenu(); return true; }
     if (act === 'back') {
@@ -313,7 +319,7 @@ KP.screens.home = function () {
       else if (act === 'right') idx.row = Math.min(items.length - 1, idx.row + 1);
       else if (act === 'up') zone = hasResume ? 'resume' : 'acts';
       else if (act === 'down' && moreShown().length) { zone = 'more'; mIdx = 0; }
-      else if (act === 'enter') { open(items[idx.row]); return true; }
+      else if (act === 'enter') { var at = items[idx.row]; return at ? holdPoster(type, at, function () { open(at); }) : true; }
       // Moving in the row shows that title once the focus rests (FR-18): a held arrow must not fire an info request
       // and a backdrop per poster.
       clearTimeout(heroTimer);
@@ -325,7 +331,9 @@ KP.screens.home = function () {
       else if (act === 'down' && items.length) { zone = 'row'; idx.row = featured; }
       else if (act === 'enter' && resumes[idx.resume]) { resumeHold.press(); return true; }
     } else if (zone === 'more') {
-      var shown = moreShown(), res = shown[mIdx] ? shown[mIdx].key(act) : false;
+      var shown = moreShown(), mr = shown[mIdx], fx = act === 'enter' && mr && mr.focused();
+      if (fx && fx.item) return holdPoster(fx.type, fx.item, function () { mr.key('enter'); });
+      var res = mr ? mr.key(act) : false;
       if (res === false) { if (mIdx > 0) mIdx--; else { zone = items.length ? 'row' : 'acts'; idx.row = featured; clearTimeout(heroTimer); artGen++; paintHero(featured, false); } }
       else if (res === 'down') mIdx = Math.min(shown.length - 1, mIdx + 1);
       else if (res === 'left') zone = 'rail';
@@ -353,6 +361,6 @@ KP.screens.home = function () {
     },
     leave: function () { stopClock(); clearTimeout(timer); clearTimeout(heroTimer); clearTimeout(moreTimer); if (menu) { menu.close(); menu = null; } },
     key: key,
-    release: function (act) { if (act === 'enter') resumeHold.release(); }
+    release: function (act) { if (act === 'enter') { resumeHold.release(); posterHold.release(); } }
   };
 };

@@ -64,10 +64,12 @@ KP.synopsis = (function () {
 
   // The same window as a list to choose from (a title's versions, asked by the owner on 2026-12-05): ▲ ▼ move, OK
   // picks, Back closes. rows [{ label, sub, current }]; the focus starts on the first row not shown already, so with
-  // two versions OK OK switches as the former toggle did. { key(act) -> false once closed, close() }.
-  function pick(root, kicker, title, rows, onPick) {
+  // two versions OK OK switches as the former toggle did; start sets it instead (a channel list opens on the one
+  // playing). { key(act) -> false once closed, close() }.
+  function pick(root, kicker, title, rows, onPick, start) {
     var esc = KP.app.esc, ROW = 112, SHOWN = 5, i = 0;
-    while (i < rows.length - 1 && rows[i].current) i++;
+    if (start != null) i = Math.max(0, Math.min(rows.length - 1, start));
+    else while (i < rows.length - 1 && rows[i].current) i++;
     var el = document.createElement('div');
     el.className = 'sread';
     el.innerHTML = '<div class="sread-box"><span class="c2 sread-k">' + esc(kicker || '') + '</span><h2>' + esc(title || '') + '</h2>' +

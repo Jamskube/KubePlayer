@@ -363,6 +363,17 @@ KP.screens.watch = function (arg) {
     for (var i = 0; id != null && i < arg.list.length; i++) if (String(arg.list[i].id) === String(id) && i !== arg.index) return i;
     return -1;
   }
+  // ▶ in full-screen live: the list's channels in a window, what is on under each (from the guide already loaded,
+  // no request), the one playing focused; OK tunes (the owner's request, 2026-12-05).
+  var chanPick = null;
+  function openChannels() {
+    var E = KP.liveEpg, now = Date.now();
+    var rows = arg.list.map(function (ch, i) {
+      var l = E.peek(ch.id), e = l && l.length ? l[E.at(l, now)] : null;
+      return { label: (ch.num ? ch.num + '   ' : '') + F.title(ch.name).title, sub: e && e.start <= now ? e.title : '', current: i === arg.index };
+    });
+    chanPick = KP.synopsis.pick(el, 'Changer de chaîne', F.title(arg.list[arg.index].name).title, rows, function (r) { tune(rows.indexOf(r)); }, arg.index);
+  }
   function prevChannel() {
     var i = prevIndex();
     if (i < 0) { A.toast('Pas de chaîne précédente dans cette liste.'); return; }
@@ -900,6 +911,7 @@ KP.screens.watch = function (arg) {
   }
 
   function key(act) {
+    if (chanPick) { if (!chanPick.key(act)) chanPick = null; return true; }
     if (!ask.hidden) { stillHere(); return true; }
     if (act === 'stop') { A.back(); return true; }
     if (lost && act === 'enter') { wait.textContent = 'Nouvel essai…'; P.retry(); return true; }
@@ -937,6 +949,7 @@ KP.screens.watch = function (arg) {
       else if (act === 'chDown' || act === 'down') tune(arg.index - 1);
       // ◀ is the previous channel too: the owner's remote has no PreviousChannel key.
       else if (act === 'prevCh' || act === 'left') prevChannel();
+      else if (act === 'right') openChannels();
       else if (act === 'enter' && osd.classList.contains('on')) openPanel();
       else showOsd();
       return true;
@@ -1112,6 +1125,7 @@ KP.screens.watch = function (arg) {
     },
     leave: function () {
       left = true;
+      if (chanPick) { chanPick.close(); chanPick = null; }
       clearTimeout(recTimer);
       if (!ended) scrobble('stop');
       saveResume();

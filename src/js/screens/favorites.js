@@ -22,7 +22,7 @@ KP.screens.favorites = function () {
 
   function card(type, it, seen) {
     var n = F.title(it.name), sub = (type === 'vod' ? 'Film' : 'Série') + (n.year ? ' · ' + n.year : '');
-    return { type: type, id: it.id, title: n.title, lang: C.langTag(it.name), sub: sub, img: it.icon, rate: it.rating,
+    return { type: type, id: it.id, item: it, title: n.title, lang: C.langTag(it.name), sub: sub, img: it.icon, rate: it.rating,
       tick: type === 'vod' && !!seen['vod:' + it.id], meta: [sub, it.rating ? I.star + F.rating(it.rating) : ''].filter(Boolean).join(' · '),
       run: function () { A.push(type === 'vod' ? 'film' : 'serie', it); } };
   }
@@ -78,7 +78,14 @@ KP.screens.favorites = function () {
     $('.dstack').style.transform = 'translateY(' + -mIdx * ROW_H + 'px)';
   }
 
+  // Held OK on a poster: KP.posterMenu (fiche, remove from favourites, watched, À voir), then the rows read again.
+  var menu = null, held = null, hold = C.holdOk(function () { if (held) held.row.key('enter'); }, function () {
+    if (held) KP.posterMenu(el, held.x.type, held.x.item, load).then(function (m) { menu = m; });
+  });
+
   function key(act) {
+    if (act === 'enter' && hold.held()) return true;
+    if (menu) { if (!menu.key(act)) menu = null; return true; }
     var s = shown();
     if (zone === 'rail') {
       var r = rail.key(act);
@@ -87,6 +94,8 @@ KP.screens.favorites = function () {
     } else if (act === 'back') {
       if (mIdx > 0) mIdx = 0; else return false;
     } else {
+      var fx = act === 'enter' && s[mIdx] && s[mIdx].focused();
+      if (fx && fx.item) { held = { row: s[mIdx], x: fx }; hold.press(); return true; }
       var res = s[mIdx] ? s[mIdx].key(act) : 'left';
       if (res === false) { if (mIdx > 0) mIdx--; }
       else if (res === 'down') { if (mIdx < s.length - 1) mIdx++; }
@@ -101,7 +110,8 @@ KP.screens.favorites = function () {
     el: el,
     // Every entry re-reads the favourites: a fiche opened from here may have removed its title.
     enter: function () { stopClock = A.clock(el); paint(); load(); },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); gen++; },
-    key: key
+    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); gen++; if (menu) { menu.close(); menu = null; } },
+    key: key,
+    release: function (act) { if (act === 'enter') hold.release(); }
   };
 };
