@@ -1,4 +1,4 @@
-// Turns xtream-bench's measures into plain verdicts: the owner reads « Excellent », « Bon », not milliseconds.
+// Turns bench.rs's measures into plain verdicts: the owner reads « Excellent », « Bon », not milliseconds.
 // Thresholds from the servers measured on 2026-12-05 (the old panel at its best answered a fiche in 51 ms and gave
 // 2 to 6 Mb/s channels; VIP+ gave 15 Mb/s channels and 200 Mb/s films) and from what the TV needs (a 4K film
 // streams at about 25 Mb/s, a 1080p channel looks clean from about 6 Mb/s).

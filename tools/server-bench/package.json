@@ -1,0 +1,14 @@
+{
+  "name": "bench-serveurs",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Bench serveurs : comparer des serveurs Xtream avant de s'abonner (app Tauri)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build --bundles nsis"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.10.0"
+  }
+}

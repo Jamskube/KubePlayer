@@ -1,7 +1,7 @@
 // The bench's verdicts (tools/server-bench/grade.mjs), on measures shaped like the servers measured on 2026-12-05.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { grade } from '../tools/server-bench/grade.mjs';
+import { grade } from '../tools/server-bench/ui/grade.mjs';
 
 const chan = (o) => ({ dureeS: 20, demarrageMs: 800, coupures: 0, secondesCoupees: 0, mbps: 15, ...o });
 const base = (o) => ({

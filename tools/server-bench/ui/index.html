@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bench serveurs</title>
+<style>
+/* macOS 27 Tahoe, after G:/DesignKit (Templates/02-macos27-desktop, apple-macos27 system colours). */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI Variable", system-ui, sans-serif;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --win-bg: rgba(255, 255, 255, 0.94);
+  --sidebar-bg: rgba(236, 241, 249, 0.78);
+  --toolbar-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(246, 249, 254, 0.76) 100%);
+  --card: #ffffff;
+  --subtle: rgba(15, 23, 42, 0.048);
+  --hover: rgba(15, 23, 42, 0.085);
+  --ink-1: rgba(12, 16, 24, 0.92);
+  --ink-2: rgba(12, 16, 24, 0.64);
+  --ink-3: rgba(12, 16, 24, 0.46);
+  --sep: rgba(15, 23, 42, 0.095);
+  --accent: #0088ff;
+  --accent-soft: rgba(0, 136, 255, 0.14);
+  --green: #34c759; --blue: #0088ff; --orange: #ff8d28; --red: #ff383c;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.04), 0 0 0 0.5px rgba(15, 23, 42, 0.09);
+  --field: rgba(255, 255, 255, 0.9);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --win-bg: rgba(28, 30, 35, 0.95);
+    --sidebar-bg: rgba(34, 36, 43, 0.8);
+    --toolbar-bg: linear-gradient(180deg, rgba(44, 46, 54, 0.88) 0%, rgba(34, 36, 43, 0.8) 100%);
+    --card: #262930;
+    --subtle: rgba(255, 255, 255, 0.06);
+    --hover: rgba(255, 255, 255, 0.11);
+    --ink-1: rgba(248, 250, 255, 0.95);
+    --ink-2: rgba(235, 240, 252, 0.68);
+    --ink-3: rgba(235, 240, 252, 0.46);
+    --sep: rgba(255, 255, 255, 0.1);
+    --accent: #0091ff;
+    --accent-soft: rgba(0, 145, 255, 0.22);
+    --green: #30d158; --blue: #0091ff; --orange: #ff9230; --red: #ff4245;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+    --field: rgba(255, 255, 255, 0.06);
+  }
+}
+html, body { height: 100%; }
+body {
+  font-family: var(--font); color: var(--ink-1); font-size: 13px; -webkit-font-smoothing: antialiased; overflow: hidden;
+  background: #f7f9fc; user-select: none;
+}
+@media (prefers-color-scheme: dark) { body { background: #1c1e23; } }
+input, textarea { user-select: text; }
+button, input, textarea { font: inherit; color: inherit; }
+:is(button, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* The app's own window: no system title bar, the macOS chrome is drawn here (tauri.conf.json decorations: false). */
+.win { height: 100vh; background: var(--win-bg); display: grid; grid-template-columns: 260px 1fr; }
+
+/* Sidebar */
+.side { background: var(--sidebar-bg); border-right: 1px solid var(--sep); display: flex; flex-direction: column; padding: 14px 10px; min-height: 0; }
+.lights { display: flex; gap: 8px; padding: 2px 6px 18px; }
+.lights button { width: 12px; height: 12px; border-radius: 50%; border: 0.5px solid rgba(0, 0, 0, 0.16); padding: 0; cursor: pointer;
+  display: grid; place-content: center; font-size: 9px; font-weight: 800; line-height: 1; color: transparent; transition: color 0.12s; }
+.lights:hover button { color: rgba(0, 0, 0, 0.6); }
+#tlClose { background: #ff5f57; } #tlMin { background: #febc2e; } #tlMax { background: #28c840; }
+.side h2 { font-size: 11px; font-weight: 700; color: var(--ink-3); padding: 4px 8px 6px; }
+.list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.item { border: 0; background: transparent; border-radius: 8px; padding: 7px 9px; display: grid; grid-template-columns: 18px 1fr auto;
+  align-items: center; gap: 8px; text-align: left; cursor: pointer; transition: background-color 0.14s var(--ease), transform 0.14s var(--ease); }
+.item:hover { background: var(--hover); }
+.item:active { transform: scale(0.97); }
+.item.on { background: var(--accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+.rank { font-size: 11px; font-weight: 700; color: var(--ink-3); text-align: center; }
+.item.on .rank, .item.on .when { color: rgba(255, 255, 255, 0.8); }
+.who { min-width: 0; }
+.who b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.when { display: block; font-size: 11px; color: var(--ink-3); }
+.score { font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 10px; color: #fff; }
+.t-top { background: var(--green); } .t-ok { background: var(--blue); } .t-bof { background: var(--orange); } .t-ko { background: var(--red); } .t-na { background: var(--ink-3); }
+.item.on .score { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9); }
+.empty-side { color: var(--ink-3); font-size: 12px; padding: 8px 10px; line-height: 1.5; }
+.new { margin-top: 10px; border: 0; border-radius: 9px; padding: 9px; background: var(--accent); color: #fff; font-weight: 600; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 2px rgba(0, 60, 140, 0.25); transition: transform 0.14s var(--ease), filter 0.14s; }
+.new:hover { filter: brightness(1.06); } .new:active { transform: scale(0.97); }
+
+/* Main pane */
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.bar { height: 52px; padding: 0 20px; background: var(--toolbar-bg); backdrop-filter: blur(28px) saturate(180%); -webkit-backdrop-filter: blur(28px) saturate(180%);
+  border-bottom: 1px solid var(--sep); display: flex; align-items: center; gap: 8px; }
+.bar b { font-size: 14px; font-weight: 700; } .bar span { font-size: 12px; color: var(--ink-2); }
+.pane { flex: 1; overflow-y: auto; padding: 28px 32px 36px; }
+.view { display: none; max-width: 760px; margin: 0 auto; animation: rise 0.35s var(--ease); }
+.view.on { display: block; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+.lead { color: var(--ink-2); font-size: 14px; margin-top: 6px; line-height: 1.5; text-wrap: pretty; }
+
+.card { background: var(--card); border-radius: 14px; box-shadow: var(--card-shadow); padding: 18px; }
+.form { margin-top: 22px; display: grid; gap: 14px; }
+label { display: grid; gap: 6px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+input, textarea { background: var(--field); border: 0; border-radius: 8px; padding: 9px 11px; font-size: 13px; box-shadow: inset 0 0 0 0.5px var(--sep), 0 0.5px 1px rgba(0, 0, 0, 0.04); }
+textarea { min-height: 92px; resize: vertical; line-height: 1.45; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.hint { font-size: 12px; color: var(--ink-3); line-height: 1.5; }
+.found { font-size: 12px; color: var(--green); font-weight: 600; min-height: 16px; }
+.go { justify-self: start; border: 0; border-radius: 9px; padding: 10px 18px; background: var(--accent); color: #fff; font-weight: 600; font-size: 14px; cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 2px rgba(0, 60, 140, 0.25); transition: transform 0.14s var(--ease), filter 0.14s; }
+.go:hover { filter: brightness(1.06); } .go:active { transform: scale(0.97); } .go:disabled { opacity: 0.5; cursor: default; transform: none; }
+.ghost { border: 0; border-radius: 9px; padding: 9px 14px; background: var(--subtle); font-weight: 600; cursor: pointer; transition: background-color 0.14s; }
+.ghost:hover { background: var(--hover); }
+.err { color: var(--red); font-size: 13px; font-weight: 600; min-height: 18px; }
+
+/* Test in progress */
+.run { display: grid; justify-items: center; text-align: center; padding-top: 30px; }
+.ring { width: 168px; height: 168px; position: relative; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 10; }
+.ring .bg { stroke: var(--subtle); }
+.ring .fg { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 0.6s var(--ease), stroke 0.4s; }
+.ring .mid { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: grid; place-content: center; }
+.ring .mid b { font-size: 36px; font-weight: 700; letter-spacing: -0.02em; }
+.ring .mid span { font-size: 11px; color: var(--ink-3); font-weight: 600; }
+.now { margin-top: 18px; font-size: 16px; font-weight: 600; }
+.steps { margin-top: 24px; display: grid; gap: 10px; width: 100%; max-width: 380px; text-align: left; }
+.step { display: flex; align-items: center; gap: 10px; color: var(--ink-3); font-size: 14px; transition: color 0.3s; }
+.step i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-content: center; background: var(--subtle); font-style: normal; font-size: 11px; font-weight: 800; flex-shrink: 0; transition: background-color 0.3s; }
+.step.cur { color: var(--ink-1); font-weight: 600; } .step.cur i { background: var(--accent-soft); color: var(--accent); }
+.step.done { color: var(--ink-2); } .step.done i { background: var(--green); color: #fff; }
+.step.cur i::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.3; transform: scale(0.7); } }
+
+/* Result */
+.verdict { display: grid; grid-template-columns: auto 1fr; gap: 26px; align-items: center; }
+.verdict .ring { width: 140px; height: 140px; }
+.verdict h1 { font-size: 30px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.chip { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 12px; background: var(--subtle); color: var(--ink-2); }
+.chip.gold { background: rgba(255, 204, 0, 0.22); color: #9a6a00; }
+@media (prefers-color-scheme: dark) { .chip.gold { color: #ffd60a; } }
+.tip { margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; line-height: 1.5; }
+.grid { margin-top: 22px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.crit { display: grid; gap: 8px; align-content: start; }
+.crit .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.crit h3 { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.crit p { font-size: 14px; line-height: 1.45; text-wrap: pretty; }
+.pill { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 10px; color: #fff; white-space: nowrap; }
+.n4 { background: var(--green); } .n3 { background: var(--blue); } .n2 { background: var(--orange); } .n1 { background: var(--red); }
+.meter { display: flex; gap: 3px; }
+.meter u { height: 4px; flex: 1; border-radius: 2px; background: var(--subtle); text-decoration: none; }
+.n4m u { background: var(--green); } .n3m u:nth-child(-n+3) { background: var(--blue); } .n2m u:nth-child(-n+2) { background: var(--orange); } .n1m u:nth-child(1) { background: var(--red); }
+.actions { margin-top: 24px; display: flex; gap: 10px; flex-wrap: wrap; }
+.stop { text-align: center; padding-top: 40px; }
+.stop .big { font-size: 46px; }
+.stop p { max-width: 460px; margin: 10px auto 0; }
+</style>
+</head>
+<body>
+  <div class="win">
+    <aside class="side">
+      <div class="lights" data-tauri-drag-region><button id="tlClose" aria-label="Fermer">×</button><button id="tlMin" aria-label="Réduire">−</button><button id="tlMax" aria-label="Agrandir">+</button></div>
+      <h2 data-tauri-drag-region>Classement de vos tests</h2>
+      <div class="list" id="list"></div>
+      <button class="new" id="new">Tester un serveur</button>
+    </aside>
+    <main class="main">
+      <div class="bar" data-tauri-drag-region><b id="barTitle" data-tauri-drag-region>Bench serveurs</b><span id="barSub" data-tauri-drag-region>Comparez les serveurs avant de vous abonner</span></div>
+      <div class="pane">
+
+        <section class="view" id="vForm">
+          <h1>Tester un serveur</h1>
+          <p class="lead">Collez le message du vendeur : l’adresse et les identifiants sont repérés tout seuls. Le test dure environ 3 minutes et regarde ce qui compte devant la télé : chaînes, zapping, films.</p>
+          <div class="card form">
+            <label>Message du vendeur
+              <textarea id="paste" placeholder="Username: …  Password: …  URL: http://…"></textarea>
+            </label>
+            <div class="found" id="found"></div>
+            <div class="row">
+              <label>Nom du serveur<input id="fNom" placeholder="Par exemple : VIP+" autocomplete="off"></label>
+              <label>Adresse<input id="fServeur" placeholder="http://…" autocomplete="off" spellcheck="false"></label>
+            </div>
+            <div class="row">
+              <label>Utilisateur<input id="fUser" autocomplete="off" spellcheck="false"></label>
+              <label>Mot de passe<input id="fPass" autocomplete="off" spellcheck="false"></label>
+            </div>
+            <p class="hint">Pendant le test, n’utilisez pas ce compte ailleurs : un abonnement n’ouvre souvent qu’une chaîne à la fois. Le test attend si le compte est occupé.</p>
+            <div class="err" id="formErr" role="alert"></div>
+            <button class="go" id="start">Lancer le test</button>
+          </div>
+        </section>
+
+        <section class="view" id="vRun">
+          <div class="run">
+            <div class="ring"><svg viewBox="0 0 120 120"><circle class="bg" cx="60" cy="60" r="52"/><circle class="fg" id="runArc" cx="60" cy="60" r="52"/></svg>
+              <div class="mid"><b class="tnum" id="runPct">0 %</b><span id="runLeft">environ 3 min</span></div></div>
+            <div class="now" id="runNow">Connexion au serveur…</div>
+            <div class="steps" id="steps"></div>
+          </div>
+        </section>
+
+        <section class="view" id="vResult"></section>
+      </div>
+    </main>
+  </div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
