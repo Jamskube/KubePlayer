@@ -228,8 +228,8 @@ KP.screens.live = function () {
       chans.forEach(function (ch, k) { if (same(ch.id, focusId)) idx = k; });
       $('.sub').textContent = c.name;
       $('.none').hidden = chans.length > 0;
-      $('.none').textContent = c === FAV ? 'Aucune chaîne favorite : le bouton vert en ajoute une.' :
-        isGroup(c) ? 'Ce groupe est vide : le bouton jaune sur une chaîne l’y ajoute.' : 'Rien dans cette catégorie pour l’instant. Choisissez-en une autre au-dessus.';
+      $('.none').textContent = c === FAV ? 'Aucune chaîne favorite : OK maintenu sur une chaîne l’ajoute aux favoris.' :
+        isGroup(c) ? 'Ce groupe est vide : OK maintenu sur une chaîne l’y ajoute.' : 'Rien dans cette catégorie pour l’instant. Choisissez-en une autre au-dessus.';
       if (isCat(c)) A.setSetting('liveCat', c.id);
       guide();
       paint();
@@ -375,6 +375,8 @@ KP.screens.live = function () {
     }
     if (ch.arch) items.push({ text: 'Replay (programmes passés)', run: function () { closeMenu(); openReplay(); } });
     items.push({ text: 'Guide TV', run: function () { closeMenu(); openGuide(); } });
+    // The owner's remote has no PreviousChannel key.
+    if (A.load('prevLive') != null) items.push({ text: 'Chaîne précédente', run: function () { closeMenu(); prevChannel(); } });
     if (cust.hidden.length) items.push({ text: showHidden ? 'Cacher les chaînes masquées' : 'Afficher les chaînes masquées (' + cust.hidden.length + ')', run: function () { showHidden = !showHidden; changed(id); } });
     openMenu(F.title(ch.name).title, items);
   }

@@ -30,7 +30,9 @@ KP.sys = (function () {
   // category, else the first SCAN_MAX categories; null past that.
   function findChannel(id, firstCat, recent) {
     var r = indexOfId(recent, id);
-    if (r >= 0) return Promise.resolve({ list: [recent[r]], index: 0 });
+    // The whole recent list, not the one channel: ▲ ▼ and the previous channel need neighbours (a list of one
+    // reopened the same stream).
+    if (r >= 0) return Promise.resolve({ list: recent, index: r });
     return KP.db.getCats('live').then(function (cats) {
       var order = cats.map(function (c) { return c.id; }).filter(function (c) { return c !== firstCat; }).slice(0, SCAN_MAX), i = 0;
       if (firstCat != null) order.unshift(firstCat);

@@ -152,6 +152,8 @@ KP.screens.serie = function (it) {
     function mark(keys, on, msg) { return function () { C.setWatched(keys, on); buildEps(); paint(); A.toast(msg); }; }
     if (e) {
       var vu = !!seen[C.epKey(e)];
+      // OK resumes a started episode; its start is here, as « Depuis le début » is on a film's fiche.
+      if (resumes[e.id]) rows.push({ label: 'Lire depuis le début', run: function () { play(e, 0); } });
       rows.push({ label: vu ? 'Marquer comme non vu' : 'Marquer comme vu', run: mark([C.epKey(e)], !vu, vu ? 'Épisode marqué comme non vu' : 'Épisode marqué comme vu') });
       rows.push({ label: 'Vu jusqu’ici', run: mark(C.upToKeys(seasons, byS, e), true, 'Épisodes marqués comme vus jusqu’à ' + epLabel(e)) });
     }
