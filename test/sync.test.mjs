@@ -236,3 +236,29 @@ test('a failed write is reported and not followed by a prune', async () => {
     assert.equal(pruned, false);
   });
 });
+
+// A fourth panel (2026-12-05) had 644 of its 701 live categories wanted, and 8K channels and films a 4K TV cannot play.
+test('most categories wanted: the whole list in one request; 8K categories never kept, with or without languages', async () => {
+  await withMock({}, async (port) => {
+    const account = { server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' };
+    const ref = buildCatalog(SIZES);
+    const eightK = ref.vodCats[0];
+    const hook = (u) => (u.includes('action=get_vod_categories')
+      ? Promise.resolve(Response.json(ref.vodCats.map((k) => (k === eightK ? { ...k, category_name: 'VOD - 8K MOVIES ⁸ᴷ ⁸¹⁹²ᵖ' } : k))))
+      : null);
+    const KP = load(MODULES);
+    const every = [...new Set(ref.vodCats.concat(ref.liveCats, ref.seriesCats).map((k) => KP.lang.ofCategory(k.category_name)))];
+    for (const langs of [every, null]) {
+      const { result, urls, db } = await runSync(account, langs, hook);
+      assert.equal(result.type, 'done', JSON.stringify(result));
+      const asked = urls.filter((u) => u.includes('action=get_vod_streams'));
+      assert.equal(asked.length, 1, 'one request for the whole film list');
+      assert.ok(!asked[0].includes('category_id='));
+      const c = plain(db.writes[0]);
+      const gone = new Set(ref.vod.filter((it) => it.category_id === eightK.category_id).map((it) => KP.xtream.id(it.stream_id)));
+      assert.ok(gone.size > 0, 'the mock fills the renamed category');
+      assert.ok(c.index.vod.every((r) => !gone.has(r[1])), `8K films left out (langs ${langs ? 'all' : 'none'})`);
+      assert.ok(!c.cats.vod.some((k) => /8K/.test(k.name)));
+    }
+  });
+});

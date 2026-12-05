@@ -24,6 +24,13 @@ test('title: second panel names, "FR ★ Title - 2002 [HD]"', () => {
   assert.deepEqual({ ...F.title('Spider-Man - Far From Home') }, { title: 'Spider-Man - Far From Home', year: '' });
 });
 
+test('title: chained codes and a language word after the year (fourth panel, 2026-12-05)', () => {
+  assert.deepEqual({ ...F.title('4K-FR-HDR - Retour à Zombieland (2019)') }, { title: 'Retour à Zombieland', year: '2019' });
+  assert.deepEqual({ ...F.title('4K-FR - Raiponce (2010)') }, { title: 'Raiponce', year: '2010' });
+  assert.deepEqual({ ...F.title('FR - Big Brother (2018)  VOSTFR') }, { title: 'Big Brother', year: '2018' });
+  assert.deepEqual({ ...F.title('FR - Dragon Ball Super : Beerus (2026) (JP) VOSTFR') }, { title: 'Dragon Ball Super : Beerus', year: '2026' });
+});
+
 test('ago and arrived count whole days back from now', () => {
   const now = Date.UTC(2026, 10, 23, 20) , s = now / 1000;
   assert.equal(F.ago(s - 3600, now), 'Nouveau');

@@ -47,7 +47,8 @@ KP.lang = (function () {
   });
   var ARABIC_SCRIPT = /[؀-ۿ]/;
   // The code ends at a dash, colon or bar ("FR - …"), or at a symbol (the owner's second panel, 2026-12-05: "FR ★ …").
-  var TITLE_PREFIX = /^\s*(?:\|([^|]{1,8})\||\[([^\]]{1,8})\]|([A-Z0-9+]{2,5})(?:\s*[-:|]|\s+[★☆✪◉❖●•]))/;
+  // Codes may chain, the language among them: "4K-FR-HDR - …".
+  var TITLE_PREFIX = /^\s*(?:\|([^|]{1,8})\||\[([^\]]{1,8})\]|([A-Z0-9+]{2,5}(?:-[A-Z0-9+]{2,5})*)(?:\s*[-:|]|\s+[★☆✪◉❖●•]))/;
 
   function lookup(token) { return LANG[token] || COUNTRY[token] || ''; }
 
@@ -73,7 +74,9 @@ KP.lang = (function () {
   function ofTitle(title, catLang) {
     var s = String(title == null ? '' : title);
     var m = TITLE_PREFIX.exec(s);
-    var code = m ? lookup((m[1] || m[2] || m[3]).trim().toUpperCase()) : (ARABIC_SCRIPT.test(s) ? 'ar' : '');
+    var code = '';
+    if (m) (m[1] || m[2] || m[3]).trim().toUpperCase().split('-').some(function (t) { return (code = lookup(t)); });
+    else if (ARABIC_SCRIPT.test(s)) code = 'ar';
     return code || catLang || '';
   }
 

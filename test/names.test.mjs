@@ -68,6 +68,22 @@ test('second panel: the symbol goes, English genres read as the French ones, oth
   assert.deepEqual(cat('FR ❖ SPORTS'), { name: 'Sport', country: 'France' });
 });
 
+// Third and fourth panels (2026-12-05): "VOD | FR - …", "FR| …", superscript decorations, "newest" in many spellings.
+test('more panels: leading codes, superscripts and the newest titles under any name', () => {
+  const cases = {
+    'VOD | FR - COMÉDIE': 'Comédie',
+    'FR - DRAME': 'Drame',
+    'FR - FILM ᴰᴼᴸᴮʸ ᴬᵁᴰᴵᴼ ⁴ᴷ ³⁸⁴⁰ᴾ': 'Films dolby audio 4K',
+    'NETFLIX MOVIES ⁴ᴷ ³⁸⁴⁰ᴾ ᴰᵒˡᵇʸ ⱽᶦˢᶦᵒⁿ': 'Netflix films 4K dolby vision',
+    'FR - LE DRENIER AJOUTEE': 'Nouveautés',
+    'FRANCE DERNIER AJOUT': 'Nouveautés',
+    'VOD | FR - LATEST MOVIES': 'Nouveautés',
+    'SRS | EN - NEW RELEASES': 'Nouveautés',
+  };
+  for (const [raw, name] of Object.entries(cases)) assert.equal(cat(raw).name, name, raw);
+  assert.deepEqual(cat('FR| FRANCE ⱽᴵᴾ ᴿᴬᵂ'), { name: 'France VIP RAW', country: 'France' });
+});
+
 test('names without Latin letters are kept as they are', () => {
   assert.deepEqual(cat('مسلسلات أجنبيه'), { name: 'مسلسلات أجنبيه', country: '' });
   assert.deepEqual(cat(''), { name: '', country: '' });

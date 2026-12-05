@@ -2,13 +2,16 @@ var KP = self.KP || (self.KP = {});
 // Pure display helpers shared by the screens.
 KP.fmt = (function () {
   'use strict';
-  var PREFIX = /^\s*(\|[^|]{1,8}\||\[[^\]]{1,8}\]|[A-Z0-9+]{2,5}(?:\s*[-:|]|\s+[★☆✪◉❖●•]))\s*/;
+  // Codes may chain: "4K-FR-HDR - Retour à Zombieland (2019)" (a fourth panel, 2026-12-05).
+  var PREFIX = /^\s*(\|[^|]{1,8}\||\[[^\]]{1,8}\]|[A-Z0-9+]{2,5}(?:-[A-Z0-9+]{2,5})*(?:\s*[-:|]|\s+[★☆✪◉❖●•]))\s*/;
 
   // "EN - The Secret Agent (2025)" -> { title: "The Secret Agent", year: "2025" }; a country tag after the year
   // ("The Witch Farm (2026) (GB)") goes with it. The second panel writes "FR ★ Equilibrium - 2002 [HD]": its
   // trailing tags (quality, "[Multi Sub]") go and the year follows a dash.
   function title(name) {
-    var s = String(name == null ? '' : name).replace(PREFIX, '').replace(/(?:\s*\[(?!\d{4}\])[^\]]*\])+\s*$/, '');
+    // A language word after the year goes too: "Big Brother (2018)  VOSTFR".
+    var s = String(name == null ? '' : name).replace(PREFIX, '').replace(/(?:\s*\[(?!\d{4}\])[^\]]*\])+\s*$/, '')
+      .replace(/\s+(?:VOSTFR|VOST|VFF|VFQ|VF|MULTI(?:-?SUBS?)?)\s*$/i, '');
     var m = /\s*(?:[([](\d{4})[)\]](?:\s*[([][A-Z]{2,3}[)\]])?|\s-\s(\d{4}))\s*$/.exec(s);
     return { title: (m ? s.slice(0, m.index) : s).trim(), year: m ? m[1] || m[2] : '' };
   }

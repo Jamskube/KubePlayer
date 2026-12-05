@@ -185,14 +185,28 @@ KP.sync = (function () {
     });
   }
 
+  // A 4K TV cannot play 8K: those categories are not downloaded (one panel had 8K channels and films, 2026-12-05).
+  // ponytail: fixed; make it a setting if an 8K TV ever runs the app.
+  var UHD8 = /(^|[^A-Z0-9])8K([^A-Z0-9]|$)/i;
+  // Past this share of categories wanted, the whole list in one request beats one request per category: on one panel
+  // 644 of 701 live categories were wanted, 15 MB in 644 requests against 17 MB in one of 0.6 s.
+  var WHOLE_SHARE = 0.75;
+
   function syncType(env, acc, t, step, langs) {
     env.post({ type: 'progress', step: step, label: t.labels[0] });
     return fetchList(env, acc, t.cats, null, LIST_MS).then(function (rawCats) {
-      var cats = categoriesOf(rawCats);
+      var skip = {};
+      var cats = categoriesOf(rawCats).filter(function (c) {
+        if (UHD8.test(c.name.normalize('NFKC'))) skip[c.id] = true;
+        return !skip[c.id];
+      });
+      var wanted = langs ? cats.filter(function (c) { return !c.lang || langs.indexOf(c.lang) >= 0; }) : cats;
       env.post({ type: 'progress', step: step + 1, label: t.labels[1] });
-      var got = langs
-        ? byCategory(env, acc, t, cats.filter(function (c) { return !c.lang || langs.indexOf(c.lang) >= 0; }), step + 1)
-        : fetchList(env, acc, t.items, null, LIST_MS).then(function (list) { return [{ cid: null, list: list }]; });
+      var got = langs && wanted.length < cats.length * WHOLE_SHARE
+        ? byCategory(env, acc, t, wanted, step + 1)
+        : fetchList(env, acc, t.items, null, LIST_MS).then(function (list) {
+          return [{ cid: null, list: list.filter(function (raw) { return !(raw && skip[String(raw.category_id == null ? '' : raw.category_id).trim()]); }) }];
+        });
       return got.then(function (parts) { return group(t.type, cats, parts, t.slim, langs); });
     });
   }

@@ -36,6 +36,7 @@ test('titles: a language prefix wins, anything else falls back to the category',
   assert.equal(L.ofTitle('EN ★ Dredd - 2012 [4K]', ''), 'en');
   assert.equal(L.ofTitle('TEN ★ Master Omur', 'en'), 'en', 'TEN is no language: the category decides');
   assert.equal(L.ofTitle('Cassex - 2021 [FHD]', 'en'), 'en');
+  assert.equal(L.ofTitle('4K-FR-HDR - Retour à Zombieland (2019)', 'en'), 'fr', 'the language among chained codes');
   assert.equal(L.label('fr'), 'Français');
   assert.equal(L.label(''), 'Langue non indiquée');
 });

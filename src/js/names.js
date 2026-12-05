@@ -21,7 +21,7 @@ KP.names = (function () {
   // Single words: genres in their mid-sentence form (the first letter is raised at the end), brands as written.
   var WORDS = table('COMEDIE=comédie|DRAME=drame|HORREUR=horreur|ROMANCE=romance|ACTION=action|ANIME=animation|MANGA=manga|' +
     'SCIENCE-FICTION=science-fiction|DOCUMENTAIRE=documentaires|DOCUMENTAIRES=documentaires|DOCUMENTARY=documentaires|' +
-    'KIDS=enfants|ENFANTS=enfants|SERIES=séries|MOVIES=films|FILMS=films|CINEMA=cinéma|MUSIQUE=musique|MUSIC=musique|' +
+    'KIDS=enfants|ENFANTS=enfants|SERIES=séries|MOVIES=films|FILMS=films|FILM=films|CINEMA=cinéma|MUSIQUE=musique|MUSIC=musique|' +
     'SPORT=sport|SPORTS=sport|SOCCER=football|FOOTBALL=football|ENTERTAINMENT=divertissement|REALITY=téléréalité|' +
     'CRIME=policier|MYSTERE=mystère|NOUVEAUTES=nouveautés|CLASSIQUES=classiques|CLASSICS=classiques|FAMILLE=famille|' +
     'FAMILY=famille|DRAMA=drame|COMEDY=comédie|HORROR=horreur|THRILLER=thriller|SCI-FI=science-fiction|FANTASTIQUE=fantastique|' +
@@ -42,6 +42,9 @@ KP.names = (function () {
     LIVE: 1, PLAY: 1, FLEX: 1, MOTO: 1, TOP: 1, REP: 1, RICA: 1, PERU: 1, LIGA: 1 };
   var TYPE_PREFIX = /^\s*(?:VOD|SRS|SERIES|SÉRIES|FILMS?|MOVIES)\s*[-:|]\s*/i;
   var TAG = /[\[|]\s*([^\]|]{1,10}?)\s*[\]|]/g;
+  var SUPERSCRIPT = /[ʰ-˿ᴬ-ᵪᶛ-ᶿ⁰-₟ⱽ]+/g;
+  // The newest titles, as panels name them: "LATEST MOVIES", "NEW RELEASES", "DERNIER AJOUT", "LE DRENIER AJOUTEE" (sic).
+  var LATEST = /^(?:(?:LES? )?D(?:ER|RE)NIERS? AJOUT(?:E|S|ES|EE|EES)?|LATEST(?: MOVIES| SERIES)?|NEW RELEASES?|NEW ADDED)$/;
   // Decoration between the language and the name on the second panel: "FR ✪ COMÉDIE", "FR ◉ NETFLIX", "FR ❖ SPORTS".
   var SYMBOLS = /[★☆✪◉❖●•]/g;
 
@@ -55,24 +58,29 @@ KP.names = (function () {
   function isGenre(w) { var v = WORDS[key(w)]; return !!v && v === v.toLowerCase(); }
 
   function category(raw) {
-    var s = String(raw == null ? '' : raw).trim();
+    // Superscript letters some panels decorate with ("ᴰᴼᴸᴮʸ ⁴ᴷ", "ⱽᶦˢᶦᵒⁿ") read as plain capitals ("DOLBY 4K", "VISION").
+    var s = String(raw == null ? '' : raw).replace(SUPERSCRIPT, function (m) {
+      return m.normalize('NFKC').replace(/ɪ/g, 'I').toUpperCase();
+    }).normalize('NFKC').trim();
     if (!/[A-Za-z]/.test(s)) return { name: s, country: '' };
     var country = '';
-    // "|UK|" names a country; "[FR]" only a language, already chosen.
+    // "|UK|" names a country; "[FR]" only a language, already chosen. "FR| PRIME" and "FR - DRAME" lead with the code.
     // A bracket tag that is no language code stays a word: "ACTION [4K]" is not "ACTION".
-    s = s.replace(SYMBOLS, ' ').replace(TYPE_PREFIX, '').replace(TAG, function (m, t) {
+    s = s.replace(SYMBOLS, ' ').replace(TYPE_PREFIX, '').replace(/^([A-Z0-9]{2,3})\s*[|-]\s+/, '$1 ').replace(TAG, function (m, t) {
       if (!country && m.charAt(0) === '|') country = COUNTRIES[key(t)] || '';
       return m.charAt(0) === '[' && !LANGUAGES[key(t)] && !/^[A-Z]{2,3}$/.test(key(t)) ? ' ' + t + ' ' : ' ';
     }).replace(/\s+/g, ' ').trim();
     if (PHRASES[key(s)]) return { name: PHRASES[key(s)], country: country };
 
-    var words = s.split(' ');
+    // Lone punctuation goes, and a resolution beside its 4K ("4K 3840P") says nothing more.
+    var words = s.split(' ').filter(function (w) { return !/^[-|:·•]+$/.test(w) && !/^\d{3,4}P$/i.test(w); });
     var lead = words.length > 1 && COUNTRIES[key(words[0] + ' ' + words[1])] ? 2 : (COUNTRIES[key(words[0])] ? 1 : 0);
     if (lead) { country = country || COUNTRIES[key(words.slice(0, lead).join(' '))]; words = words.slice(lead); }
     if (!words.length) return { name: country, country: '' };
     var kept = words.filter(function (w) { return !LANGUAGES[key(w)]; });
     if (!kept.length) return { name: LANGUAGES[key(words[0])], country: country };
     if (PHRASES[key(kept.join(' '))]) return { name: PHRASES[key(kept.join(' '))], country: country };
+    if (LATEST.test(key(kept.join(' ')))) return { name: 'Nouveautés', country: country };
 
     // "CANAL+/TF1", "CRIME/MYSTERE": a slash between words reads "et"; "24/7" keeps its slash.
     var parts = kept.map(function (w) { return /[^\d\s]\/[^\d\s]/.test(w) ? w.split('/') : [w]; });
