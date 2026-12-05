@@ -142,29 +142,31 @@ KP.tmdb = (function () {
 
   // The titles at least minVotes people rated, best average first, over `pages` pages of TMDB's discover:
   // { tmdbId: { vote, votes } }. Rejects when a page fails, so a half list never ranks.
+  // A discover result's names: catalogues without TMDB ids in their lists are matched on them (catalog-lib tmdbFor).
+  function named(r) { return { title: r.title || r.name || '', original: r.original_title || r.original_name || '', year: String(r.release_date || r.first_air_date || '').slice(0, 4) }; }
   function wellRated(kind, minVotes, pages) {
     var out = {}, reqs = [];
     for (var p = 1; p <= pages; p++) {
-      reqs.push(fresh('/discover/' + kindPath(kind), 'include_adult=false&sort_by=vote_average.desc&vote_count.gte=' + minVotes + '&page=' + p).then(function (j) {
-        ((j && j.results) || []).forEach(function (r) { out[r.id] = { vote: Number(r.vote_average) || 0, votes: Number(r.vote_count) || 0 }; });
+      reqs.push(fresh('/discover/' + kindPath(kind), 'include_adult=false&sort_by=vote_average.desc&vote_count.gte=' + minVotes + '&page=' + p + '&language=fr-FR').then(function (j) {
+        ((j && j.results) || []).forEach(function (r) { var w = named(r); w.vote = Number(r.vote_average) || 0; w.votes = Number(r.vote_count) || 0; out[r.id] = w; });
       }));
     }
     return Promise.all(reqs).then(function () { return out; });
   }
 
   // The titles TMDB files under a discover query ("with_genres=27"): its `pages` most voted pages and its `pages`
-  // most popular ones, so both the classics and this year's releases are in. { tmdbId: true }; rejects when a
+  // most popular ones, so both the classics and this year's releases are in. { tmdbId: { title, original, year } }; rejects when a
   // page fails. GENRE_BATCH pages at a time: TMDB refuses bursts above about 50 requests a second.
   var GENRE_BATCH = 20;
   function byGenre(kind, query, pages) {
     var out = {}, qs = [];
     ['vote_count.desc', 'popularity.desc'].forEach(function (sort) {
-      for (var p = 1; p <= pages; p++) qs.push('include_adult=false&' + query + '&sort_by=' + sort + '&page=' + p);
+      for (var p = 1; p <= pages; p++) qs.push('include_adult=false&' + query + '&sort_by=' + sort + '&page=' + p + '&language=fr-FR');
     });
     function batch(i) {
       if (i >= qs.length) return Promise.resolve(out);
       return Promise.all(qs.slice(i, i + GENRE_BATCH).map(function (q) {
-        return fresh('/discover/' + kindPath(kind), q).then(function (j) { ((j && j.results) || []).forEach(function (r) { out[r.id] = true; }); });
+        return fresh('/discover/' + kindPath(kind), q).then(function (j) { ((j && j.results) || []).forEach(function (r) { out[r.id] = named(r); }); });
       })).then(function () { return batch(i + GENRE_BATCH); });
     }
     return batch(0);

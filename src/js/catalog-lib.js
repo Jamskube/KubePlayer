@@ -337,7 +337,7 @@ KP.catlib = (function () {
     return KP.db.getMeta().then(function (m) {
       // The leading 2 is the rule's version: rows stored under an older rule are computed again.
       var tm = !!(KP.tmdb && KP.tmdb.enabled());
-      var sig = JSON.stringify([5, m && m.at, Object.keys(hiddenCats(type)).sort(), tm]), memo = rowsMemo[type];
+      var sig = JSON.stringify([6, m && m.at, Object.keys(hiddenCats(type)).sort(), tm]), memo = rowsMemo[type];
       if (memo && memo.sig === sig) return memo.p;
       var stored = (app().load('homeRows') || {})[type];
       var p = stored && stored.sig === sig ? Promise.resolve(stored.r) : scanRows(type, tm).then(function (r) {
@@ -361,8 +361,9 @@ KP.catlib = (function () {
   var TOP_VOTES = { vod: 1000, series: 200 }, TOP_WEIGHT = { vod: 5000, series: 2000 }, TOP_PRIOR = 7, TOP_PAGES = 20;
   function weighted(scores, m) {
     if (!Object.keys(scores).length) return null;
+    var titles = titleIndex(scores);
     return function (it) {
-      var s = it.tmdb && scores[it.tmdb];
+      var id = tmdbFor(it, titles), s = id && scores[id];
       return s ? { score: (s.votes * s.vote + m * TOP_PRIOR) / (s.votes + m), vote: s.vote } : null;
     };
   }
@@ -393,10 +394,10 @@ KP.catlib = (function () {
       var hidden = hiddenCats(type), sig = JSON.stringify([m && m.at, Object.keys(hidden).sort()]), k = type + q, memo = genreMemo[k];
       if (memo && memo.sig === sig) return memo.p;
       var p = KP.tmdb.byGenre(type === 'series' ? 'tv' : 'movie', q, GENRE_PAGES).then(function (ids) {
-        var out = [], seen = {};
+        var out = [], seen = {}, titles = titleIndex(ids);
         return KP.db.eachCategory(type, function (list, c) {
           if (hidden[c]) return;
-          list.forEach(function (it) { if (it.tmdb && ids[it.tmdb] && !seen[it.id]) { seen[it.id] = true; out.push(it); } });
+          list.forEach(function (it) { var id = tmdbFor(it, titles); if (id && ids[id] && !seen[it.id]) { seen[it.id] = true; out.push(it); } });
         }).then(function () { return out; });
       });
       genreMemo[k] = { sig: sig, p: p };
@@ -415,6 +416,23 @@ KP.catlib = (function () {
   function titleKey(title, year) {
     var t = KP.search.normalize(title).replace(/[^a-z0-9]+/g, ' ').trim();
     return t ? 't:' + t + '|' + (year || '') : '';
+  }
+  // TMDB results { id: { title, original, year } } by title and year, French and original names alike.
+  function titleIndex(byId) {
+    var t = {};
+    Object.keys(byId).forEach(function (id) {
+      var w = byId[id];
+      if (w && typeof w === 'object' && w.year) [w.title, w.original].forEach(function (n) { var k = titleKey(n || '', w.year); if (k) t[k] = id; });
+    });
+    return t;
+  }
+  // A catalogue item's TMDB id: its own, else the result its title names with its year within one (a list without
+  // TMDB ids, as two panels of 2026-12-05 have). No year, no match: a bare title is too often shared.
+  function tmdbFor(it, titles) {
+    if (it.tmdb) return it.tmdb;
+    var n = KP.fmt.title(String(it.name).toUpperCase()), y = Number(n.year);
+    if (!y) return null;
+    return titles[titleKey(n.title, y)] || titles[titleKey(n.title, y - 1)] || titles[titleKey(n.title, y + 1)] || null;
   }
   function nameKey(name) { var t = KP.fmt.title(String(name).toUpperCase()); return titleKey(t.title, t.year); }
   function buildMap(index) {

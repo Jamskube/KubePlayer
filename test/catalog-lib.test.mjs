@@ -288,3 +288,15 @@ test('a title is read from its id bucket; a catalogue synced before the buckets 
   assert.equal(plain(await C.item('vod', { id: 9, cat: 'g-sf' })).name, 'Alien (1979)');
   assert.deepEqual(reads, ['b7', 'b8', 'b9', 'cg-sf']);
 });
+
+test('without TMDB ids in the list: the top score and the genre widening find a title by its name and year (±1)', async () => {
+  const { C, KP } = lib({}, { tmdbKey: 'k' });
+  const f = C.weighted({ 603: { vote: 8.2, votes: 20000, title: 'Matrix', original: 'The Matrix', year: '1999' } }, 5000);
+  assert.ok(f({ id: 1, name: 'FR - Matrix (1999)' }), 'French title, same year');
+  assert.ok(f({ id: 2, name: 'EN - The Matrix (2000)' }), 'original title, year within one');
+  assert.equal(f({ id: 3, name: 'Matrix' }), null, 'no year: no match');
+  assert.equal(f({ id: 4, name: 'Matrix (2021)' }), null, 'another work of the same name');
+  KP.db = { getMeta: async () => ({ at: 1 }), eachCategory: async (type, fn) => fn([{ id: 5, name: 'FR ★ Hérédité - 2018 [HD]' }, { id: 6, name: 'Heat (1995)' }], 'g-drame') };
+  KP.tmdb = { enabled: () => true, byGenre: async () => ({ 493922: { title: 'Hérédité', original: 'Hereditary', year: '2018' } }) };
+  assert.deepEqual(plain(await C.genreItems('vod', { id: 'g-horreur' })).map((x) => x.id), [5]);
+});
