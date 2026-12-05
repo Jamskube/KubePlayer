@@ -183,7 +183,11 @@ KP.screens.discover = function () {
         // À voir shows at once; the suggestions follow.
         show([first]);
         $('.sub').textContent = seeds.length ? 'Vos conseils se préparent…' : '';
-        return Promise.all([tmdbRows().catch(function () { return []; }), catRows()]).then(function (p) {
+        // The suggestions outlive the screen while nothing they depend on changed (sig): computing them again
+        // blocked the TV for about a second on each visit (2026-12-05).
+        var kept = memoOf.rows && memoOf.rows.sig === sig ? Promise.resolve(memoOf.rows.p) :
+          Promise.all([tmdbRows().catch(function () { return []; }), catRows()]).then(function (p) { memoOf.rows = { sig: sig, p: p }; return p; });
+        return kept.then(function (p) {
           if (my !== loadGen) return;
           show([first].concat(p[0], p[1]));
           $('.sub').textContent = KP.tmdb.enabled() ? '' : 'Ajoutez une clé TMDB (Réglages) pour des conseils plus fins';
