@@ -105,6 +105,22 @@ KP.playerLogic = (function () {
     for (var i = 0; kept != null && i < tracks.length; i++) if (tracks[i].type === 'AUDIO' && tracks[i].index === kept) return kept;
     return audioFor(tracks, code);
   }
+  // Audio this TV plays silently: DTS and Dolby TrueHD (the 4K French films of one panel carry only DTS, 2026-12-05:
+  // the picture plays, no sound). Matched on the track's fourCC whatever its spelling ("dts", "A_DTS", "truehd").
+  var MUTE_AUDIO = /dts|dca|truehd|mlp/i;
+  function mutedAudio(t) { return t.type === 'AUDIO' && MUTE_AUDIO.test(t.codec || ''); }
+  // The audio track to select at the first frame: audioPick's, unless the TV cannot play it and another track it can
+  // (same language first). { index (-1: leave it), swapped, mute (every audio track silent) }.
+  function audioPlan(tracks, code, kept) {
+    var audio = tracks.filter(function (t) { return t.type === 'AUDIO'; }), ok = audio.filter(function (t) { return !mutedAudio(t); });
+    var pick = audioPick(tracks, code, kept);
+    if (!audio.length) return { index: pick, swapped: false, mute: false };
+    if (!ok.length) return { index: pick, swapped: false, mute: true };
+    var chosen = audio.filter(function (t) { return pick >= 0 ? t.index === pick : t.on; })[0] || audio[0];
+    if (!mutedAudio(chosen)) return { index: pick, swapped: false, mute: false };
+    var same = ok.filter(function (t) { return t.lang && t.lang === chosen.lang; })[0];
+    return { index: (same || ok[0]).index, swapped: true, mute: false };
+  }
   function activeAudio(tracks) {
     for (var i = 0; i < tracks.length; i++) if (tracks[i].type === 'AUDIO' && tracks[i].on) return tracks[i].index;
     return null;
@@ -139,7 +155,7 @@ KP.playerLogic = (function () {
   function seekStep(n) { return n <= 3 ? 30000 : n <= 9 ? 60000 : n <= 19 ? 120000 : 300000; }
 
   return {
-    seekStep: seekStep,
+    seekStep: seekStep, mutedAudio: mutedAudio, audioPlan: audioPlan,
     hhmm: hhmm, endsAt: endsAt, sleepLeftMin: sleepLeftMin, addRecent: addRecent, stepOffset: stepOffset, offsetText: offsetText,
     replayAt: replayAt, neighbours: neighbours, otherVersions: otherVersions, versionLabel: versionLabel,
     segments: segments, skipAt: skipAt, cueText: cueText, audioFor: audioFor, audioPick: audioPick, activeAudio: activeAudio, pausePlan: pausePlan, adaptiveInfo: adaptiveInfo, lateBuffering: lateBuffering

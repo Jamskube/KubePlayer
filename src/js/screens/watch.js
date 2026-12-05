@@ -1023,9 +1023,14 @@ KP.screens.watch = function (arg) {
   function firstFrame() {
     if (langDone) return;
     langDone = true;
-    var tracks = P.getTracks(), idx = L.audioPick(tracks, S.audioLang, keptAudio);
+    var tracks = P.getTracks(), plan = L.audioPlan(tracks, S.audioLang, keptAudio), idx = plan.index;
     keptAudio = null;
     if (idx >= 0 && !tracks.some(function (t) { return t.type === 'AUDIO' && t.index === idx && t.on; })) P.selectTrack('AUDIO', idx);
+    // A DTS or TrueHD track plays without sound on this TV: another track was taken, or the owner is told at once.
+    var codecs = tracks.filter(function (t) { return t.type === 'AUDIO'; }).map(function (t) { return t.codec || '?'; });
+    if ((plan.mute || plan.swapped) && KP.errlog) KP.errlog.record('Audio ' + (plan.mute ? 'muet' : 'remplacé') + ' : ' + codecs.join(', '));
+    if (plan.swapped) A.toast('La piste DTS, que ce téléviseur ne lit pas, est remplacée par une autre.');
+    else if (plan.mute && !live) A.toast('Le son de cette version est en DTS, que ce téléviseur ne lit pas. Essayez une autre version : Options › Version.', { title: 'Pas de son' });
     if (!live && subOffset()) P.subtitleOffset(subOffset());
   }
 

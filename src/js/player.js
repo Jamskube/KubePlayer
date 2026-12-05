@@ -583,7 +583,7 @@ KP.player = (function () {
         if (t.type !== 'AUDIO' && t.type !== 'TEXT') return;
         var x = extra(t.extra_info), lang = trackLang(t.extra_info, x);
         if (!lang && !unnamed[t.type + t.index] && KP.errlog) { unnamed[t.type + t.index] = true; KP.errlog.record('Piste ' + t.type + ' ' + t.index + ' sans langue : ' + t.extra_info); }
-        out.push({ type: t.type, index: Number(t.index), lang: lang, channels: Number(x.channels) || 0, on: cur[t.type] === Number(t.index) });
+        out.push({ type: t.type, index: Number(t.index), lang: lang, channels: Number(x.channels) || 0, codec: String(x.fourCC || '').trim(), on: cur[t.type] === Number(t.index) });
       });
     } catch (e) { /* no stream */ }
     return out;

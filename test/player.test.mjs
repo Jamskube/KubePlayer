@@ -27,7 +27,7 @@ function fakeAvplay() {
     restore() { f.restored = (f.restored || 0) + 1; },
     getTotalTrackInfo: () => [
       { index: 0, type: 'VIDEO', extra_info: '{}' },
-      { index: 1, type: 'AUDIO', extra_info: '{"language":"fra","channels":"6"}' },
+      { index: 1, type: 'AUDIO', extra_info: '{"language":"fra","channels":"6","fourCC":"DTS"}' },
       { index: 2, type: 'TEXT', extra_info: '{"track_lang":"eng"}' }
     ],
     setSelectTrack(type, i) { f.selected = [type, i]; },
@@ -151,8 +151,8 @@ test('tracks: language, channels and the one in use; selection and subtitle hidi
   const { player, av } = setup();
   player.open('A');
   assert.deepEqual(JSON.parse(JSON.stringify(player.getTracks())), [
-    { type: 'AUDIO', index: 1, lang: 'fra', channels: 6, on: true },
-    { type: 'TEXT', index: 2, lang: 'eng', channels: 0, on: false }
+    { type: 'AUDIO', index: 1, lang: 'fra', channels: 6, codec: 'DTS', on: true },
+    { type: 'TEXT', index: 2, lang: 'eng', channels: 0, codec: '', on: false }
   ]);
   assert.equal(player.selectTrack('AUDIO', 1), true);
   assert.deepEqual(av.selected, ['AUDIO', 1]);

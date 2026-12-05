@@ -146,3 +146,14 @@ test('seekStep: a held ◀ ▶ crosses an hour of film in about 30 presses', () 
   while (ms < 3600000) ms += L.seekStep(++n);
   assert.ok(n <= 30, n + ' presses for an hour');
 });
+
+test('audioPlan: a DTS or TrueHD track gives way to a playable one, same language first; all silent is told', () => {
+  const a = (index, lang, codec, on) => ({ type: 'AUDIO', index, lang, codec, on: !!on });
+  // The 4K French Interstellar of one panel (2026-12-05): DTS only.
+  assert.deepEqual(plain(L.audioPlan([a(1, 'fre', 'dts', true), a(2, 'eng', 'dts')], 'fr', null)), { index: 1, swapped: false, mute: true });
+  assert.deepEqual(plain(L.audioPlan([a(1, 'fre', 'A_DTS', true), a(2, 'eng', 'ac3'), a(3, 'fre', 'eac3')], 'fr', null)), { index: 3, swapped: true, mute: false });
+  assert.deepEqual(plain(L.audioPlan([a(1, 'fre', 'truehd', true), a(2, 'eng', 'aac')], 'fr', null)), { index: 2, swapped: true, mute: false });
+  assert.deepEqual(plain(L.audioPlan([a(1, 'fre', 'eac3', true), a(2, 'eng', 'dts')], 'fr', null)), { index: 1, swapped: false, mute: false });
+  assert.deepEqual(plain(L.audioPlan([{ type: 'TEXT', index: 3, lang: 'fre' }], 'fr', null)), { index: -1, swapped: false, mute: false }, 'no audio listed: nothing said');
+  assert.equal(L.mutedAudio(a(1, 'fre', 'mp4a')), false);
+});
