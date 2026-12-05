@@ -66,6 +66,15 @@ KP.genres = (function () {
     return out;
   }
 
+  // Adult films, kept apart from everything else (the owner's request, 2026-12-05): a panel category named so
+  // (« FOR ADULTS », « XXX », « 18+ », « ADULTES »; not « ADULT SWIM », a cartoon brand) or a title starting with
+  // XXX then a separator, in capitals (« XXX - … », « XXX-GAY - … »: all 2 557 adult films of one panel, no other film
+  // there; « xXx » is Vin Diesel).
+  var ADULT_ID = 'x-porno', ADULT_NAME = 'Porno';
+  var ADULT_CAT = re('FOR ADULTS?|ADULTS?|ADULTES?|XXX|18|PORN[A-Z]*|EROTI[A-Z]*'), ADULT_TITLE = /^\s*\|?\s*XXX(?:-[A-Z]+)?\s*[-|:]/;
+  function adultCat(name) { var s = clean(name); return ADULT_CAT.test(s) && s.indexOf(' ADULT SWIM ') < 0; }
+  function adultTitle(name) { return ADULT_TITLE.test(String(name == null ? '' : name)); }
+
   // Every app category in display order: Nouveautés, the genres, the platforms (Autres is added by the sync).
   function all() {
     return [{ id: 'new', name: 'Nouveautés' }]
@@ -80,5 +89,5 @@ KP.genres = (function () {
     return q ? 'with_genres=' + q.replace('|', '%7C') : '';
   }
 
-  return { tags: tags, all: all, tmdbQuery: tmdbQuery };
+  return { tags: tags, all: all, tmdbQuery: tmdbQuery, adultCat: adultCat, adultTitle: adultTitle, ADULT_ID: ADULT_ID, ADULT_NAME: ADULT_NAME };
 })();

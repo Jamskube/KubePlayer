@@ -300,3 +300,14 @@ test('without TMDB ids in the list: the top score and the genre widening find a 
   KP.tmdb = { enabled: () => true, byGenre: async () => ({ 493922: { title: 'Hérédité', original: 'Hereditary', year: '2018' } }) };
   assert.deepEqual(plain(await C.genreItems('vod', { id: 'g-horreur' })).map((x) => x.id), [5]);
 });
+
+test('Porno is hidden unless Réglages shows it, and always for a child profile; Réglages’ own list still counts', () => {
+  const settings = { hiddenCats: { vod: ['g-drame'] } };
+  const { C, KP } = lib({}, settings);
+  assert.deepEqual(Object.keys(plain(C.hiddenCats('vod'))).sort(), ['g-drame', 'x-porno']);
+  assert.deepEqual(Object.keys(plain(C.hiddenCats('live'))), [], 'live has no Porno category');
+  settings.showAdult = true;
+  assert.deepEqual(Object.keys(plain(C.hiddenCats('vod'))), ['g-drame']);
+  KP.profiles = { restricted: () => true };
+  assert.ok(C.hiddenCats('series')['x-porno'], 'a child profile never sees it');
+});

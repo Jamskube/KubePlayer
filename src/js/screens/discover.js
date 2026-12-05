@@ -107,7 +107,7 @@ KP.screens.discover = function () {
   // Category rows: the best rated of the categories the profile's titles come from (no TMDB needed).
   function catRows() {
     var top = D.topCats(ctx.seeds, function (s) { var e = entry(s.type, s.id); return e ? s.type + ':' + e.cat : null; })
-      .filter(function (k) { var i = k.indexOf(':'); return !ctx.hidden[k.slice(0, i)][k.slice(i + 1)]; }).slice(0, CAT_ROWS);
+      .filter(function (k) { var i = k.indexOf(':'); return !ctx.hidden[k.slice(0, i)][k.slice(i + 1)] && k.slice(i + 1) !== C.ADULT; }).slice(0, CAT_ROWS);
     return Promise.all(top.map(function (k) {
       var i = k.indexOf(':'), type = k.slice(0, i), cat = k.slice(i + 1), name = ctx.cats[k] || '';
       return KP.db.getItems(type, cat).then(function (items) {

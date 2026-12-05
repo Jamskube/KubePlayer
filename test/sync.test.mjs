@@ -320,3 +320,23 @@ test('login: an https error page moves on to http; a relay error is told in plai
     assert.deepEqual(ko.result, { type: 'error', reason: 'http', message: 'le relais du serveur (Cloudflare) ne le joint pas, réessayez plus tard (HTTP 520)' });
   });
 });
+
+test('adult films go to Porno only: not in a genre, Nouveautés or Autres, wherever the panel lists them', async () => {
+  const KP = load(MODULES);
+  const raw = [
+    { category_id: '1', category_name: 'FR - HORREUR' }, { category_id: '2', category_name: 'FOR ADULTS' }
+  ];
+  const vod = [
+    { stream_id: 1, name: 'FR - Hérédité (2018)', category_id: '1', added: '100' },
+    { stream_id: 2, name: 'XXX - Title (2020)', category_id: '2', added: '999' },
+    { stream_id: 3, name: 'XXX - Stray (2021)', category_id: '1', added: '998' }
+  ];
+  const fetch = async (u) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => (u.includes('get_vod_categories') ? raw : u.includes('get_vod_streams') ? vod : u.includes('action=') ? [] : { user_info: { auth: 1, status: 'Active' }, server_info: {} }) });
+  let cat;
+  await KP.sync.run({ server: 'http://x', user: 'u', pass: 'p' }, { db: { writeCatalog(c) { cat = plain(c); }, pruneOrphans() { return 0; } }, fetch, post() {}, wait: async () => {} });
+  const ids = (k) => (cat.items['vod:' + k] || []).map((x) => x.id).sort();
+  assert.deepEqual(ids('x-porno'), [2, 3]);
+  assert.deepEqual(ids('g-horreur'), [1], 'the XXX title in a horror category stays out of it');
+  assert.deepEqual(ids('new'), [1], 'never in Nouveautés');
+  assert.equal(cat.cats.vod[cat.cats.vod.length - 1].name, 'Porno', 'listed last');
+});

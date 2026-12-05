@@ -268,7 +268,13 @@ KP.catlib = (function () {
 
   // Hidden categories (setting hiddenCats, written by Réglages).
   function idSet(list) { var s = {}; (list || []).forEach(function (id) { s[String(id)] = true; }); return s; }
-  function hiddenCats(type) { return idSet(((app().settings() || {}).hiddenCats || {})[type]); }
+  // Porno (genres.js) stays hidden unless Réglages shows it, and always for a child profile.
+  var ADULT = KP.genres ? KP.genres.ADULT_ID : 'x-porno';
+  function hiddenCats(type) {
+    var s = app().settings() || {}, set = idSet((s.hiddenCats || {})[type]);
+    if (type !== 'live' && (!s.showAdult || (KP.profiles && KP.profiles.restricted()))) set[ADULT] = true;
+    return set;
+  }
   function without(list, set, field) {
     return list.filter(function (x) { return !set[String(x[field || 'id'])]; });
   }
@@ -373,7 +379,8 @@ KP.catlib = (function () {
     return scores.then(function (f) {
       var acc = rowsAcc(f || undefined);
       return KP.db.eachCategory(type, function (list, cat) {
-        if (!hidden[cat]) list.forEach(function (it) { acc.add(it, cat); });
+        // Porno never ranks in the home rows, shown or not (the owner's request, 2026-12-05).
+        if (!hidden[cat] && cat !== ADULT) list.forEach(function (it) { acc.add(it, cat); });
       }).then(function () { var r = acc.result(); if (f === false) r.fallback = true; return r; });
     });
   }
@@ -396,7 +403,7 @@ KP.catlib = (function () {
       var p = KP.tmdb.byGenre(type === 'series' ? 'tv' : 'movie', q, GENRE_PAGES).then(function (ids) {
         var out = [], seen = {}, titles = titleIndex(ids);
         return KP.db.eachCategory(type, function (list, c) {
-          if (hidden[c]) return;
+          if (hidden[c] || c === ADULT) return;
           list.forEach(function (it) { var id = tmdbFor(it, titles); if (id && ids[id] && !seen[it.id]) { seen[it.id] = true; out.push(it); } });
         }).then(function () { return out; });
       });
@@ -595,7 +602,7 @@ KP.catlib = (function () {
   return {
     sortItems: sortItems, initial: initial, letterJump: letterJump, year: year,
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
-    hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
+    hiddenCats: hiddenCats, ADULT: ADULT, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, itemById: itemById, index: index, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint

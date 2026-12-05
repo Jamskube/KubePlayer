@@ -80,7 +80,8 @@ KP.screens.search = function () {
     var my = ++gen;
     if (S.normalize(query).length < 2) { found = recentGroup(); render(); return; }
     // FR-14: hidden categories and hidden channels stay out of the results.
-    var hid = A.settings().hiddenCats || {}, cust = C.norm(A.load('liveCustom'));
+    // catlib.hiddenCats: Réglages' list plus Porno unless shown.
+    var CL = KP.catlib, hid = { vod: Object.keys(CL.hiddenCats('vod')), series: Object.keys(CL.hiddenCats('series')), live: Object.keys(CL.hiddenCats('live')) }, cust = C.norm(A.load('liveCustom'));
     // Asked at once, shown once the catalogue's own results are on screen: TMDB never holds them back.
     var peopleP = KP.tmdb.enabled() && S.normalize(query).length >= PEOPLE_MIN ? KP.tmdb.people(query.trim()).catch(function () { return []; }) : null;
     Promise.all(TYPES.map(function (t) {

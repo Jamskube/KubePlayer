@@ -166,7 +166,7 @@ KP.sync = (function () {
   var NEWEST = 300;
   function classify(type, cats, parts, slim, langs) {
     var byId = {}, kept = {}, order = [];
-    cats.forEach(function (c) { byId[c.id] = { lang: c.lang, tags: KP.genres.tags(c.name) }; });
+    cats.forEach(function (c) { byId[c.id] = { lang: c.lang, tags: KP.genres.tags(c.name), adult: KP.genres.adultCat(c.name) }; });
     function add(t, list) { list.forEach(function (id) { if (!t.cats[id]) { t.cats[id] = true; t.order.push(id); } }); }
     parts.forEach(function (part) {
       part.list.forEach(function (raw) {
@@ -181,22 +181,26 @@ KP.sync = (function () {
         [part.cid, own].concat(Array.isArray(raw.category_ids) ? raw.category_ids : []).forEach(function (id) {
           var c = id != null && byId[String(id).trim()];
           if (c) add(t, c.tags);
+          if (c && c.adult) t.adult = true;
         });
+        if (KP.genres.adultTitle(raw.name)) t.adult = true;
         if (raw.genre) add(t, KP.genres.tags(raw.genre).filter(function (id) { return id.indexOf('g-') === 0; }));
       });
     });
-    order.slice().sort(function (a, b) { return (b.s.added || 0) - (a.s.added || 0); }).slice(0, NEWEST).forEach(function (t) { add(t, ['new']); });
+    order.slice().filter(function (t) { return !t.adult; }).sort(function (a, b) { return (b.s.added || 0) - (a.s.added || 0); }).slice(0, NEWEST).forEach(function (t) { add(t, ['new']); });
 
     var items = {}, count = {}, flat = [];
     order.forEach(function (t) {
-      if (!t.order.length) add(t, [OTHER_ID]);
+      // An adult film is in Porno only: never in a genre, a platform, Nouveautés or Autres (genres.js).
+      if (t.adult) t.order = [KP.genres.ADULT_ID];
+      else if (!t.order.length) add(t, [OTHER_ID]);
       t.order.forEach(function (id) {
         count[id] = (count[id] || 0) + 1;
         (items[type + ':' + id] || (items[type + ':' + id] = [])).push(t.s);
       });
       flat.push({ id: t.s.id, name: t.s.name, catId: t.order[0], tmdb: t.s.tmdb });
     });
-    var out = KP.genres.all().concat([{ id: OTHER_ID, name: OTHER_NAME }]).filter(function (c) { return count[c.id]; })
+    var out = KP.genres.all().concat([{ id: OTHER_ID, name: OTHER_NAME }, { id: KP.genres.ADULT_ID, name: KP.genres.ADULT_NAME }]).filter(function (c) { return count[c.id]; })
       .map(function (c) { return { id: c.id, name: c.name, country: '', count: count[c.id] }; });
     // Every title once more in its id bucket (KP.xtream.bucket), out of the 'type:' key range the category scans read.
     order.forEach(function (t) { var k = 'byid:' + type + ':' + X.bucket(t.s.id); (items[k] || (items[k] = [])).push(t.s); });

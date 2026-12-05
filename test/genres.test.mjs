@@ -46,3 +46,12 @@ test('every app category in order, and the TMDB query of a genre', () => {
   assert.equal(KP.genres.tmdbQuery('series', 'g-policier'), 'with_genres=80%7C9648');
   assert.equal(KP.genres.tmdbQuery('vod', 'p-netflix'), '');
 });
+
+test('adult content: the panel category or a XXX title, never Adult Swim nor a mainstream title with a strong word', () => {
+  const G = KP.genres;
+  for (const n of ['FOR ADULTS', 'VOD - XXX', 'FR - ADULTES 18+', '+18 ONLY', 'EN | PORN']) assert.equal(G.adultCat(n), true, n);
+  for (const n of ['NETFLIX ADULT-SWIM', 'DISNEY+ ADULT SWIM', 'HBO MAX (ADULT SWIM)', 'EN - 2018 MOVIES', 'FR - DRAME']) assert.equal(G.adultCat(n), false, n);
+  for (const n of ['XXX - Some Title (2019)', 'XXX-GAY - Other', '|XXX| Third']) assert.equal(G.adultTitle(n), true, n);
+  for (const n of ['xXx (2002)', 'EN - xXx: Return of Xander Cage (2017)', 'Sex Education', 'Hustlers (2019)']) assert.equal(G.adultTitle(n), false, n);
+  assert.equal(G.ADULT_ID, 'x-porno');
+});

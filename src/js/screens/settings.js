@@ -144,6 +144,9 @@ KP.screens.settings = function () {
         { text: '+30 min', run: function () { set('epgOffsetMin', Math.min(EPG_MAX, off + EPG_STEP)); } }
       ] });
     } else if (sec === 'Catégories masquées') {
+      // Porno (genres.js): hidden unless shown here; never in the home rows nor the suggestions; a child profile
+      // never sees it nor this switch.
+      if (!(P && P.restricted())) list.push(toggle('Afficher la catégorie Porno', 'Films pour adultes, à part : jamais dans l’accueil ni dans Découvrir.', !!s.showAdult, function () { set('showAdult', !s.showAdult); }));
       list.push({ label: 'Masquer des catégories', sub: 'Les catégories cochées disparaissent des listes et de la recherche.', seg: true, items: TYPES.map(function (t) {
         return { text: t[1], on: t[0] === hideType, run: function () { hideType = t[0]; paint(true); } };
       }) });
@@ -154,7 +157,7 @@ KP.screens.settings = function () {
         // The stored list, not the child profile's view that adds the locked categories; those are not listed.
         var hidden = ((A.load('settings') || {}).hiddenCats || {})[htype] || [];
         var lockedIds = P && P.restricted() ? P.locked(htype).map(String) : [];
-        hidRow.items = KP.catlib.orderCats(htype, cats || []).filter(function (c) { return lockedIds.indexOf(String(c.id)) < 0; }).map(function (c) {
+        hidRow.items = KP.catlib.orderCats(htype, cats || []).filter(function (c) { return lockedIds.indexOf(String(c.id)) < 0 && c.id !== KP.catlib.ADULT; }).map(function (c) {
           var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: hidden.indexOf(c.id) >= 0, run: function () { toggleHidden(htype, c.id, it); } };
           return it;
         });
