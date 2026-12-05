@@ -35,10 +35,19 @@ KP.app = (function () {
     return save(where, s);
   }
 
-  function api(action, params) {
+  // A panel that says it is busy (429, or nginx's 502/503/504) is asked again after a short pause, as the sync does
+  // with longer ones: a series page said « Aucun épisode disponible » on a throttled panel (2026-12-05).
+  var BUSY = { 429: 1, 502: 1, 503: 1, 504: 1 }, BUSY_WAIT = [2000, 5000];
+  function api(action, params, tries) {
     var a = account();
+    tries = tries || 0;
     if (!a) return Promise.reject(new Error('aucun compte'));
     return fetch(KP.xtream.apiUrl(a, action, params)).then(function (r) {
+      if (BUSY[r.status] && tries < BUSY_WAIT.length) {
+        var after = Number(r.headers && r.headers.get('retry-after')) * 1000;
+        return new Promise(function (ok) { setTimeout(ok, after > 0 ? Math.min(after, 10000) : BUSY_WAIT[tries]); })
+          .then(function () { return api(action, params, tries + 1); });
+      }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     });

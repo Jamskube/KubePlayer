@@ -202,3 +202,17 @@ test('colour shortcuts open a section unless the screen uses that colour', () =>
   assert.equal(app.setSetting('epgOffsetMin', 5), true);
   assert.deepEqual(plain(app.settings()), { epgOffsetMin: 5 });
 });
+
+test('app.api asks a busy panel again after a short pause, twice at most', async () => {
+  const store = { 'kp.account': JSON.stringify({ server: 'http://s', user: 'u', pass: 'p' }) }, statuses = [503, 429, 200], waits = [];
+  const fetch = async () => { const s = statuses.shift(); return { ok: s === 200, status: s, headers: { get: () => null }, json: async () => ({ ok: 1 }) }; };
+  const setTimeout = (fn, ms) => { waits.push(ms); fn(); };
+  const { app } = load(['xtream.js', 'app.js'], {
+    fetch, setTimeout, document: { addEventListener() {} },
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }
+  });
+  assert.deepEqual(plain(await app.api('get_vod_info', { vod_id: 1 })), { ok: 1 });
+  assert.deepEqual(waits, [2000, 5000]);
+  statuses.push(503, 503, 503);
+  await assert.rejects(app.api('get_vod_info', { vod_id: 1 }), /HTTP 503/);
+});
