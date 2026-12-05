@@ -139,3 +139,10 @@ test('audio after a reopen: the track chosen by hand wins over audioLang, audioL
   assert.equal(L.audioPick(tracks, 'fr', 3), 1, 'a TEXT index is not an audio track');
   assert.equal(L.activeAudio([{ type: 'AUDIO', index: 1, on: false }]), null);
 });
+
+test('seekStep: a held ◀ ▶ crosses an hour of film in about 30 presses', () => {
+  assert.deepEqual([1, 3, 4, 9, 10, 19, 20, 40].map(L.seekStep), [30000, 30000, 60000, 60000, 120000, 120000, 300000, 300000]);
+  let ms = 0, n = 0;
+  while (ms < 3600000) ms += L.seekStep(++n);
+  assert.ok(n <= 30, n + ' presses for an hour');
+});

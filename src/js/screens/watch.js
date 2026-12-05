@@ -7,7 +7,7 @@
 KP.screens.watch = function (arg) {
   'use strict';
   var A = KP.app, P = KP.player, F = KP.fmt, I = KP.icons, L = KP.playerLogic, esc = A.esc;
-  var BAR_STEP = 30000, BTN_STEP = 10000, OSD_MS = 5000, BAR_W = 1728, ASK_S = 60, KEY_P = 80, SUB_STEP = 500;
+  var BTN_STEP = 10000, OSD_MS = 5000, BAR_W = 1728, ASK_S = 60, KEY_P = 80, SUB_STEP = 500;
   var FULL = { x: 0, y: 0, w: 1920, h: 1080 };
   var PATH = { vod: 'movie', episode: 'series', live: 'live' };
   var FITS = [['auto', 'Automatique', 'forme d’origine'], ['bars', 'Bandes noires', 'image entière'], ['fill', 'Plein écran étiré', 'peut déformer']];
@@ -151,7 +151,7 @@ KP.screens.watch = function (arg) {
 
   function paint() {
     var p = target >= 0 ? target : pos(), d = dur(), r = d > 0 ? Math.min(1, p / d) : 0;
-    $('.t-now').textContent = F.clock(p);
+    $('.t-now').textContent = F.clock(p) + (sTimer && target >= 0 ? '  (' + (target >= pos() ? '+' : '−') + F.clock(Math.abs(target - pos())) + ')' : '');
     $('.t-left').textContent = d > 0 ? '−' + F.clock(Math.max(0, d - p)) + (replay ? '' : ' · se termine à ' + L.endsAt(Date.now(), p, d)) : '';
     // A full-length pill slid in from the left inside the clipped track: its rounded end is never squashed.
     $('.fill').style.transform = 'translateX(' + Math.round((r - 1) * BAR_W) + 'px)';
@@ -391,16 +391,36 @@ KP.screens.watch = function (arg) {
     // The seconds past the minute are sought inside the stream; a server that cannot seek a .ts starts at the minute.
     openStream(r.url, { seekable: true, start: ms - r.base });
   }
-  // Repeated presses add up from the last target, not from a position the player has not reached yet.
-  function seekTo(ms) {
+  // ◀ ▶ move a cursor on the bar; the stream is asked once the keys rest (SEEK_REST_MS) or on OK, never per press:
+  // on a slow panel each 30 s step made the film load again (the owner, 2026-12-05). Presses add up from the
+  // cursor, not from a position the player has not reached yet. now: seek at once (the « début » button).
+  var SEEK_REST_MS = 700, sTimer = null, burst = { dir: 0, n: 0, at: 0 };
+  function seekTo(ms, now) {
     var d = dur();
     target = Math.max(0, ms);
     if (d > 0) target = Math.min(target, d - 5000);
-    if (!replay) { P.seek(target); return; }
-    clearTimeout(rTimer);
-    rTimer = setTimeout(function () { openReplay(target); }, 600);
+    clearTimeout(sTimer);
+    sTimer = null;
+    if (replay) {
+      clearTimeout(rTimer);
+      rTimer = setTimeout(function () { openReplay(target); }, now ? 0 : 600);
+      return;
+    }
+    if (now) P.seek(target);
+    else sTimer = setTimeout(commitSeek, SEEK_REST_MS);
   }
+  function commitSeek() { clearTimeout(sTimer); sTimer = null; if (target >= 0) P.seek(target); paint(); }
   function seekBy(ms) { seekTo((target >= 0 ? target : pos()) + ms); }
+  // One press of ◀ ▶ on the bar: the step grows while the presses keep coming in the same direction (a held key
+  // repeats about ten times a second), by L.seekStep.
+  function barStep(dir) {
+    var t = Date.now();
+    if (dir !== burst.dir || t - burst.at > SEEK_REST_MS) burst.n = 0;
+    burst.dir = dir;
+    burst.at = t;
+    burst.n++;
+    seekBy(dir * L.seekStep(burst.n));
+  }
   function toggle() { if (P.state() === 'paused') P.resume(); else P.pause(); }
 
   function record(p, d) {
@@ -464,7 +484,7 @@ KP.screens.watch = function (arg) {
     if (seg && skipped[seg.kind + seg.start]) seg = null;
     if (seg && S.skipIntro === 'auto' && seg.kind !== 'manual') {
       skipped[seg.kind + seg.start] = 1;
-      seekTo(seg.end);
+      seekTo(seg.end, true);
       A.toast(seg.kind === 'recap' ? 'Récapitulatif passé.' : 'Générique passé.');
       seg = null;
     }
@@ -482,7 +502,7 @@ KP.screens.watch = function (arg) {
   // The skip button is a focus stop above the bar (▲ from the bar, OK on it); OK elsewhere keeps its usual meaning.
   function doSkip() {
     skipped[skipSeg.kind + skipSeg.start] = 1;
-    seekTo(skipSeg.end);
+    seekTo(skipSeg.end, true);
     skipSeg = null;
     skipEl.hidden = true;
     zone = 'bar';
@@ -958,7 +978,7 @@ KP.screens.watch = function (arg) {
     if (act === 'playPause') toggle();
     else if (act === 'play') P.resume();
     else if (act === 'pause') P.pause();
-    else if (act === 'rewind' || act === 'fastForward') seekBy(act === 'rewind' ? -BAR_STEP : BAR_STEP);
+    else if (act === 'rewind' || act === 'fastForward') barStep(act === 'rewind' ? -1 : 1);
     else if (series && (act === 'chUp' || act === 'chDown')) {
       var e = act === 'chUp' ? nextEp : prevEp;
       if (e) { playEpisode(e); return true; }
@@ -966,23 +986,24 @@ KP.screens.watch = function (arg) {
     // Hidden banner: ◀ ▶ seek at once on the bar, OK pauses (or skips while the skip button shows alone); any
     // other key only brings the banner back.
     else if (!shown) {
-      if (act === 'left' || act === 'right') { zone = 'bar'; seekBy(act === 'left' ? -BAR_STEP : BAR_STEP); }
+      if (act === 'left' || act === 'right') { zone = 'bar'; barStep(act === 'left' ? -1 : 1); }
       else if (act === 'enter' && skipSeg && !skipEl.hidden) doSkip();
       else if (act === 'enter') { zone = 'ctl'; bIdx = 2; toggle(); }
     } else if (zone === 'skip') {
       if (act === 'enter' && skipSeg) doSkip();
       else if (act === 'down') zone = 'bar';
     } else if (zone === 'bar') {
-      if (act === 'left' || act === 'right') seekBy(act === 'left' ? -BAR_STEP : BAR_STEP);
+      if (act === 'left' || act === 'right') barStep(act === 'left' ? -1 : 1);
       else if (act === 'down') zone = 'ctl';
       else if (act === 'up' && skipSeg) zone = 'skip';
-      else if (act === 'enter') toggle();
+      // OK while the cursor waits goes there now; otherwise it pauses as before.
+      else if (act === 'enter') { if (sTimer) commitSeek(); else toggle(); }
     } else {
       if (act === 'left') bIdx = Math.max(0, bIdx - 1);
       else if (act === 'right') bIdx = Math.min(btns.length - 1, bIdx + 1);
       else if (act === 'up') zone = 'bar';
       else if (act === 'enter') {
-        if (bIdx === 0) seekTo(0);
+        if (bIdx === 0) seekTo(0, true);
         else if (bIdx === 1 || bIdx === 3) seekBy(bIdx === 1 ? -BTN_STEP : BTN_STEP);
         else if (bIdx === 2) toggle();
         else if (btns[bIdx] === $('.b-subs')) { openSubs(); return true; }
@@ -1048,7 +1069,8 @@ KP.screens.watch = function (arg) {
         // A reopen can land paused, or fail for good: OK is the screen's again as soon as nothing is being asked for.
         if (s !== 'opening') lost = false;
         if (s === 'playing') {
-          target = -1;
+          // A cursor still waiting for its seek (barStep) stays where the owner put it.
+          if (!sTimer) target = -1;
           wait.textContent = 'Chargement…';
           P.subtitles(subsOn);
           firstFrame();
@@ -1075,7 +1097,7 @@ KP.screens.watch = function (arg) {
       offs.push(P.on('suspend', saveResume));
       offs.push(P.on('time', function (ms) {
         var p = (replay ? rBase : 0) + ms;
-        if (target >= 0 && Math.abs(p - target) < 3000) target = -1;
+        if (target >= 0 && !sTimer && Math.abs(p - target) < 3000) target = -1;
         saveSoon();
         if (!live && osd.classList.contains('on')) paint();
         checkSkip(p);
@@ -1144,6 +1166,7 @@ KP.screens.watch = function (arg) {
       clearTimeout(osdTimer);
       clearTimeout(subTimer);
       clearTimeout(rTimer);
+      clearTimeout(sTimer);
       clearTimeout(sleepTimer);
       clearInterval(askTimer);
       clearInterval(infoTimer);

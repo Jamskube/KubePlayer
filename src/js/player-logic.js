@@ -134,7 +134,12 @@ KP.playerLogic = (function () {
     return { stamps: kept, late: kept.length >= LATE_N };
   }
 
+  // The n-th press of a run of ◀ ▶ on the seek bar (watch.js barStep): 30 s three times, then 1 min, 2 min, and
+  // 5 min from the twentieth, so a held key crosses a film in a few seconds. ponytail: fixed ladder.
+  function seekStep(n) { return n <= 3 ? 30000 : n <= 9 ? 60000 : n <= 19 ? 120000 : 300000; }
+
   return {
+    seekStep: seekStep,
     hhmm: hhmm, endsAt: endsAt, sleepLeftMin: sleepLeftMin, addRecent: addRecent, stepOffset: stepOffset, offsetText: offsetText,
     replayAt: replayAt, neighbours: neighbours, otherVersions: otherVersions, versionLabel: versionLabel,
     segments: segments, skipAt: skipAt, cueText: cueText, audioFor: audioFor, audioPick: audioPick, activeAudio: activeAudio, pausePlan: pausePlan, adaptiveInfo: adaptiveInfo, lateBuffering: lateBuffering
