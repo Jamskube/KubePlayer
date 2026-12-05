@@ -1,6 +1,6 @@
 var KP = self.KP || (self.KP = {});
 // In the worker nothing is loaded yet; Node tests load the modules themselves before this file.
-if (!KP.xtream) importScripts('xtream.js', 'search.js', 'db.js', 'lang.js', 'names.js');
+if (!KP.xtream) importScripts('xtream.js', 'search.js', 'db.js', 'lang.js', 'names.js', 'genres.js');
 
 KP.sync = (function () {
   'use strict';
@@ -143,6 +143,48 @@ KP.sync = (function () {
     };
   }
 
+  // Films and series land in the app's own categories (genres.js), not the panel's: a title goes in every genre and
+  // platform its panel categories name (and, for a series, its genre field), in Nouveautés when a category says so or
+  // when it is among the NEWEST most recently added, and in Autres when nothing places it. The language rule is
+  // group()'s, on the title's own category.
+  var NEWEST = 300;
+  function classify(type, cats, parts, slim, langs) {
+    var byId = {}, kept = {}, order = [];
+    cats.forEach(function (c) { byId[c.id] = { lang: c.lang, tags: KP.genres.tags(c.name) }; });
+    function add(t, list) { list.forEach(function (id) { if (!t.cats[id]) { t.cats[id] = true; t.order.push(id); } }); }
+    parts.forEach(function (part) {
+      part.list.forEach(function (raw) {
+        if (!raw || typeof raw !== 'object' || X.isSeparator(raw.name)) return;
+        var own = String(raw.category_id == null ? '' : raw.category_id).trim();
+        var src = byId[part.cid && belongs(raw, part.cid) ? part.cid : own];
+        var tl = src ? KP.lang.ofTitle(raw.name, src.lang) : '';
+        if (langs && (!src || (src.lang && langs.indexOf(src.lang) < 0) || (langs.indexOf(tl) < 0 && tl))) return;
+        var s = slim(raw), t = kept[s.id];
+        if (!t) { t = kept[s.id] = { s: s, cats: {}, order: [] }; order.push(t); }
+        // Per-category answers bring a title once per category it is in: each brings that category's tags.
+        [part.cid, own].concat(Array.isArray(raw.category_ids) ? raw.category_ids : []).forEach(function (id) {
+          var c = id != null && byId[String(id).trim()];
+          if (c) add(t, c.tags);
+        });
+        if (raw.genre) add(t, KP.genres.tags(raw.genre).filter(function (id) { return id.indexOf('g-') === 0; }));
+      });
+    });
+    order.slice().sort(function (a, b) { return (b.s.added || 0) - (a.s.added || 0); }).slice(0, NEWEST).forEach(function (t) { add(t, ['new']); });
+
+    var items = {}, count = {}, flat = [];
+    order.forEach(function (t) {
+      if (!t.order.length) add(t, [OTHER_ID]);
+      t.order.forEach(function (id) {
+        count[id] = (count[id] || 0) + 1;
+        (items[type + ':' + id] || (items[type + ':' + id] = [])).push(t.s);
+      });
+      flat.push({ id: t.s.id, name: t.s.name, catId: t.order[0], tmdb: t.s.tmdb });
+    });
+    var out = KP.genres.all().concat([{ id: OTHER_ID, name: OTHER_NAME }]).filter(function (c) { return count[c.id]; })
+      .map(function (c) { return { id: c.id, name: c.name, country: '', count: count[c.id] }; });
+    return { cats: out, items: items, index: KP.search.buildIndex(flat, 'catId'), count: flat.length };
+  }
+
   // Runs the tasks with at most `size` in flight; after a failure the others stop at their current request.
   function pool(tasks, size) {
     var next = 0, failed = null;
@@ -207,7 +249,7 @@ KP.sync = (function () {
         : fetchList(env, acc, t.items, null, LIST_MS).then(function (list) {
           return [{ cid: null, list: list.filter(function (raw) { return !(raw && skip[String(raw.category_id == null ? '' : raw.category_id).trim()]); }) }];
         });
-      return got.then(function (parts) { return group(t.type, cats, parts, t.slim, langs); });
+      return got.then(function (parts) { return (t.type === 'live' ? group : classify)(t.type, cats, parts, t.slim, langs); });
     });
   }
 

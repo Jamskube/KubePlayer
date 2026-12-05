@@ -117,7 +117,7 @@ const omit = (o, keys) => (o && typeof o === 'object' ? Object.fromEntries(Objec
 export async function probe(account) {
   const redact = redactor(account);
   const rec = recorder(redact);
-  const KP = load(['xtream.js', 'search.js', 'lang.js', 'names.js', 'sync-worker.js']);
+  const KP = load(['xtream.js', 'search.js', 'lang.js', 'names.js', 'genres.js', 'sync-worker.js']);
   const X = KP.xtream;
   const written = [];
   const db = { writeCatalog: (c) => { written.push(c); }, pruneOrphans: () => 0 };

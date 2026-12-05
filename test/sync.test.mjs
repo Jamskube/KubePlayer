@@ -13,7 +13,7 @@ async function withMock(opts, fn) {
   try { return await fn(server.address().port); } finally { await new Promise((r) => server.close(r)); }
 }
 
-const MODULES = ['xtream.js', 'search.js', 'db.js', 'lang.js', 'names.js', 'sync-worker.js'];
+const MODULES = ['xtream.js', 'search.js', 'db.js', 'lang.js', 'names.js', 'genres.js', 'sync-worker.js'];
 
 // fetchHook(url) may return a Response to stand in for the panel's answer; wait(ms) stands in for the 429 pause.
 function runSync(account, langs, fetchHook, wait) {
@@ -53,24 +53,39 @@ test('full sync against the mock panel', async () => {
     const ref = buildCatalog(SIZES);
     assert.equal(c.meta.tzOff, 3600000, 'mock panel runs at UTC+1');
     assert.equal(c.meta.account.status, 'Active');
-    for (const [type, list] of [['live', 'live'], ['vod', 'vod'], ['series', 'series']]) {
+    for (const type of ['live', 'vod', 'series']) {
       const cats = c.cats[type];
-      const sum = cats.reduce((n, k) => n + k.count, 0);
-      assert.equal(sum, ref[list].length, `${type}: every item lands in a category`);
-      assert.equal(c.index[type].length, ref[list].length);
-      const listed = cats.filter((k) => k.id !== '__autres').map((k) => k.id);
-      assert.deepEqual(listed, [...listed].sort((a, b) => a - b), `${type}: server order kept`);
+      assert.equal(c.index[type].length, ref[type].length);
       assert.ok(cats.every((k) => k.count > 0), `${type}: empty categories dropped`);
       for (const k of cats) assert.equal(c.items[`${type}:${k.id}`].length, k.count);
     }
-    let orphans = 0;
-    for (const [type, catsKey] of KINDS) {
-      const listed = new Set(ref[catsKey].map((k) => k.category_id));
-      const n = ref[type].filter((it) => !listed.has(it.category_id)).length;
-      orphans += n;
-      if (n) assert.equal(c.cats[type].find((k) => k.name === 'Autres').count, n, `${type}: unlisted categories grouped under Autres`);
+    // Live keeps the panel's categories, in server order; unlisted ones go to Autres.
+    const live = c.cats.live, liveListed = live.filter((k) => k.id !== '__autres').map((k) => k.id);
+    assert.equal(live.reduce((n, k) => n + k.count, 0), ref.live.length, 'live: every channel lands in one category');
+    assert.deepEqual(liveListed, [...liveListed].sort((a, b) => a - b), 'live: server order kept');
+    const liveKnown = new Set(ref.liveCats.map((k) => k.category_id));
+    const liveOrphans = ref.live.filter((it) => !liveKnown.has(it.category_id)).length;
+    assert.equal((live.find((k) => k.name === 'Autres') || { count: 0 }).count, liveOrphans, 'live: unlisted categories under Autres');
+    // Films and series land in the app's categories (genres.js): every genre a panel category names, Nouveautés for
+    // the newest, Autres for a title nothing places.
+    for (const [type, catsKey, idKey] of KINDS.slice(1)) {
+      const cats = c.cats[type], appOrder = plain(KP.genres.all().map((k) => k.id)).concat('__autres');
+      assert.deepEqual(cats.map((k) => k.id), appOrder.filter((id) => cats.some((k) => k.id === id)), `${type}: the app's order`);
+      const inCat = (id) => new Set((c.items[`${type}:${id}`] || []).map((it) => it.id));
+      const placed = new Set(cats.flatMap((k) => [...inCat(k.id)]));
+      assert.equal(placed.size, ref[type].length, `${type}: every title lands in some category`);
+      const catName = new Map(ref[catsKey].map((k) => [k.category_id, k.category_name]));
+      let tagged = 0;
+      for (const it of ref[type]) {
+        const tags = plain(KP.genres.tags(catName.get(it.category_id) || ''));
+        tagged += tags.length > 0;
+        for (const id of tags) assert.ok(inCat(id).has(KP.xtream.id(it[idKey])), `${type}: « ${it.name} » in ${id}`);
+      }
+      assert.ok(tagged > 0, `${type}: the mock's category names name genres`);
+      assert.ok(inCat('new').size >= Math.min(300, ref[type].length), `${type}: the newest in Nouveautés`);
+      const others = [...inCat('__autres')];
+      assert.ok((type === 'series' || others.length > 0) && others.every((id) => cats.filter((k) => inCat(k.id).has(id)).length === 1), `${type}: Autres holds titles placed nowhere else`);
     }
-    assert.ok(orphans > 0, 'the mock sends some items of unlisted categories');
     const anyLive = Object.keys(c.items).find((k) => k.startsWith('live:'));
     assert.deepEqual(Object.keys(c.items[anyLive][0]).sort(), ['arch', 'archDays', 'epgId', 'icon', 'id', 'name', 'num']);
     assert.ok(c.index.live.every((r) => typeof r[1] === 'number'), 'string ids canonicalised to numbers');
@@ -136,8 +151,8 @@ test('language choice: only wanted categories are requested, titles filtered, sa
 
       const keys = c.cats[type].map((k) => k.country + '|' + k.name);
       assert.equal(new Set(keys).size, keys.length, `${type}: no two categories read the same`);
-      assert.ok(c.cats[type].length < wanted.length, `${type}: same-name categories were merged`);
       assert.ok(c.cats[type].every((k) => !/\[|\|/.test(k.name)), `${type}: tags are gone from names`);
+      if (type === 'live') assert.ok(c.cats[type].length < wanted.length, 'live: same-name categories were merged');
     }
     const last = (label) => posted.filter((m) => m.label === label && m.parts).pop();
     for (const label of ['Chaînes', 'Films', 'Séries']) assert.equal(last(label).part, last(label).parts, `${label}: progress reaches the end`);

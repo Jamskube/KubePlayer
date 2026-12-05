@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { load, plain } from './load.mjs';
 
 function lib(store = {}, settings = {}) {
-  const KP = load(['fmt.js', 'search.js', 'lang.js', 'catalog-lib.js']);
+  const KP = load(['fmt.js', 'search.js', 'lang.js', 'genres.js', 'catalog-lib.js']);
   KP.app = {
     load: (k) => (k in store ? JSON.parse(JSON.stringify(store[k])) : null),
     save: (k, v) => { store[k] = v; return true; },
@@ -220,11 +220,11 @@ test('thumb: a denser screen (devicePixelRatio 2) gets the next width up, other 
 test('genre chips: a genre category also lists the titles TMDB files under it, from every shown category, once per sync', async () => {
   const settings = { tmdbKey: 'k', hiddenCats: { vod: ['h'] } };
   const { C, KP } = lib({}, settings);
-  assert.equal(C.genreQuery('vod', 'Horreur'), 'with_genres=27');
-  assert.equal(C.genreQuery('vod', 'Policier et thriller'), 'with_genres=80%7C53');
-  assert.equal(C.genreQuery('series', 'Manga'), 'with_genres=16&with_original_language=ja');
-  assert.equal(C.genreQuery('vod', 'Nouveautés'), '');
-  assert.equal(C.genreQuery('series', 'Horreur'), '', 'TMDB has no horror genre for series');
+  assert.equal(C.genreQuery('vod', 'g-horreur'), 'with_genres=27');
+  assert.equal(C.genreQuery('series', 'g-policier'), 'with_genres=80%7C9648');
+  assert.equal(C.genreQuery('vod', 'new'), '');
+  assert.equal(C.genreQuery('vod', 'p-netflix'), '');
+  assert.equal(C.genreQuery('series', 'g-horreur'), '', 'TMDB has no horror genre for series');
   const cats = {
     a: [{ id: 1, name: 'EN - Scream (1996)', tmdb: 4232 }, { id: 2, name: 'EN - Heat (1995)', tmdb: 949 }],
     b: [{ id: 1, name: 'EN - Scream (1996)', tmdb: 4232 }, { id: 3, name: 'FR - Alien (1979)', tmdb: 348 }, { id: 4, name: 'Sans id' }],
@@ -232,15 +232,26 @@ test('genre chips: a genre category also lists the titles TMDB files under it, f
   };
   let asks = 0, scans = 0, at = 1;
   KP.db = { getMeta: async () => ({ at }), eachCategory: async (type, fn) => { scans++; for (const c of Object.keys(cats)) fn(cats[c], c); } };
-  assert.equal(C.genreItems('vod', { name: 'Horreur' }), null, 'no TMDB module: the category stays as the panel gives it');
+  assert.equal(C.genreItems('vod', { id: 'g-horreur', name: 'Horreur' }), null, 'no TMDB module: the category stays as the panel gives it');
   KP.tmdb = { enabled: () => !!settings.tmdbKey, byGenre: async (kind, q, pages) => { asks++; assert.deepEqual([kind, q, pages], ['movie', 'with_genres=27', 30]); return { 4232: true, 348: true, 176: true }; } };
-  assert.equal(C.genreItems('vod', { name: 'Nouveautés' }), null);
-  assert.deepEqual(plain(await C.genreItems('vod', { name: 'Horreur' })).map((x) => x.id), [1, 3], 'each title once, the hidden category left out');
-  await C.genreItems('vod', { name: 'Horreur' });
+  assert.equal(C.genreItems('vod', { id: 'new', name: 'Nouveautés' }), null);
+  assert.deepEqual(plain(await C.genreItems('vod', { id: 'g-horreur', name: 'Horreur' })).map((x) => x.id), [1, 3], 'each title once, the hidden category left out');
+  await C.genreItems('vod', { id: 'g-horreur', name: 'Horreur' });
   assert.deepEqual([asks, scans], [1, 1], 'kept until the next sync');
   at = 2;
-  await C.genreItems('vod', { name: 'Horreur' });
+  await C.genreItems('vod', { id: 'g-horreur', name: 'Horreur' });
   assert.deepEqual([asks, scans], [2, 2]);
   settings.tmdbKey = '';
-  assert.equal(C.genreItems('vod', { name: 'Horreur' }), null, 'no key');
+  assert.equal(C.genreItems('vod', { id: 'g-horreur', name: 'Horreur' }), null, 'no key');
+});
+
+test('one card per work: copies of a title show once, the first synced language first, order kept', () => {
+  const { C } = lib();
+  const list = [
+    { id: 1, name: 'EN - Holes (2003)', tmdb: 77 }, { id: 2, name: 'Heat (1995)' }, { id: 3, name: 'FR - La Morsure (2003)', tmdb: 77 },
+    { id: 4, name: '4K-FR - Heat (1995)' }, { id: 5, name: 'Seul (2020)' }
+  ];
+  assert.deepEqual(plain(C.onePerWork(list, ['fr', 'en']).map((x) => x.id)), [3, 4, 5], 'the French copy replaces the other one in place');
+  assert.deepEqual(plain(C.onePerWork(list, ['en']).map((x) => x.id)), [1, 2, 5]);
+  assert.deepEqual(plain(C.onePerWork(list, null).map((x) => x.id)), [1, 2, 5]);
 });

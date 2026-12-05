@@ -228,7 +228,7 @@ KP.screens.home = function () {
       if (!cat) return [];
       return KP.db.getItems(type, cat.id);
     }).then(function (list) {
-      items = allowed(type, (list || []).slice()).sort(function (a, b) { return (b.added || 0) - (a.added || 0); }).slice(0, ROW_N);
+      items = C.onePerWork(allowed(type, (list || []).slice()).sort(function (a, b) { return (b.added || 0) - (a.added || 0); }), A.settings().langs).slice(0, ROW_N);
       if (!items.length) {
         $('.empty').hidden = false;
         $('.empty').innerHTML = KP.glassCat.empty(I.films, 'Le catalogue est vide', 'Relancez la synchronisation depuis Réglages.');

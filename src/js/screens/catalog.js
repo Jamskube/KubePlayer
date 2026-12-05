@@ -161,7 +161,7 @@ KP.screens.catalog = function (arg) {
     // A child profile also loses the titles listed in a locked category (profiles.js).
     if (KP.profiles) items = KP.profiles.filter(type, items);
     if (lang) items = items.filter(function (it) { return C.langTag(it.name) === lang; });
-    items = C.sortItems(items, sort);
+    items = C.sortItems(C.onePerWork(items, A.settings().langs), sort);
     idx = keep ? Math.max(0, items.indexOf(keep)) : 0;
     windowKey = '';
   }

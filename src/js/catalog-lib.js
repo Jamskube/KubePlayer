@@ -377,31 +377,17 @@ KP.catlib = (function () {
     });
   }
 
-  // The owner's panel sorts only its French films by genre: its 16 000 English ones sit in « Nouveautés » and
-  // « Autres », and its film list carries no genre (measured 2026-11-29), so « Horreur » was empty under the EN
-  // filter. With a TMDB key, a genre chip also lists the catalogue's titles TMDB files under that genre, whatever
-  // their category. Keyed by the category's cleaned name (names.js); the value is a TMDB discover query.
+  // Panels file many titles under no genre (« Netflix », « 4K », « Nouveautés »): with a TMDB key, a genre category
+  // also lists the catalogue's titles TMDB files under that genre, whatever their category. The query comes from
+  // genres.js, keyed by the app's category id ('g-horreur').
   // ponytail: TMDB's GENRE_PAGES most voted and most popular pages per genre (about 340 of the owner's English
-  // horror films), asked again at each start of the app; the series list does carry `genre`, to keep at sync if
-  // series ever need every title.
-  var GENRES = {
-    vod: { 'action': '28', 'animation': '16', 'comédie': '35', 'documentaires': '99', 'drame': '18', 'enfants': '10751',
-      'horreur': '27', 'policier et thriller': '80|53', 'romance': '10749', 'science-fiction': '878',
-      // The second panel's genres (2026-12-05).
-      'policier': '80', 'thriller': '53', 'famille': '10751', 'fantastique': '14', 'western': '37', 'histoire': '36', 'guerre': '10752' },
-    series: { 'action': '10759', 'animation': '16', 'comédie': '35', 'documentaires': '99', 'drame': '18', 'enfants': '10762',
-      'guerre et politique': '10768', 'manga': '16&with_original_language=ja', 'policier et mystère': '80|9648',
-      'science-fiction': '10765', 'téléréalité': '10764' }
-  };
+  // horror films), asked again at each start of the app; titles without TMDB id in the list are not found this way.
   var GENRE_PAGES = 30, genreMemo = {};
-  function genreQuery(type, name) {
-    var g = (GENRES[type] || {})[String(name || '').toLowerCase()];
-    return g ? 'with_genres=' + g.replace('|', '%7C') : '';
-  }
+  function genreQuery(type, catId) { return KP.genres ? KP.genres.tmdbQuery(type, catId) : ''; }
   // null when the category is no genre or there is no TMDB key; else a promise of the catalogue's titles of that
   // genre (hidden categories left out, each title once), kept until the next sync.
   function genreItems(type, cat) {
-    var q = genreQuery(type, cat && cat.name);
+    var q = genreQuery(type, cat && cat.id);
     if (!q || !KP.tmdb || !KP.tmdb.enabled()) return null;
     return KP.db.getMeta().then(function (m) {
       var hidden = hiddenCats(type), sig = JSON.stringify([m && m.at, Object.keys(hidden).sort()]), k = type + q, memo = genreMemo[k];
@@ -438,6 +424,17 @@ KP.catlib = (function () {
       if (k) (map[k] || (map[k] = [])).push({ id: r[1], cat: r[2], n: r[0] });
     });
     return map;
+  }
+  // One card per work in a list (the owner's choice, 2026-12-05): copies of a title (VF, VO, 4K: same TMDB id, else same
+  // title and year) show once, the copy in the owner's first synced language first; the fiche's Versions holds the others.
+  function onePerWork(list, langs) {
+    var want = langs && langs[0], at = {}, out = [];
+    list.forEach(function (it) {
+      var k = it.tmdb ? String(it.tmdb) : nameKey(KP.search.normalize(it.name)) || 'id:' + it.id, i = at[k];
+      if (i == null) { at[k] = out.length; out.push(it); return; }
+      if (want && KP.lang.ofTitle(it.name) === want && KP.lang.ofTitle(out[i].name) !== want) out[i] = it;
+    });
+    return out;
   }
   // The catalogue versions of a TMDB work { tmdb, title, original, year }: by id, else by title and year; null when absent.
   function versionsOf(map, w) {
@@ -545,7 +542,7 @@ KP.catlib = (function () {
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
-    buildMap: buildMap, versionsOf: versionsOf, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
+    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();
