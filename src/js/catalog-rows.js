@@ -195,6 +195,32 @@ KP.sheetExtras = function (type, root) {
   return { load: load, rows: function () { return rows; }, has: function () { return !!rows && rows.has(); } };
 };
 
+// Held OK on a poster: what its fiche offers, without opening it (the owner's request, 2026-12-05): the fiche,
+// favourites, watched (films) and À voir. Resolves the open menu; changed() runs after a mark changes.
+KP.posterMenu = function (root, type, it, changed) {
+  'use strict';
+  var A = KP.app, C = KP.catlib, film = type === 'vod';
+  return KP.db.favs.has(type, it.id).then(function (fav) {
+    var seen = film && C.isWatched('vod', it.id), later = C.inWatchlist(type, it.id), rows = [];
+    function after(msg) { A.toast(msg); if (changed) changed(); }
+    rows.push({ label: 'Voir la fiche', run: function () { A.push(film ? 'film' : 'serie', it); } });
+    rows.push({ label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: function () {
+      KP.db.favs.toggle({ type: type, id: it.id, name: it.name, icon: it.icon, rating: it.rating, ext: it.ext }).then(function (f) {
+        after(f ? 'Ajouté aux favoris' : 'Retiré des favoris');
+      });
+    } });
+    if (film) rows.push({ label: seen ? 'Marquer comme non vu' : 'Marquer comme vu', run: function () {
+      C.setWatched(['vod:' + it.id], !seen);
+      after(seen ? 'Marqué comme non vu' : 'Marqué comme vu');
+    } });
+    rows.push({ label: later ? 'Retirer de « À voir »' : 'Ajouter à « À voir »', run: function () {
+      after(C.toggleWatchlist(type, it) ? 'Ajouté à « À voir » : retrouvez-le dans Découvrir' : 'Retiré de « À voir »');
+    } });
+    rows.push({ label: 'Annuler', run: function () {} });
+    return KP.catmenu(root, KP.fmt.title(it.name).title, rows);
+  });
+};
+
 // A short list of actions over the screen. rows: [{ label, run }]. key(act) returns false once closed.
 KP.catmenu = function (root, title, rows) {
   'use strict';

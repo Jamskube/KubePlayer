@@ -270,7 +270,16 @@ KP.screens.catalog = function (arg) {
     else A.push('serie', it);
   }
 
+  // OK on a poster: a tap opens the fiche, held it opens KP.posterMenu (favourites, watched, À voir).
+  var menu = null, posterHold = C.holdOk(function () { if (items[idx]) open(items[idx]); }, function () {
+    var it = items[idx];
+    if (it) KP.posterMenu(el, type, it, function () { refreshTicks(); }).then(function (m) { menu = m; });
+  });
+
   function key(act) {
+    // The repeats of a held OK: swallowed until its keyup, so they never pick a row of the menu it opened.
+    if (act === 'enter' && posterHold.held()) return true;
+    if (menu) { if (!menu.key(act)) menu = null; return true; }
     if (zone === 'rail') {
       var r = rail.key(act);
       if (r === 'leave') zone = items.length ? 'grid' : 'chips';
@@ -305,7 +314,7 @@ KP.screens.catalog = function (arg) {
       else if (act === 'down') idx = Math.min(items.length - 1, idx + COLS);
       else if ((act === 'chUp' || act === 'chDown') && sort === 'az') idx = C.letterJump(items, idx, act === 'chDown' ? 1 : -1);
       else if (act === 'chUp' || act === 'chDown') idx = Math.max(0, Math.min(items.length - 1, idx + (act === 'chDown' ? 3 : -3) * COLS));
-      else if (act === 'enter') { if (items[idx]) open(items[idx]); return true; }
+      else if (act === 'enter') { if (items[idx]) posterHold.press(); return true; }
       else if (act === 'back') { if (idx > 0) { idx = 0; } else return false; }
       if (zone === 'grid') peek();
     }
@@ -339,8 +348,8 @@ KP.screens.catalog = function (arg) {
         return openCat(0);
       });
     },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; },
+    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; if (menu) { menu.close(); menu = null; } },
     key: key,
-    release: function (act) { if (act === 'enter') okHold.release(); }
+    release: function (act) { if (act === 'enter') { okHold.release(); posterHold.release(); } }
   };
 };
