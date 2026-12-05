@@ -103,3 +103,12 @@ test('seasons and nextEpisode: both panel shapes, season order, season boundary,
   assert.equal(X.nextEpisode(obj, 99), null, 'unknown episode');
   assert.deepEqual(plain(X.seasons({}).list), []);
 });
+
+test('tmdbOf: the first positive number among the info fields and the list item; an IMDb id is no TMDB id', () => {
+  const X = load(['xtream.js']).xtream;
+  assert.equal(X.tmdbOf({ tmdb_id: 'tt0133093', tmdb: '603' }), '603');
+  assert.equal(X.tmdbOf({ tmdb_id: '0', movie_data: { tmdb_id: 77 } }), '77');
+  assert.equal(X.tmdbOf({ tmdb: '' }, { tmdb: 949 }), '949');
+  assert.equal(X.tmdbOf({ tmdb_id: 'tt0133093' }), '');
+  assert.equal(X.tmdbOf(null), '');
+});

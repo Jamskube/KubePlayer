@@ -39,7 +39,7 @@ KP.screens.film = function (it) {
     if (cast) rows.push('<span class="c3">Avec</span><span class="c2">' + esc(cast) + '</span>');
     $('.who').innerHTML = rows.join('');
     trailer = inf.youtube_trailer || inf.trailer || '';
-    tmdbId = inf.tmdb_id || inf.tmdb || it.tmdb || '';
+    tmdbId = KP.xtream.tmdbOf(inf, it);
     KP.fiche.peek(el);
   }
 

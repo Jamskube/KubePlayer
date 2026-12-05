@@ -193,7 +193,7 @@ KP.screens.serie = function (it) {
       .filter(Boolean).join(' · ') + '</span>' + votes.map(KP.glassCat.rating).join('') + (cert ? '<span class="cert">' + esc(cert) + '</span>' : '');
     $('.plot').textContent = inf.plot || '';
     trailer = inf.youtube_trailer || '';
-    tmdbId = inf.tmdb || inf.tmdb_id || it.tmdb || '';
+    tmdbId = KP.xtream.tmdbOf(inf, it);
   }
 
   var loaded = false;

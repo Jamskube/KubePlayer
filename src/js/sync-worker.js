@@ -38,7 +38,7 @@ KP.sync = (function () {
         env.post({ type: 'progress', wait: Math.ceil(wait / 1000), label: 'Le serveur demande une pause' });
         return env.wait(wait).then(function () { return getJson(env, url, ms, tries + 1); });
       }
-      if (!r.ok) throw fail('http', 'le serveur a répondu une erreur (HTTP ' + r.status + ')');
+      if (!r.ok) throw httpFail(r.status);
       return r.json().catch(function () { throw fail('format', 'réponse du serveur illisible'); });
     }).then(function (json) {
       clearTimeout(timer);
@@ -49,6 +49,17 @@ KP.sync = (function () {
       if (e.name === 'AbortError') throw fail('timeout', 'serveur injoignable (délai dépassé)');
       throw fail('network', 'serveur injoignable');
     });
+  }
+
+  // What an error status means for the owner; the code stays in the message for the provider's support.
+  function httpFail(status) {
+    var why = status === 401 || status === 403 ? 'accès refusé par le serveur' :
+      status === 404 ? 'aucun serveur Xtream à cette adresse' :
+      status >= 520 && status <= 526 ? 'le relais du serveur (Cloudflare) ne le joint pas, réessayez plus tard' :
+      'le serveur a répondu une erreur';
+    var e = fail('http', why + ' (HTTP ' + status + ')');
+    e.status = status;
+    return e;
   }
 
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -62,19 +73,21 @@ KP.sync = (function () {
     return fail('auth', 'identifiants refusés');
   }
 
-  // Tries each candidate origin in turn; only a transport failure moves on to the next one.
+  // Tries each candidate origin in turn (https, then http): a transport failure, an error status or a page that is
+  // not JSON moves on to the next; the account's own answer (refused, expired) stops there. Past the last one, the
+  // most telling failure is reported (a status beats « injoignable »).
   function authenticate(env, account) {
-    var candidates = X.normalizeServer(account.server), i = 0, last = fail('network', 'serveur injoignable');
+    var candidates = X.normalizeServer(account.server), i = 0, last = null;
     function next() {
-      if (i >= candidates.length) return Promise.reject(last);
+      if (i >= candidates.length) return Promise.reject(last || fail('network', 'serveur injoignable'));
       var acc = { server: candidates[i++], user: account.user, pass: account.pass };
       return getJson(env, X.apiUrl(acc, null), AUTH_MS).then(function (json) {
         var parsed = X.parseAccount(json, env.now());
         if (!parsed.ok) throw authError(parsed);
         return { account: acc, info: parsed };
       }, function (e) {
-        if (e.reason !== 'network' && e.reason !== 'timeout') throw e;
-        last = e;
+        if (['network', 'timeout', 'http', 'format'].indexOf(e.reason) < 0) throw e;
+        if (!last || last.reason === 'network' || last.reason === 'timeout') last = e;
         return next();
       });
     }

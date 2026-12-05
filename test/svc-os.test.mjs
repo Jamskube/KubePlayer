@@ -26,6 +26,13 @@ test('query: a film by tmdb_id, an episode by parent_tmdb_id + season + episode,
   assert.equal(OS.query({ tmdb: '1399', season: 1, episode: 3 }, 'en'), '/subtitles?episode_number=3&languages=en&parent_tmdb_id=1399&season_number=1');
 });
 
+test('query without a TMDB id: the IMDb id without tt and leading zeros, else the title and year', () => {
+  const { OS } = setup([]);
+  assert.equal(OS.query({ tmdb: '', imdb: 'tt0133093', title: 'Matrix', year: '1999' }, 'fr'), '/subtitles?imdb_id=133093&languages=fr');
+  assert.equal(OS.query({ tmdb: '', imdb: 'tt0944947', title: 'Game of Thrones', season: 1, episode: 2 }, 'fr'), '/subtitles?episode_number=2&languages=fr&parent_imdb_id=944947&season_number=1');
+  assert.equal(OS.query({ tmdb: '', imdb: '', title: 'Equilibrium', year: '2002' }, 'fr'), '/subtitles?languages=fr&query=equilibrium&year=2002');
+});
+
 test('search sends the key and keeps results that carry a file; download asks for SRT and returns the quota', async () => {
   const { OS, calls } = setup([
     { status: 200, body: { total_count: 3, data: [

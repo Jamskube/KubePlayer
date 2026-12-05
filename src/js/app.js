@@ -130,7 +130,7 @@ KP.app = (function () {
   // so the fiche, OpenSubtitles and the intro skip find the title as before.
   function withTmdb(type, r) {
     var inf = r.info;
-    if (!inf || typeof inf !== 'object' || Array.isArray(inf) || inf.tmdb || inf.tmdb_id || !KP.tmdb.enabled()) return r;
+    if (!inf || typeof inf !== 'object' || Array.isArray(inf) || KP.xtream.tmdbOf(inf) || !KP.tmdb.enabled()) return r;
     var n = KP.fmt.title(inf.name);
     var year = n.year || String(inf.releaseDate || inf.releasedate || '').slice(0, 4);
     return KP.tmdb.find(type, n.title, /^\d{4}$/.test(year) ? year : '').then(function (t) {

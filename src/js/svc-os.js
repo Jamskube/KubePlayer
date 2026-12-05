@@ -11,12 +11,16 @@ KP.opensubs = (function () {
     return { 'Api-Key': key, 'X-User-Agent': UA, 'Content-Type': 'application/json', Accept: 'application/json' };
   }
 
-  // t: { tmdb } for a film, { tmdb (the series), season, episode } for an episode. The API wants its parameters
-  // sorted and in lower case (it redirects otherwise, which costs a request).
+  // t: { tmdb, imdb, title, year } for a film, the same for the series plus { season, episode } for an episode. The
+  // title is found by its TMDB id, else its IMDb id (digits only), else its name and year: panels without TMDB ids
+  // left the search empty (2026-12-05). The API wants its parameters sorted and in lower case (it redirects
+  // otherwise, which costs a request).
   function query(t, lang) {
-    var p = t.season != null
-      ? { episode_number: t.episode, languages: lang, parent_tmdb_id: t.tmdb, season_number: t.season }
-      : { languages: lang, tmdb_id: t.tmdb };
+    var ep = t.season != null, p = { languages: lang }, imdb = String(t.imdb || '').replace(/^tt0*/, '');
+    if (t.tmdb) p[ep ? 'parent_tmdb_id' : 'tmdb_id'] = t.tmdb;
+    else if (imdb) p[ep ? 'parent_imdb_id' : 'imdb_id'] = imdb;
+    else { p.query = t.title; if (t.year && !ep) p.year = t.year; }
+    if (ep) { p.season_number = t.season; p.episode_number = t.episode; }
     return '/subtitles?' + Object.keys(p).sort().map(function (k) { return k + '=' + encodeURIComponent(String(p[k]).toLowerCase()); }).join('&');
   }
 

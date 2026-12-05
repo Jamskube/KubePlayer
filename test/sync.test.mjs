@@ -308,3 +308,15 @@ test('films and series are stored once more by id bucket, out of the category ke
     assert.ok(!Object.keys(c.items).some((k) => k.startsWith('byid:live:')), 'live keeps its categories only');
   });
 });
+
+test('login: an https error page moves on to http; a relay error is told in plain words', async () => {
+  await withMock({ live: 5, vod: 5, series: 5 }, async (port) => {
+    const html = (u) => (u.startsWith('https://') ? Promise.resolve(new Response('<html>nope</html>', { status: 200 })) : null);
+    const ok = await runSync({ server: `127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, null, html);
+    assert.equal(ok.result.type, 'done', JSON.stringify(ok.result));
+    assert.equal(ok.result.server, `http://127.0.0.1:${port}`);
+    const relay = () => Promise.resolve(new Response('', { status: 520 }));
+    const ko = await runSync({ server: `127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, null, relay);
+    assert.deepEqual(ko.result, { type: 'error', reason: 'http', message: 'le relais du serveur (Cloudflare) ne le joint pas, réessayez plus tard (HTTP 520)' });
+  });
+});

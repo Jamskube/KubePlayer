@@ -269,23 +269,36 @@ KP.screens.watch = function (arg) {
       return row && row[3] ? row[3] : null;
     });
   }
+  // What the online services can find a title by: { tmdb, imdb, title, year[, season, episode] }. Simkl needs tmdb;
+  // OpenSubtitles takes the IMDb id or the title when the panel gives no TMDB id. null when nothing names it.
+  function named(tmdb, imdb, title, year, ep) {
+    if (!tmdb && !imdb && !title) return null;
+    ep.tmdb = tmdb || '';
+    ep.imdb = imdb || '';
+    ep.title = title || '';
+    ep.year = year || '';
+    return ep;
+  }
   function ids() {
     if (idsP) return idsP;
     if (live || replay) idsP = Promise.resolve(null);
     else if (arg.kind === 'episode') {
       var epId = arg.id;
       idsP = A.info('series', arg.seriesId).then(function (r) {
-        var ep = L.neighbours(KP.xtream.seasons(r), epId).cur, t = (r.info || {}).tmdb || (r.info || {}).tmdb_id;
+        var ep = L.neighbours(KP.xtream.seasons(r), epId).cur, t = KP.xtream.tmdbOf(r.info);
         if (!ep) return null;
         return (t ? Promise.resolve(t) : indexTmdb('series', arg.seriesId)).then(function (tm) {
-          return tm ? { tmdb: tm, season: Number(ep.season), episode: Number(ep.episode_num) } : null;
+          return named(tm, KP.omdb.idFrom(r.info), String(arg.name).split(' · ')[0], '', { season: Number(ep.season), episode: Number(ep.episode_num) });
         });
       });
     } else {
       idsP = A.info('vod', arg.id).then(function (r) {
-        var t = (r.info || {}).tmdb_id || (r.info || {}).tmdb || (r.movie_data || {}).tmdb_id;
-        return t ? t : indexTmdb('vod', arg.id);
-      }).then(function (t) { return t ? { tmdb: t } : null; });
+        var t = KP.xtream.tmdbOf(r.info) || KP.xtream.tmdbOf(r.movie_data), imdb = KP.omdb.idFrom(r.info) || KP.omdb.idFrom(r.movie_data);
+        return (t ? Promise.resolve(t) : indexTmdb('vod', arg.id)).then(function (tm) {
+          var n = F.title(arg.name);
+          return named(tm, imdb, n.title, n.year, {});
+        });
+      });
     }
     idsP = idsP.then(null, function () { return null; });
     return idsP;
@@ -314,7 +327,7 @@ KP.screens.watch = function (arg) {
     osList = 'busy';
     var my = arg.id;
     ids().then(function (t) {
-      if (!t) throw new Error('Ce titre n’a pas d’identifiant TMDB : recherche impossible.');
+      if (!t) throw new Error('Ce titre ne peut pas être cherché sur OpenSubtitles.');
       return KP.opensubs.search(S.osKey, t, osLang);
     }).then(function (l) { if (my === arg.id) osList = l; }, function (e) {
       if (my !== arg.id) return;

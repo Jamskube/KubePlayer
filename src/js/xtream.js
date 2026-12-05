@@ -18,6 +18,13 @@ KP.xtream = (function () {
     else for (var i = 0; i < k.length; i++) n = (n * 31 + k.charCodeAt(i)) % 1000003;
     return n % BUCKETS;
   }
+  // A title's TMDB id from the panel's info and list item: the first positive number. Some panels put an IMDb id
+  // ("tt0133093") in tmdb_id, which TMDB answers 404 and which would skip the search by title.
+  function tmdbOf(info, item) {
+    var i = info || {}, c = [i.tmdb_id, i.tmdb, (i.movie_data || {}).tmdb_id, item && item.tmdb];
+    for (var k = 0; k < c.length; k++) { var s = str(c[k]); if (/^\d+$/.test(s) && Number(s) > 0) return s; }
+    return '';
+  }
   function enc(v) { return encodeURIComponent(str(v)); }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
@@ -168,6 +175,7 @@ KP.xtream = (function () {
 
   return {
     bucket: bucket,
+    tmdbOf: tmdbOf,
     isSeparator: isSeparator,
     normalizeServer: normalizeServer,
     apiUrl: apiUrl,
