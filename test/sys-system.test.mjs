@@ -202,31 +202,3 @@ test('colour shortcuts open a section unless the screen uses that colour', () =>
   assert.equal(app.setSetting('epgOffsetMin', 5), true);
   assert.deepEqual(plain(app.settings()), { epgOffsetMin: 5 });
 });
-
-test('freshen: a catalogue older than 6 h is synced again in the background, never while a stream plays', async () => {
-  const H = 3600000, workers = [], toasts = [];
-  function Worker(src) { this.src = src; this.sent = []; this.terminated = false; workers.push(this); }
-  Worker.prototype.postMessage = function (m) { this.sent.push(m); };
-  Worker.prototype.terminate = function () { this.terminated = true; };
-  const KP = load(['sys-boot.js'], { Worker });
-  let meta = { at: Date.now() - 5 * H, counts: { vod: 100, series: 10 }, langs: ['fr', 'en'] }, state = 'idle';
-  KP.app = { load: (k) => (k === 'account' ? { server: 'http://s', user: 'u', pass: 'p' } : null), settings: () => ({}), liveCountries: () => ['France', 'Belgique'], toast: (m, o) => toasts.push([m, o.title]) };
-  KP.db = { getMeta: () => Promise.resolve(meta) };
-  KP.player = { state: () => state };
-  assert.equal(await KP.sys.freshen(), false, '5 h old: still fresh');
-  meta.at = Date.now() - 7 * H;
-  state = 'playing';
-  assert.equal(await KP.sys.freshen(), false, 'a stream plays');
-  state = 'idle';
-  assert.equal(await KP.sys.freshen(), true);
-  assert.equal(await KP.sys.freshen(), false, 'one download at a time');
-  assert.equal(workers.length, 1);
-  assert.deepEqual(plain(workers[0].sent[0].langs), ['fr', 'en'], 'the languages of the last sync');
-  assert.deepEqual(plain(workers[0].sent[0].countries), ['France', 'Belgique'], 'the countries of the settings');
-  workers[0].onmessage({ data: { type: 'progress' } });
-  assert.equal(workers[0].terminated, false);
-  workers[0].onmessage({ data: { type: 'done', counts: { vod: 102, series: 10 } } });
-  assert.equal(workers[0].terminated, true);
-  assert.deepEqual(toasts, [['2 nouveaux films', 'Catalogue mis à jour']]);
-  assert.equal(await KP.sys.freshen(), true, 'the next one may start once the first is over');
-});

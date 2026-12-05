@@ -31,6 +31,7 @@ KP.icons = (function () {
     live: ico('<rect x="3" y="7.5" width="18" height="12" rx="2.5"></rect><path d="M8.5 3.5 12 7l3.5-3.5"></path>'),
     films: ico('<rect x="4" y="4" width="16" height="16" rx="2.5"></rect><path d="M8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"></path>'),
     series: ico('<rect x="3" y="9" width="18" height="11" rx="2.5"></rect><path d="M6.5 6h11M9.5 3h5"></path>'),
+    sync: ico('<path d="M19.5 12a7.5 7.5 0 0 1-13 5.1M4.5 12a7.5 7.5 0 0 1 13-5.1"></path><path d="M17.8 3.2v3.9h-3.9M6.2 20.8v-3.9h3.9"></path>'),
     settings: ico('<path d="M4 8h9M19 8h1M4 16h1M11 16h9"></path><circle cx="16" cy="8" r="2.5"></circle><circle cx="8" cy="16" r="2.5"></circle>')
   };
 })();

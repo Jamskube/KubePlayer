@@ -85,7 +85,7 @@ KP.screens.sync = function (arg) {
   el.className = 'scr syncing';
   el.innerHTML =
     '<div class="halo1" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
-    '<section class="head glass"><span class="c3 step">Première configuration · étape 3 sur 3</span>' +
+    '<section class="head glass"><span class="c3 step">' + (arg.again ? 'Retour : annuler, le catalogue actuel est gardé' : 'Première configuration · étape 3 sur 3') + '</span>' +
     '<h1>Synchronisation du catalogue</h1>' +
     '<p class="c2 what">Connexion…</p>' +
     '<span class="kp-prog bar"><i></i></span>' +

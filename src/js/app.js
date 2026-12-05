@@ -149,6 +149,8 @@ KP.app = (function () {
     { id: 'live', label: 'Direct', icon: 'live', go: function () { section('live'); } },
     { id: 'vod', label: 'Films', icon: 'films', scr: 'catalog', go: function () { section('catalog', { type: 'vod' }); } },
     { id: 'series', label: 'Séries', icon: 'series', scr: 'catalog', go: function () { section('catalog', { type: 'series' }); } },
+    // The whole catalogue again, new films and their posters included, with the languages and countries of Réglages.
+    { id: 'sync', label: 'Synchroniser', icon: 'sync', go: function () { push('sync', { langs: settings().langs || ['fr'], again: true }); } },
     { id: 'settings', label: 'Réglages', icon: 'settings', go: function () { push('settings'); } }
   ];
   // Copy of the app.css rail rules (.rail padding and gap, .ri height, Réglages margin). The puck is placed
@@ -320,7 +322,7 @@ KP.app = (function () {
     document.addEventListener('keyup', onKeyUp);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) KP.player.suspend();
-      else { KP.player.restore(); if (KP.sys) KP.sys.freshen(); }
+      else KP.player.restore();
     });
     var a = load('account');
     // The hooks run even when the first screen throws; that error still reaches the error log.
