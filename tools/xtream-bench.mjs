@@ -5,9 +5,10 @@
 // The provider allows one connection: a stream is opened only while the account shows none active, one at a time.
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { readAccount, redactor } from './xtream-probe.mjs';
 
-const CHANNELS = ['TF1', 'FRANCE 2', 'M6', 'BFM TV', 'CANAL+'];
+const CHANNELS = ['TF1', 'FRANCE 2', 'M6', 'BFM TV', 'CANAL+', 'RTL TVI', 'LA UNE'];
 // Variants left out when a plain one exists: they say more about the variant than the server.
 const QUALITY_ONLY = /^( (HD|FHD|UHD|4K|8K|SD|RAW|HEVC|H265|VIP|60FPS|FR|LIVE))*$/;
 const VARIANT = /(^| )(4K|UHD|8K|HEVC|H265|FHD|RAW|60FPS|BACKUP|SD|PLUS 1|\+1)( |$)/;
@@ -54,10 +55,10 @@ async function api(acc, params) {
 }
 
 async function waitIdle(acc, ms) {
-  for (const end = Date.now() + ms; ;) {
+  for (const t0 = Date.now(), end = t0 + ms; ;) {
     const a = await api(acc, {}).catch(() => null);
     const n = a ? Number(a.json && a.json.user_info && a.json.user_info.active_cons) : 1;
-    if (!n) return true;
+    if (!n) return Date.now() - t0 + 1;
     if (Date.now() > end) return false;
     await sleep(1500);
   }
@@ -66,7 +67,7 @@ async function waitIdle(acc, ms) {
 // Reads a stream for `secs`: time to first byte, speed, and for live the stalls a player buffering START_S would have.
 async function stream(url, secs, live) {
   const ctl = new AbortController(), t0 = performance.now(), clock = pcrClock();
-  const out = { statut: 0, premierOctetMs: null, mbps: 0, demarrageMs: null, coupures: 0, secondesCoupees: 0, reserveMinS: null, silenceMaxMs: 0 };
+  const out = { dureeS: secs, statut: 0, premierOctetMs: null, mbps: 0, demarrageMs: null, coupures: 0, secondesCoupees: 0, reserveMinS: null, silenceMaxMs: 0 };
   const sec = () => (performance.now() - t0) / 1000;
   // The player: started once START_S is buffered; pos is the media time shown, frozen while stalled.
   let bytes = 0, media = 0, started = false, playing = false, pos = 0, lastT = 0, stallFrom = 0, lastByte = null;
@@ -122,8 +123,8 @@ async function stream(url, secs, live) {
 }
 
 function pickChannels(cats, list) {
-  const france = new Set(cats.filter((c) => /(^|[^A-Z])(FR|FRANCE)([^A-Z]|$)/.test(String(c.category_name).toUpperCase())).map((c) => String(c.category_id)));
-  const fr = list.filter((c) => france.has(String(c.category_id)) || /^\s*\|?\s*FR\s*[|:\-★✪◉❖]/i.test(c.name));
+  const france = new Set(cats.filter((c) => /(^|[^A-Z])(FR|FRANCE|BE|BELGIQUE|BELGIUM)([^A-Z]|$)/.test(String(c.category_name).toUpperCase())).map((c) => String(c.category_id)));
+  const fr = list.filter((c) => france.has(String(c.category_id)) || /^\s*\|?\s*(FR|BE)\s*[|:\-★✪◉❖]/i.test(c.name));
   return CHANNELS.map((want) => {
     // The channel itself, not « TF1 Séries Films » nor a Canadian « Canal+ » feed: after its name, quality words only.
     const hits = fr.filter((c) => { const n = plainName(c.name); return n === want || (n.startsWith(want + ' ') && QUALITY_ONLY.test(n.slice(want.length))); });
@@ -131,14 +132,21 @@ function pickChannels(cats, list) {
   }).filter(Boolean);
 }
 
-async function bench(acc, secs, say) {
+// step({ phase, i, n }) follows the progress: 'api', 'chaine', 'zapping', 'film'.
+export async function bench(acc, secs, say = () => {}, step = () => {}) {
   const res = { date: new Date().toISOString(), api: {}, chaines: [], films: [] };
   const auth = [];
   // A server that sometimes does not answer is a finding, not a stop: failures are counted.
-  for (let i = 0; i < 5; i++) auth.push(await api(acc, {}).catch(() => ({ ms: 30000, echec: true })));
+  step({ phase: 'api' });
+  for (let i = 0; i < 5; i++) auth.push(await api(acc, {}).catch((e) => ({ ms: 30000, echec: true, code: String(e.cause && e.cause.code || e.name) })));
   const ok = auth.find((a) => a.json && a.json.user_info), info = ok && ok.json.user_info;
   res.api.echecs = auth.filter((a) => a.echec || a.status >= 500).length;
-  if (!info || Number(info.auth) !== 1) { res.refus = `authentification refusée ou sans réponse (${res.api.echecs} échecs sur 5)`; return res; }
+  if (!info) {
+    // A reset on every request: the panel lets only TV boxes in (one panel did, 2026-12-05).
+    res.refus = auth.every((a) => a.code === 'ECONNRESET') ? 'pc' : auth.some((a) => a.status === 401 || a.status === 403) ? 'identifiants' : 'muet';
+    return res;
+  }
+  if (Number(info.auth) !== 1) { res.refus = 'identifiants'; return res; }
   res.api.authentificationMs = median(auth.filter((a) => !a.echec).map((a) => a.ms));
   res.compte = { statut: info.status, connexionsMax: info.max_connections, expire: info.exp_date ? new Date(info.exp_date * 1000).toISOString().slice(0, 10) : '' };
   say(`Réponse du serveur : ${res.api.authentificationMs} ms (médiane) · sans réponse : ${res.api.echecs} sur 5`);
@@ -156,15 +164,35 @@ async function bench(acc, secs, say) {
   res.api.ficheFilmMs = infos;
   say(`Ouverture d'une fiche : ${infos.map((ms) => (ms / 1000).toFixed(1) + ' s').join(', ')} · liste des chaînes : ${(ls.ms / 1000).toFixed(1)} s`);
 
-  if (!(await waitIdle(acc, 0))) { res.refus = 'une connexion est déjà ouverte sur ce compte (quelqu’un regarde) : flux non testés'; return res; }
+  if (!(await waitIdle(acc, 0))) { res.refus = 'occupe'; return res; }
   const base = `${acc.server}`, u = encodeURIComponent(acc.user), p = encodeURIComponent(acc.pass);
-  for (const c of pickChannels(Array.isArray(lc.json) ? lc.json : [], Array.isArray(ls.json) ? ls.json : [])) {
-    const m = { nom: plainName(c.name), ...(await stream(`${base}/live/${u}/${p}/${c.stream_id}.ts`, secs, true)) };
+  const picked = pickChannels(Array.isArray(lc.json) ? lc.json : [], Array.isArray(ls.json) ? ls.json : []);
+  if (!picked.length) res.refus = 'sans-chaines';
+  const liveUrl = (c) => `${base}/live/${u}/${p}/${c.stream_id}.ts`;
+  for (const [i, c] of picked.entries()) {
+    step({ phase: 'chaine', i, n: picked.length });
+    const m = { nom: plainName(c.name), ...(await stream(liveUrl(c), secs, true)) };
     res.chaines.push(m);
     say(`  ${m.nom.padEnd(22)} démarrage ${m.demarrageMs == null ? '—' : (m.demarrageMs / 1000).toFixed(1) + ' s'} · coupures ${m.coupures} (${m.secondesCoupees} s) · silence max ${(m.silenceMaxMs / 1000).toFixed(1)} s · réserve min ${m.reserveMinS == null ? '—' : m.reserveMinS + ' s'} · chaîne ${m.mbps} Mb/s${m.erreur ? ' · ' + m.erreur : ''}${m.statut && m.statut !== 200 ? ' · HTTP ' + m.statut : ''}`);
-    if (!(await waitIdle(acc, 20000))) { res.refus = 'le serveur garde la connexion ouverte après la fermeture du flux'; break; }
+    m.liberationMs = (await waitIdle(acc, 30000)) || null;
+    if (!m.liberationMs) break;
   }
-  for (const f of films.slice(0, 2)) {
+  // Zapping as with the remote: each channel opened as soon as the previous one closes, without waiting for the
+  // account to be free again. The first one only opens the series.
+  const zap = picked.filter((c, i) => res.chaines[i] && res.chaines[i].demarrageMs != null).slice(0, 3);
+  if (zap.length >= 2) {
+    const seq = zap.concat([zap[0]]);
+    res.zapping = [];
+    for (const [i, c] of seq.entries()) {
+      step({ phase: 'zapping', i, n: seq.length });
+      const m = await stream(liveUrl(c), 4, true);
+      if (i > 0) res.zapping.push({ statut: m.statut, demarrageMs: m.demarrageMs });
+    }
+    say('  Zapping : ' + res.zapping.map((z) => (z.demarrageMs == null ? 'refusé (HTTP ' + z.statut + ')' : (z.demarrageMs / 1000).toFixed(1) + ' s')).join(', '));
+    await waitIdle(acc, 30000);
+  }
+  for (const [i, f] of films.slice(0, 2).entries()) {
+    step({ phase: 'film', i, n: Math.min(2, films.length) });
     const m = { nom: plainName(f.name).slice(0, 30), ...(await stream(`${base}/movie/${u}/${p}/${f.stream_id}.${f.container_extension}`, Math.min(secs, 15), false)) };
     res.films.push(m);
     say(`  Film ${m.nom.padEnd(30)} premier octet ${m.premierOctetMs == null ? '—' : m.premierOctetMs + ' ms'} · ${m.mbps} Mb/s${m.erreur ? ' · ' + m.erreur : ''}${m.statut && m.statut !== 200 && m.statut !== 206 ? ' · HTTP ' + m.statut : ''}`);
@@ -173,6 +201,7 @@ async function bench(acc, secs, say) {
   return res;
 }
 
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
 const file = process.argv[2];
 if (!file) { console.error('Usage : node tools/xtream-bench.mjs <compte.txt> [secondes par flux]'); process.exit(1); }
 const acc = readAccount(fs.readFileSync(path.resolve(file), 'utf8'));
@@ -188,4 +217,5 @@ try {
 } catch (e) {
   console.error(redact(e.stack || e));
   process.exit(1);
+}
 }
