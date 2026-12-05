@@ -154,16 +154,33 @@ test('home rows: one card per work, by TMDB id or by title and year', () => {
   assert.deepEqual(plain(acc.result().top.map((x) => x.id)), [3, 1, 5]);
 });
 
-test('TMDB id map: versions grouped, untagged rows left out; the first synced language wins', () => {
+test('TMDB id map: versions grouped, a row without id filed by title; the first synced language wins', () => {
   const { C } = lib();
   const map = C.buildMap([['fr - holes', 1, 'a', 77], ['en - holes', 2, 'b', 77], ['no id', 3, 'a']]);
   assert.equal(map[77].length, 2);
-  assert.equal(Object.keys(map).length, 1);
+  assert.deepEqual(Object.keys(map).sort(), ['77', 't:no id|']);
   assert.equal(C.versionLang(map[77][1]), 'en');
   assert.equal(C.pickVersion(map[77], ['en', 'fr']).id, 2);
   assert.equal(C.pickVersion(map[77], ['de']).id, 1, 'no match: the first version');
   assert.equal(C.pickVersion(map[77], null).id, 1);
   assert.equal(C.nextVersion([{ v: { id: 1 } }, { v: { id: 2 } }], 2).v.id, 1);
+});
+
+// The second and third panels (2026-12-05) give no TMDB id in their lists: works are found by title and year.
+test('a catalogue without TMDB ids: works found by French or original title, year within one, versions grouped', () => {
+  const { C, KP } = lib();
+  const index = [
+    'FR - Avengers : Endgame - 2019 [4K]', 'EN ★ Avengers: Endgame - 2019 [FHD]', 'FR - Le Territoire des loups - 2012',
+    'FR ★ Naruto', 'FR - Spider-Man (2002)'
+  ].map((name, i) => [KP.search.normalize(name), i + 1, 'c']);
+  const map = C.buildMap(index);
+  const ids = (w) => plain((C.versionsOf(map, w) || []).map((v) => v.id));
+  assert.deepEqual(ids({ tmdb: 299534, title: 'Avengers : Endgame', original: 'Avengers: Endgame', year: '2019' }), [1, 2]);
+  assert.deepEqual(ids({ tmdb: 75174, title: 'Le Territoire des loups', original: 'The Grey', year: '2011' }), [3], 'year one off');
+  assert.deepEqual(ids({ tmdb: 1, title: 'Wolf Land', original: 'The Grey', year: '2012' }), [], 'neither title matches');
+  assert.deepEqual(ids({ tmdb: 46260, title: 'Naruto', original: 'ナルト', year: '2002' }), [4], 'a series name without year');
+  assert.deepEqual(ids({ tmdb: 557, title: 'Spider-Man', original: 'Spider-Man', year: '2004' }), [], 'two years off: another film');
+  assert.deepEqual(plain(C.inCatalog([{ tmdb: 299534, title: 'Avengers : Endgame', year: '2019' }], map, 0)).map((x) => x.versions.length), [2]);
 });
 
 test('similar and saga titles kept to the catalogue, once each, without the title itself', () => {

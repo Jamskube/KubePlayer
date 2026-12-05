@@ -77,7 +77,7 @@ KP.screens.discover = function () {
       function cards(ranked, n) {
         var out = [];
         for (var i = 0; i < ranked.length && out.length < n; i++) {
-          var x = ranked[i], vs = (maps[x.type][x.w.tmdb] || []).filter(function (v) { return ok(x.type, v.id, v.cat); });
+          var x = ranked[i], vs = (C.versionsOf(maps[x.type], x.w) || []).filter(function (v) { return ok(x.type, v.id, v.cat); });
           if (vs.length) out.push(workCard(x.type, x.w, C.pickVersion(vs, ctx.langs), why(x.by)));
         }
         return out;

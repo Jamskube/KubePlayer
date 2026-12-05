@@ -421,11 +421,35 @@ KP.catlib = (function () {
 
   // TMDB id → [{ id, cat, n }] (every version of a work in the synced catalogue, server order; n is the
   // normalised name). Rebuilt when a sync changes meta.at; the promise is memoised.
+  // Panels whose lists carry no TMDB id (two of the three tried on 2026-12-05): a row without one is filed under its
+  // title and year instead, so the TMDB works of an actor, a saga or Découvrir still find it.
+  // ponytail: exact title after normalisation, year within one; a title translated otherwise than TMDB's French or
+  // original one is missed. Index rows hold the normalised (lower-case) name: raised again for fmt's prefix rules.
   var mapMemo = {};
+  function titleKey(title, year) {
+    var t = KP.search.normalize(title).replace(/[^a-z0-9]+/g, ' ').trim();
+    return t ? 't:' + t + '|' + (year || '') : '';
+  }
+  function nameKey(name) { var t = KP.fmt.title(String(name).toUpperCase()); return titleKey(t.title, t.year); }
   function buildMap(index) {
     var map = {};
-    index.forEach(function (r) { if (r[3]) (map[r[3]] || (map[r[3]] = [])).push({ id: r[1], cat: r[2], n: r[0] }); });
+    index.forEach(function (r) {
+      var k = r[3] || nameKey(r[0]);
+      if (k) (map[k] || (map[k] = [])).push({ id: r[1], cat: r[2], n: r[0] });
+    });
     return map;
+  }
+  // The catalogue versions of a TMDB work { tmdb, title, original, year }: by id, else by title and year; null when absent.
+  function versionsOf(map, w) {
+    if (map[w.tmdb]) return map[w.tmdb];
+    var y = Number(w.year) || 0, years = y ? [y, y - 1, y + 1, ''] : [''], names = [w.title, w.original];
+    for (var i = 0; i < names.length; i++) {
+      for (var j = 0; names[i] && j < years.length; j++) {
+        var hit = map[titleKey(names[i], years[j])];
+        if (hit) return hit;
+      }
+    }
+    return null;
   }
   function tmdbMap(type) {
     return KP.db.getMeta().then(function (m) {
@@ -445,9 +469,10 @@ KP.catlib = (function () {
   // The catalogue versions of a title (same TMDB id, FR-16) as [{ v, label }], current one included; [] when alone.
   // label: the language from the title prefix, else the category's name.
   function versions(type, it) {
-    if (!it.tmdb) return Promise.resolve([]);
+    var key = it.tmdb || nameKey(KP.search.normalize(it.name));
+    if (!key) return Promise.resolve([]);
     return Promise.all([tmdbMap(type), KP.db.getCats(type)]).then(function (r) {
-      var vs = r[0][it.tmdb] || [], names = {};
+      var vs = r[0][key] || [], names = {};
       if (vs.length < 2) return [];
       r[1].forEach(function (c) { names[c.id] = c.name; });
       return vs.map(function (v) { var l = versionLang(v); return { v: v, label: l ? KP.lang.label(l) : names[v.cat] || 'Autre' }; });
@@ -470,9 +495,10 @@ KP.catlib = (function () {
   function inCatalog(works, map, selfId) {
     var seen = {};
     return works.map(function (w) {
-      if (!map[w.tmdb] || String(w.tmdb) === String(selfId) || seen[w.tmdb]) return null;
+      var vs = versionsOf(map, w);
+      if (!vs || String(w.tmdb) === String(selfId) || seen[w.tmdb]) return null;
       seen[w.tmdb] = true;
-      return { w: w, versions: map[w.tmdb] };
+      return { w: w, versions: vs };
     }).filter(Boolean);
   }
 
@@ -519,7 +545,7 @@ KP.catlib = (function () {
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
-    buildMap: buildMap, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
+    buildMap: buildMap, versionsOf: versionsOf, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, nextVersion: nextVersion, switchVersion: switchVersion, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();

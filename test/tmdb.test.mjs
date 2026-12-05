@@ -89,7 +89,7 @@ test('details: vote, rating, saga and recommendations in one request; /similar o
   assert.deepEqual(d.similar.map((w) => w.tmdb), [8]);
   assert.ok(asked[0].includes('append_to_response=release_dates,recommendations'));
   const d6 = plain(await KP.tmdb.details('vod', 6));
-  assert.deepEqual(d6.similar, [{ tmdb: 9, title: 'Rec', year: '', poster: 'https://image.tmdb.org/t/p/w185/r.jpg', vote: 7.1 }]);
+  assert.deepEqual(d6.similar, [{ tmdb: 9, title: 'Rec', original: '', year: '', poster: 'https://image.tmdb.org/t/p/w185/r.jpg', vote: 7.1 }]);
   assert.equal(asked.filter((u) => u.includes('/movie/6/similar')).length, 0);
   assert.deepEqual(plain(await KP.tmdb.collection(3)).parts.map((p) => p.tmdb), [1, 2, 4], 'release order, undated last');
 });

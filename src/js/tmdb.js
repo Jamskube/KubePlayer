@@ -71,7 +71,7 @@ KP.tmdb = (function () {
         var kind = c.media_type === 'tv' ? 'series' : 'vod', k = kind + c.id;
         if (seen[k]) return;
         seen[k] = true;
-        works.push({ kind: kind, tmdb: c.id, title: c.title || c.name || '', year: String(c.release_date || c.first_air_date || '').slice(0, 4) });
+        works.push({ kind: kind, tmdb: c.id, title: c.title || c.name || '', original: c.original_title || c.original_name || '', year: String(c.release_date || c.first_air_date || '').slice(0, 4) });
       });
       works.sort(function (a, b) { return (b.year || '0') < (a.year || '0') ? -1 : (b.year || '0') > (a.year || '0') ? 1 : 0; });
       return { name: (j && j.name) || '', photo: img(j && j.profile_path, 'w342'), works: works };
@@ -109,7 +109,7 @@ KP.tmdb = (function () {
 
   function works(list) {
     return (list || []).map(function (r) {
-      return { tmdb: r.id, title: r.title || r.name || '', year: String(r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path), vote: Number(r.vote_average) || 0 };
+      return { tmdb: r.id, title: r.title || r.name || '', original: r.original_title || r.original_name || '', year: String(r.release_date || r.first_air_date || '').slice(0, 4), poster: img(r.poster_path), vote: Number(r.vote_average) || 0 };
     });
   }
 
