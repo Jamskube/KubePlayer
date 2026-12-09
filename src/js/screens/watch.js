@@ -24,7 +24,7 @@ KP.screens.watch = function (arg) {
   var el = document.createElement('div');
   el.className = 'scr watch' + (live ? ' is-live' : '');
   el.innerHTML =
-    '<div class="wait c2" hidden>Chargement…</div>' +
+    '<div class="wait" hidden></div>' +
     '<div class="osd"><div class="shade top"></div><div class="shade bot"></div>' +
     '<div class="whead"><span class="c2 kick"></span><h1 class="ttl"></h1></div><div class="clock glass-video"></div>' +
     (live
@@ -69,7 +69,15 @@ KP.screens.watch = function (arg) {
   var osGen = 0, keptAudio = null, lost = false;
   // Over the black of a reconnection. Not « n/6 »: the owner read the count as repeated failures, while the
   // provider was only holding the cut connection for about 20 s (journal of 2026-11-26, 22:25).
-  var CUT_TEXT = 'Le flux a été coupé. La lecture reprend toute seule, il n’y a rien à faire…';
+  var CUT_TEXT = 'Le flux a été coupé. La lecture reprend toute seule, il n’y a rien à faire.';
+  // The waiting message: a title and, under it, an optional sentence. The title is under the shimmer (glass.css
+  // .kp-shim, its text written twice) while something is under way; still: nothing is being tried right now.
+  function say(title, sub, still) {
+    var t = esc(title);
+    wait.innerHTML = '<span class="wait-t' + (still ? '">' + t : ' kp-shim">' + t + '<span class="kp-shim-w" aria-hidden="true"><span class="kp-shim-h">' + t + '</span></span>') + '</span>' +
+      (sub ? '<span class="wait-s">' + esc(sub) + '</span>' : '');
+  }
+  say('Chargement');
   var simklOn = !!(S.simklClient && S.simklToken) && !live && !replay;
 
   function fitKey() { return arg.kind === 'episode' ? 'series:' + arg.seriesId : (replay ? 'live' : arg.kind) + ':' + arg.id; }
@@ -205,7 +213,7 @@ KP.screens.watch = function (arg) {
   }
   // Every new stream: the loading label again, and the audio language applied again at its first frame.
   function opening() {
-    wait.textContent = 'Chargement…';
+    say('Chargement');
     langDone = false;
     lost = false;
   }
@@ -934,7 +942,7 @@ KP.screens.watch = function (arg) {
     if (chanPick) { if (!chanPick.key(act)) chanPick = null; return true; }
     if (!ask.hidden) { stillHere(); return true; }
     if (act === 'stop') { A.back(); return true; }
-    if (lost && act === 'enter') { wait.textContent = 'Nouvel essai…'; P.retry(); return true; }
+    if (lost && act === 'enter') { say('Nouvel essai'); P.retry(); return true; }
     // The card answers OK; any other key dismisses it and, while the episode still plays, acts as usual.
     if (upState === 'on') {
       if (act === 'enter') { playEpisode(nextEp); return true; }
@@ -1076,7 +1084,7 @@ KP.screens.watch = function (arg) {
         if (s === 'playing') {
           // A cursor still waiting for its seek (barStep) stays where the owner put it.
           if (!sTimer) target = -1;
-          wait.textContent = 'Chargement…';
+          say('Chargement');
           P.subtitles(subsOn);
           firstFrame();
           if (live) recordSoon();
@@ -1093,10 +1101,11 @@ KP.screens.watch = function (arg) {
         langDone = false;
         // Tries spent, or the TV off its network: the stream is still asked for, and OK asks at once.
         lost = r.slow || r.offline;
-        wait.textContent = r.offline ? 'Le téléviseur n’est plus relié au réseau. La lecture reprendra dès son retour.' :
-          r.slow ? 'Le flux ne répond pas. Nouvel essai toutes les 30 secondes · OK : réessayer · Retour : quitter' :
-          // Reopened by the player on the way back from a long pause: nothing was cut under the viewer's eyes.
-          r.resumed ? 'Chargement…' : CUT_TEXT;
+        if (r.offline) say('Hors réseau', 'Le téléviseur n’est plus relié au réseau. La lecture reprendra dès son retour.', true);
+        else if (r.slow) say('Le flux ne répond pas', 'Nouvel essai toutes les 30 secondes · OK : réessayer · Retour : quitter', true);
+        // Reopened by the player on the way back from a long pause: nothing was cut under the viewer's eyes.
+        else if (r.resumed) say('Chargement');
+        else say('Reconnexion', CUT_TEXT);
         wait.hidden = false;
       }));
       offs.push(P.on('suspend', saveResume));

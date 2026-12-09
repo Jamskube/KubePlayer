@@ -344,7 +344,15 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 
 /* Lecteur (maquettes Lecteur, LecteurOptions) */
 .watch{background:transparent}
-.wait{position:absolute;top:500px;left:0;width:1920px;text-align:center;font-size:28px}
+/* The waiting message (watch.js say()): a title, under the shimmer while something is under way, and a sentence.
+   The still dark cloud behind keeps them readable over a bright frozen picture; pure black, so it does not show
+   over the black of a stream that has not started. */
+.wait{position:absolute;top:500px;left:0;width:1920px;text-align:center;animation:kp-wait var(--t-mid) var(--ease)}
+.wait::before{content:'';position:absolute;top:-280px;left:260px;width:1400px;height:640px;background:radial-gradient(closest-side,rgba(0,0,0,.78) 0%,rgba(0,0,0,.56) 45%,rgba(0,0,0,0) 100%)}
+.wait-t{position:relative;font-size:32px;line-height:40px;font-weight:500;letter-spacing:-.01em;color:#f6f6fa;white-space:nowrap}
+.wait-t.kp-shim{color:rgba(246,246,250,.34)}
+.wait-s{position:relative;display:block;margin:8px auto 0;max-width:980px;font-size:24px;line-height:32px;color:#c4c6d0}
+@keyframes kp-wait{from{opacity:0}to{opacity:1}}
 .subs{transition:transform .25s cubic-bezier(.2,0,0,1);position:absolute;left:160px;bottom:120px;width:1600px;text-align:center;white-space:pre-line;font-size:44px;line-height:56px;font-weight:500;color:#fff;text-shadow:0 0 6px #000,0 2px 4px #000,0 0 2px #000}
 .osd{position:absolute;top:0;left:0;width:1920px;height:1080px;opacity:0;transition:opacity .25s cubic-bezier(.2,0,0,1)}
 .osd.on{opacity:1}

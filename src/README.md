@@ -12,7 +12,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `img/logo.png` | The logo on its own (silver ribbon around a play, transparent, 156×156 for 52 px at up to 3x); the login screen shows it. Rendered from `docs/design/logo-relief-transparent.svg` |
 | `img/avatars/` | Profile pictures to pick from (256×256 JPEG); see its README |
 | `css/app.css` | Style E from `docs/design/maquettes`, 1920×1080, within the Tizen 6.5 CSS floor |
-| `css/glass.css` | Liquid Glass foundation, loaded right after `app.css`: motion tokens, `.glass` / `.glass-video` / `.glass-menu`, notification toast, rail puck, screen enter, and the `.kp-*` controls (switch, segments, progress, slider, skeleton, empty state, marquee, hold, PIN slots, live dot, sheen, scroll edge) |
+| `css/glass.css` | Liquid Glass foundation, loaded right after `app.css`: motion tokens, `.glass` / `.glass-video` / `.glass-menu`, notification toast, rail puck, screen enter, and the `.kp-*` controls (switch, segments, progress, slider, skeleton, shimmer, empty state, marquee, hold, PIN slots, live dot, sheen, scroll edge) |
 | `css/player.css`, `css/live.css`, `css/catalog.css`, `css/system.css` | Styles of each area added in the parity sprint (`docs/sprints/orchestration-parity.md`); they may override `app.css` |
 | `css/replay.css` | Styles of the Replay screen (`rp-` classes) |
 | `css/synopsis.css` | Cut synopsis and episode summary as focus stops, the whole-text window (`sread-` classes) |
