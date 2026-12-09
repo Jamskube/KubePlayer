@@ -297,23 +297,37 @@ KP.sync = (function () {
 
   // langs: language codes to keep ('' = not stated), downloaded category by category; null downloads everything.
   // countries: names of the countries whose channels are kept (names.js); null keeps live by language.
-  function run(account, env, langs, countries) {
+  // types: the types to download again ('vod', 'series', 'live'), the others keeping what the last sync stored, in the
+  // languages of that sync so the catalogue stays in one set of languages; null, or no catalogue yet, downloads the three.
+  function run(account, env, langs, countries, types) {
     env = defaults(env);
     langs = Array.isArray(langs) ? langs : null;
     countries = Array.isArray(countries) ? countries : null;
-    var acc, info, groups = [];
+    var acc, info, groups = [], todo = TYPES, old = null;
 
-    return authenticate(env, account).then(function (a) {
+    return Promise.resolve(Array.isArray(types) ? env.db.getMeta() : null).catch(function () { return null; }).then(function (m) {
+      var part = m && m.counts ? TYPES.filter(function (t) { return types.indexOf(t.type) >= 0; }) : [];
+      if (part.length && part.length < TYPES.length) {
+        old = m;
+        todo = part;
+        langs = Array.isArray(m.langs) ? m.langs : null;
+      }
+      return authenticate(env, account);
+    }).then(function (a) {
       acc = a.account;
       info = a.info;
       var chain = Promise.resolve();
-      TYPES.forEach(function (t, i) {
+      todo.forEach(function (t, i) {
         chain = chain.then(function () { return syncType(env, acc, t, 2 * i + 1, langs, countries); }).then(function (g) { groups[i] = g; });
       });
       return chain;
     }).then(function () {
       var counts = {}, cats = {}, index = {}, items = {};
-      TYPES.forEach(function (t, i) {
+      if (old) {
+        Object.keys(old.counts).forEach(function (k) { counts[k] = old.counts[k]; });
+        if (todo[0].type !== 'live') countries = old.countries || null;
+      }
+      todo.forEach(function (t, i) {
         var g = groups[i];
         counts[t.type] = g.count;
         cats[t.type] = g.cats;
@@ -327,8 +341,12 @@ KP.sync = (function () {
         items: items,
         index: index
       };
-      return Promise.resolve(env.db.writeCatalog(catalog)).catch(function () {
-        throw fail('storage', 'enregistrement du catalogue impossible sur le téléviseur');
+      if (old) catalog.types = todo.map(function (t) { return t.type; });
+      return Promise.resolve(env.db.writeCatalog(catalog)).catch(function (e) {
+        // Refused even with the old catalogue cleared (db.js): only a smaller one will fit.
+        throw fail('storage', e && e.name === 'QuotaExceededError'
+          ? 'catalogue trop volumineux pour la place que le téléviseur accorde à l\'application : choisissez moins de langues'
+          : 'enregistrement du catalogue impossible sur le téléviseur');
       }).then(function () {
         // Cleanup only: a failure leaves a few orphans until the next sync, never a broken catalog.
         return Promise.resolve(env.db.pruneOrphans()).catch(function () {});
@@ -380,6 +398,6 @@ if (typeof importScripts === 'function') {
     var d = e.data || {};
     if (!d.account) return;
     if (d.ask === 'langs') KP.sync.languages(d.account);
-    else KP.sync.run(d.account, null, d.langs, d.countries);
+    else KP.sync.run(d.account, null, d.langs, d.countries, d.types);
   };
 }

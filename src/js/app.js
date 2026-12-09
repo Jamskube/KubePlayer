@@ -158,8 +158,13 @@ KP.app = (function () {
     { id: 'live', label: 'Direct', icon: 'live', go: function () { section('live'); } },
     { id: 'vod', label: 'Films', icon: 'films', scr: 'catalog', go: function () { section('catalog', { type: 'vod' }); } },
     { id: 'series', label: 'Séries', icon: 'series', scr: 'catalog', go: function () { section('catalog', { type: 'series' }); } },
-    // The whole catalogue again, new films and their posters included, with the languages and countries of Réglages.
-    { id: 'sync', label: 'Synchroniser', icon: 'sync', go: function () { push('sync', { langs: settings().langs || ['fr'], again: true }); } },
+    // The whole catalogue again, new films and their posters included, with the languages and countries of Réglages;
+    // or the films or the series alone, the rest of the catalogue staying as it is (the owner's ask, 2026-12-09).
+    { id: 'sync', label: 'Synchroniser', icon: 'sync', go: function () {
+      ask('Que synchroniser ?', 'Tout reprend aussi les chaînes. Films ou Séries seuls : plus rapide, le reste du catalogue est gardé.', ['Tout', 'Films', 'Séries'], function (i) {
+        if (i >= 0) push('sync', { langs: settings().langs || ['fr'], again: true, types: [null, ['vod'], ['series']][i] });
+      });
+    } },
     { id: 'settings', label: 'Réglages', icon: 'settings', go: function () { push('settings'); } }
   ];
   // Copy of the app.css rail rules (.rail padding and gap, .ri height, Réglages margin). The puck is placed

@@ -16,12 +16,12 @@ async function withMock(opts, fn) {
 const MODULES = ['xtream.js', 'search.js', 'db.js', 'lang.js', 'names.js', 'genres.js', 'sync-worker.js'];
 
 // fetchHook(url) may return a Response to stand in for the panel's answer; wait(ms) stands in for the 429 pause.
-function runSync(account, langs, fetchHook, wait, countries) {
+function runSync(account, langs, fetchHook, wait, countries, types, meta) {
   const KP = load(MODULES);
   const posted = [], urls = [];
   const fetch = (u, o) => { urls.push(u); return (fetchHook && fetchHook(u)) || globalThis.fetch(u, o); };
-  const db = { writes: [], prunes: 0, writeCatalog(c) { this.writes.push(c); return Promise.resolve(); }, pruneOrphans() { this.prunes++; return Promise.resolve(0); } };
-  return KP.sync.run(account, { db, fetch, wait, post: (m) => posted.push(plain(m)) }, langs, countries).then((result) => ({ KP, posted, db, urls, result: plain(result) }));
+  const db = { writes: [], prunes: 0, getMeta() { return Promise.resolve(meta); }, writeCatalog(c) { this.writes.push(c); return Promise.resolve(); }, pruneOrphans() { this.prunes++; return Promise.resolve(0); } };
+  return KP.sync.run(account, { db, fetch, wait, post: (m) => posted.push(plain(m)) }, langs, countries, types).then((result) => ({ KP, posted, db, urls, result: plain(result) }));
 }
 
 const KINDS = [['live', 'liveCats', 'stream_id', 'get_live_streams'], ['vod', 'vodCats', 'stream_id', 'get_vod_streams'], ['series', 'seriesCats', 'series_id', 'get_series']];
@@ -249,6 +249,10 @@ test('a failed write is reported and not followed by a prune', async () => {
     const r = plain(await KP.sync.run({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { db, post() {} }));
     assert.equal(r.reason, 'storage');
     assert.equal(pruned, false);
+    db.writeCatalog = () => Promise.reject(Object.assign(new Error(''), { name: 'QuotaExceededError' }));
+    const q = plain(await KP.sync.run({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { db, post() {} }));
+    assert.match(q.message, /trop volumineux/, 'the quota refusal says what to do');
+    assert.doesNotMatch(r.message, /trop volumineux/);
   });
 });
 
@@ -291,6 +295,39 @@ test('live by country: one request for the list, channels kept by their category
     assert.deepEqual(c.index.live.map((r) => r[1]).sort((a, b) => a - b), [...new Set(want)].sort((a, b) => a - b), 'the languages (here EN only) play no part');
     assert.ok(want.some((id) => !country.get(ref.live.find((it) => KP.xtream.id(it.stream_id) === id).category_id)), 'some come by their name alone');
     assert.deepEqual(c.meta.countries, ['France']);
+  });
+});
+
+test('partial sync: films or series alone are downloaded, the rest of the stored catalogue is kept as counted', async () => {
+  await withMock({}, async (port) => {
+    const account = { server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' };
+    const old = { at: 1, counts: { live: 7, vod: 8, series: 9 }, langs: null, countries: ['France'] };
+    for (const [type, mine, others] of [['vod', /get_vod_/, /get_(live|series)/], ['series', /get_series/, /get_(live|vod)_/]]) {
+      const { posted, db, urls, result } = await runSync(account, ['en'], null, undefined, ['Belgique'], [type], old);
+      assert.equal(result.type, 'done', JSON.stringify(result));
+      assert.ok(urls.some((u) => mine.test(u)) && !urls.some((u) => others.test(u)), `${type}: no request for the other types`);
+      assert.deepEqual(posted.filter((m) => m.type === 'progress').map((m) => m.step), [1, 2]);
+      const c = plain(db.writes[0]);
+      assert.deepEqual(c.types, [type]);
+      assert.deepEqual(Object.keys(c.cats), [type]);
+      assert.deepEqual(c.meta.counts, { ...old.counts, [type]: SIZES[type] });
+      assert.equal(c.index[type].length, SIZES[type], 'the stored languages (all), not the ones passed');
+      assert.equal(c.meta.langs, null);
+      assert.deepEqual(c.meta.countries, ['France'], 'the channels were not synced: their countries stay the stored ones');
+      assert.ok(Object.keys(c.items).every((k) => k.startsWith(type + ':') || k.startsWith('byid:' + type + ':')));
+      assert.equal(db.prunes, 1);
+    }
+  });
+});
+
+test('partial sync asked with no catalogue stored, or for the three types: a full sync', async () => {
+  await withMock({ live: 5, vod: 5, series: 5 }, async (port) => {
+    const account = { server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' };
+    for (const [types, meta] of [[['vod'], undefined], [['live', 'vod', 'series'], { counts: { live: 1, vod: 1, series: 1 }, langs: ['zz'] }]]) {
+      const { db, result } = await runSync(account, null, null, undefined, undefined, types, meta);
+      assert.deepEqual(result.counts, { live: 5, vod: 5, series: 5 });
+      assert.equal(db.writes[0].types, undefined, 'the whole catalogue is replaced');
+    }
   });
 });
 

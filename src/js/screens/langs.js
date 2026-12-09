@@ -77,16 +77,18 @@ KP.screens.langs = function (arg) {
   };
 };
 
-// Step 3 of 3: the sync itself, with its progress (6 steps: categories then titles, for each type).
+// Step 3 of 3: the sync itself, with its progress (categories then titles, for each type: 6 steps for the three).
+// arg.types (the rail's « Films » or « Séries »): only these types are downloaded again.
 KP.screens.sync = function (arg) {
   'use strict';
   var A = KP.app;
+  var WORD = { live: 'chaînes', vod: 'films', series: 'séries' }, types = arg.types || ['live', 'vod', 'series'];
   var el = document.createElement('div');
   el.className = 'scr syncing';
   el.innerHTML =
     '<div class="halo1" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
     '<section class="head glass"><span class="c3 step">' + (arg.again ? 'Retour : annuler, le catalogue actuel est gardé' : 'Première configuration · étape 3 sur 3') + '</span>' +
-    '<h1>Synchronisation du catalogue</h1>' +
+    '<h1>Synchronisation ' + (arg.types ? 'des ' + types.map(function (t) { return WORD[t]; }).join(' et des ') : 'du catalogue') + '</h1>' +
     '<p class="c2 what">Connexion…</p>' +
     '<span class="kp-prog bar"><i></i></span>' +
     '<p class="c3 err" role="alert"></p>' +
@@ -107,15 +109,16 @@ KP.screens.sync = function (arg) {
       if (m.type === 'progress') {
         if (m.wait) { what.textContent = m.label + ', reprise dans ' + m.wait + ' s…'; return; }
         what.textContent = m.label + (m.parts ? ' · ' + m.part + ' sur ' + m.parts : '') + '…';
-        var done = (m.step - 1 + (m.parts ? m.part / m.parts : 0)) / 6;
-        KP.ui.prog(bar, done);
+        // Capped: with no catalogue to keep, the worker downloads the three types whatever was asked.
+        var done = (m.step - 1 + (m.parts ? m.part / m.parts : 0)) / (2 * types.length);
+        KP.ui.prog(bar, Math.min(1, done));
         return;
       }
       worker.terminate();
       worker = null;
       if (m.type === 'done') {
         A.setSetting('langs', arg.langs);
-        A.toast(m.counts.live + ' chaînes, ' + m.counts.vod + ' films, ' + m.counts.series + ' séries en ' + Math.round((Date.now() - t0) / 1000) + ' s');
+        A.toast(types.map(function (t) { return m.counts[t] + ' ' + WORD[t]; }).join(', ') + ' en ' + Math.round((Date.now() - t0) / 1000) + ' s');
         A.show('home');
         return;
       }
@@ -124,7 +127,7 @@ KP.screens.sync = function (arg) {
       retry.hidden = false;
       retry.classList.add('focus');
     };
-    worker.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, langs: arg.langs, countries: A.liveCountries() });
+    worker.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, langs: arg.langs, countries: A.liveCountries(), types: arg.types });
   }
 
   return {

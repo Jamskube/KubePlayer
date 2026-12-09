@@ -53,16 +53,39 @@ KP.db = (function () {
   // The profile's part of a store key, or null when the key belongs to another profile.
   function own(k, p) { return p ? (k.indexOf(p) === 0 ? k.slice(p.length) : null) : (OTHER.test(k) ? null : k); }
 
+  // types (a partial sync, c.types): only these types' categories, index and items go; the other types stay.
+  function clearCatalog(t, types) {
+    if (!types) { CATALOG.forEach(function (s) { t.objectStore(s).clear(); }); return; }
+    var items = t.objectStore('items');
+    types.forEach(function (type) {
+      t.objectStore('cats').put([], type);
+      t.objectStore('index').put([], type);
+      ['', 'byid:'].forEach(function (p) { items.delete(IDBKeyRange.bound(p + type + ':', p + type + ':￿')); });
+    });
+  }
+  function putCatalog(t, c) {
+    t.objectStore('meta').put(c.meta, 'sync');
+    (c.types || TYPES).forEach(function (type) {
+      t.objectStore('cats').put(c.cats[type] || [], type);
+      t.objectStore('index').put(c.index[type] || [], type);
+    });
+    var items = t.objectStore('items');
+    Object.keys(c.items).forEach(function (k) { items.put(c.items[k], k); });
+  }
+
+  // One transaction first: whatever fails, the catalogue already there stays. It needs room for the old and the new
+  // one side by side, since what a transaction clears is not counted as free at its own commit. The TV grants the
+  // app 80 MiB in all and a three-language catalogue weighs 40: the commit is then refused with QuotaExceededError
+  // (QN86D, 2026-12-07). Only in that case the old one is cleared in a transaction of its own, which gives its room
+  // back at once (same measure), and the new one is written after it.
+  // ponytail: a catalogue alone past the quota still fails, and now leaves none; store less (the byid buckets are
+  // 15 MB of the 40) if one comes close.
   function writeCatalog(c) {
-    return tx(CATALOG, 'readwrite', function (t) {
-      CATALOG.forEach(function (s) { t.objectStore(s).clear(); });
-      t.objectStore('meta').put(c.meta, 'sync');
-      TYPES.forEach(function (type) {
-        t.objectStore('cats').put(c.cats[type] || [], type);
-        t.objectStore('index').put(c.index[type] || [], type);
+    return tx(CATALOG, 'readwrite', function (t) { clearCatalog(t, c.types); putCatalog(t, c); }).catch(function (e) {
+      if (!e || e.name !== 'QuotaExceededError') throw e;
+      return tx(CATALOG, 'readwrite', function (t) { clearCatalog(t, c.types); }).then(function () {
+        return tx(CATALOG, 'readwrite', function (t) { putCatalog(t, c); });
       });
-      var items = t.objectStore('items');
-      Object.keys(c.items).forEach(function (k) { items.put(c.items[k], k); });
     });
   }
 
