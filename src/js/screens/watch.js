@@ -66,7 +66,7 @@ KP.screens.watch = function (arg) {
   // buffering stamps for "Flux en retard"; idsP: the title's TMDB ids, memoised; extSub: the OpenSubtitles file
   // in use (path or blob URL) and osList its search state (null: not asked, 'busy', or the results).
   var livePaused = 0, lateAt = [], lateWarned = false, idsP = null, extSub = null, extSubId = null, osList = null, osLeft = null, imageToast = false;
-  var osGen = 0, keptAudio = null, lost = false;
+  var osGen = 0, keptAudio = null, lost = false, canSwitch = false, guideRetryAt = 0;
   // Over the black of a reconnection. Not « n/6 »: the owner read the count as repeated failures, while the
   // provider was only holding the cut connection for about 20 s (journal of 2026-11-26, 22:25).
   var CUT_TEXT = 'Le flux a été coupé. La lecture reprend toute seule, il n’y a rien à faire.';
@@ -175,20 +175,24 @@ KP.screens.watch = function (arg) {
   // Live banner: the programme on air with its progress, and the next one (FR-6, Info key).
   function guide() {
     var ch = arg.list[arg.index];
-    if (ch.id === epgFor) return;
+    if (ch.id === epgFor && (epgNow ? epgNow.end > Date.now() : guideRetryAt > Date.now())) return;
     epgFor = ch.id;
+    guideRetryAt = Infinity;
     epgNow = null;
     var my = ++epgGen;
     $('.ep-t').textContent = '';
     $('.ep-n').textContent = '';
     $('.ep-next').textContent = '';
     $('.ep-bar').hidden = true;
-    A.api('get_short_epg', { stream_id: ch.id, limit: 2 }).then(function (r) {
-      if (my !== epgGen) return;
-      // Shown once per channel: the banner comes back often (each key, each buffering) and the guide barely moves.
-      var list = ((r && r.epg_listings) || []).map(KP.xtream.epgEntry).filter(function (e) { return e.end > Date.now(); });
-      var cur = list[0], next = list[1];
-      if (!cur) { $('.ep-n').textContent = 'Pas de programme annoncé'; return; }
+    KP.liveEpg.short(ch).then(function (list) {
+      if (left || my !== epgGen) return;
+      var now = Date.now(), index = KP.liveEpg.at(list, now), cur = list[index], next = list[index + 1];
+      if (!cur || cur.start > now || now >= cur.end) {
+        guideRetryAt = Date.now() + 60000;
+        $('.ep-n').textContent = 'Pas de programme annoncé';
+        if (cur && cur.start > now) $('.ep-next').textContent = 'Ensuite · ' + L.hhmm(cur.start) + '  ' + cur.title;
+        return;
+      }
       epgNow = cur;
       $('.ep-t').textContent = L.hhmm(cur.start) + ' – ' + L.hhmm(cur.end);
       $('.ep-n').textContent = cur.title;
@@ -375,12 +379,13 @@ KP.screens.watch = function (arg) {
   // no request), the one playing focused; OK tunes (the owner's request, 2026-12-05).
   var chanPick = null;
   function openChannels() {
-    var E = KP.liveEpg, now = Date.now();
-    var rows = arg.list.map(function (ch, i) {
-      var l = E.peek(ch.id), e = l && l.length ? l[E.at(l, now)] : null;
-      return { label: (ch.num ? ch.num + '   ' : '') + F.title(ch.name).title, sub: e && e.start <= now ? e.title : '', current: i === arg.index, now: 'en cours' };
-    });
-    chanPick = KP.synopsis.pick(el, 'Changer de chaîne', F.title(arg.list[arg.index].name).title, rows, function (r) { tune(rows.indexOf(r)); }, arg.index);
+    var off = KP.liveEpg.offsetMs();
+    chanPick = KP.synopsis.pick(el, 'Changer de chaîne', F.title(arg.list[arg.index].name).title,
+      arg.list, function (ch, i) { tune(i); }, arg.index, function (ch, i) {
+        var now = Date.now(), e = KP.liveEpg.onAir(ch.id, now, off);
+        var sub = e ? 'Reste ' + Math.ceil((e.end - now) / 60000) + ' min · ' + e.title : '';
+        return { label: (ch.num ? ch.num + '   ' : '') + F.title(ch.name).title, sub: sub, current: i === arg.index, now: 'en cours' };
+      });
   }
   function prevChannel() {
     var i = prevIndex();
@@ -519,8 +524,9 @@ KP.screens.watch = function (arg) {
   function showUpNext() {
     upState = 'on';
     $('.un-k').textContent = 'Épisode suivant · OK pour lancer';
-    $('.un-t').textContent = nextEp.label + (nextEp.title ? ' · ' + nextEp.title : '');
-    $('.un-img').innerHTML = nextEp.img ? '<img src="' + esc(KP.catlib.thumb(nextEp.img, 'w342')) + '" alt="">' : '';
+    var hidden = S.hideSpoilers && !KP.catlib.isWatched('episode', nextEp.id);
+    $('.un-t').textContent = nextEp.label + (!hidden && nextEp.title ? ' · ' + nextEp.title : '');
+    $('.un-img').innerHTML = hidden ? '<span class="ep-hidden">' + I.eyeOff + '</span>' : nextEp.img ? '<img src="' + esc(KP.catlib.thumb(nextEp.img, 'w342')) + '" alt="">' : '';
     up.hidden = false;
     skipEl.hidden = true;
     osd.classList.remove('on');
@@ -548,24 +554,63 @@ KP.screens.watch = function (arg) {
   }
 
   // Another catalogue entry with the same TMDB id (index cell 3), offered as "Existe aussi en VF/VO".
+  var versionLoad = Promise.resolve(), switching = 0, recovering = false, cutPosition = 0;
   function loadVersions() {
     versions = [];
     if (live || replay) return;
-    var id = series ? arg.seriesId : arg.id;
-    KP.catlib.index(series ? 'series' : 'vod').then(function (index) {
-      var me = index.filter(function (r) { return String(r[1]) === String(id); })[0];
+    var id = series ? arg.seriesId : arg.id, type = series ? 'series' : 'vod';
+    versionLoad = KP.catlib.index(type).then(function (index) {
+      if (left || id !== (series ? arg.seriesId : arg.id)) return;
+      var me = index.find(function (r) { return String(r[1]) === String(id); });
+      var hidden = KP.catlib.hiddenCats(type);
       var mine = me ? KP.lang.ofTitle(me[0].toUpperCase()) : '';
-      versions = L.otherVersions(index, id).slice(0, 3).map(function (r) {
+      versions = L.otherVersions(index, id).filter(function (r) {
+        return !hidden[r[2]] && KP.profiles.allowed(type, { id: r[1], cat: r[2] });
+      }).slice(0, 3).map(function (r) {
         var code = KP.lang.ofTitle(r[0].toUpperCase()), lab = L.versionLabel(code, mine);
         return { row: r, text: lab ? 'Existe aussi en ' + lab + ' : y passer au même moment ?' : 'Autre version : y passer au même moment ?', sub: code ? KP.lang.label(code) : '' };
       });
+    }).catch(function () { /* playback works without alternatives */ });
+  }
+
+  // Terminal errors arrive after AVPlay has closed the stream. Its last position is carried by the event.
+  function recover(message, at) {
+    recovering = true;
+    clearTimeout(sleepTimer);
+    clearInterval(askTimer);
+    ask.hidden = true;
+    switching++;
+    clearTimeout(sTimer);
+    sTimer = null;
+    target = -1;
+    hideUpNext();
+    upState = '';
+    if (!panel.hidden) closePanel();
+    say('Lecture interrompue', 'Retour pour quitter', true);
+    wait.hidden = false;
+    versionLoad.then(function () {
+      if (left || !recovering) return;
+      var other = versions.length && (!series || curEp) ? versions[0] : null;
+      var labels = other ? ['Réessayer', 'Autre version', 'Retour'] : ['Réessayer', 'Retour'];
+      A.ask('Lecture interrompue', message, labels, function (i) {
+        if (left) return;
+        if (i === 0) {
+          recovering = false;
+          armSleep();
+          openStream(url(arg.id, arg.ext), { seekable: true, start: at });
+        } else if (i === 1 && other) {
+          say('Recherche de l’autre version');
+          switchVersion(other, at);
+        } else A.back();
+      });
     });
   }
-  function switchVersion(v) {
-    var at = P.position(), type = series ? 'series' : 'vod', ep = curEp;
-    KP.db.getItems(type, v.row[2]).then(function (items) {
-      var it = items.filter(function (x) { return String(x.id) === String(v.row[1]); })[0];
-      if (!it) throw new Error('absent');
+  function switchVersion(v, from) {
+    var at = from == null ? P.position() : from, type = series ? 'series' : 'vod', ep = curEp;
+    var my = ++switching, original = arg.id;
+    KP.catlib.item(type, { id: v.row[1], cat: v.row[2] }).then(function (it) {
+      if (left || original !== arg.id || my !== switching) return null;
+      if (!it || !KP.profiles.allowed(type, it)) throw new Error('absent');
       if (!series) return { id: it.id, ext: it.ext, name: it.name, icon: it.icon };
       if (!ep) throw new Error('absent');
       return A.info('series', it.id).then(function (r) {
@@ -574,7 +619,9 @@ KP.screens.watch = function (arg) {
         return { id: e.id, ext: e.container_extension, name: F.title(it.name).title + ' · ' + ep.label, icon: it.icon, seriesId: it.id };
       });
     }).then(function (t) {
-      if (left) return;
+      if (left || !t || original !== arg.id || my !== switching) return;
+      if (recovering) armSleep();
+      recovering = false;
       scrobble('stop');
       saveResume();
       newTitle();
@@ -582,13 +629,20 @@ KP.screens.watch = function (arg) {
       arg.ext = t.ext;
       arg.name = t.name;
       arg.icon = t.icon;
+      arg.start = at;
       if (t.seriesId != null) arg.seriesId = t.seriesId;
       target = -1;
       openStream(url(t.id, t.ext), { seekable: true, start: at });
       loadEpisodes();
       loadVersions();
       showOsd();
-    }, function () { if (!left) A.toast(series ? 'Cet épisode n’existe pas dans l’autre version.' : 'Cette version n’est plus au catalogue.'); });
+    }, function () {
+      if (left || my !== switching || original !== arg.id) return;
+      var msg = series ? 'Cet épisode n’existe pas dans l’autre version.' : 'Cette version n’est plus au catalogue.';
+      versions = versions.filter(function (x) { return x !== v; });
+      if (recovering) recover(msg, at);
+      else A.toast(msg);
+    });
   }
 
   // Sleep timer: at the end, "Toujours là ?" for 60 s; no answer stops playback and leaves the player.
@@ -939,9 +993,19 @@ KP.screens.watch = function (arg) {
   }
 
   function key(act) {
+    if (recovering) { if (act === 'back' || act === 'stop') A.back(); return true; }
     if (chanPick) { if (!chanPick.key(act)) chanPick = null; return true; }
     if (!ask.hidden) { stillHere(); return true; }
     if (act === 'stop') { A.back(); return true; }
+    if (lost && canSwitch && act === 'right' && versions.length && (!series || curEp)) {
+      P.stop();
+      clearTimeout(sleepTimer);
+      recovering = true;
+      wait.hidden = false;
+      say('Recherche de l’autre version');
+      switchVersion(versions[0], cutPosition);
+      return true;
+    }
     if (lost && act === 'enter') { say('Nouvel essai'); P.retry(); return true; }
     // The card answers OK; any other key dismisses it and, while the episode still plays, acts as usual.
     if (upState === 'on') {
@@ -1101,8 +1165,11 @@ KP.screens.watch = function (arg) {
         langDone = false;
         // Tries spent, or the TV off its network: the stream is still asked for, and OK asks at once.
         lost = r.slow || r.offline;
+        canSwitch = r.slow && !r.offline;
+        cutPosition = r.position || 0;
         if (r.offline) say('Hors réseau', 'Le téléviseur n’est plus relié au réseau. La lecture reprendra dès son retour.', true);
-        else if (r.slow) say('Le flux ne répond pas', 'Nouvel essai toutes les 30 secondes · OK : réessayer · Retour : quitter', true);
+        else if (r.slow) say('Le flux ne répond pas', 'Nouvel essai toutes les 30 secondes · OK : réessayer' +
+          (versions.length && (!series || curEp) ? ' · ▶ : autre version' : '') + ' · Retour : quitter', true);
         // Reopened by the player on the way back from a long pause: nothing was cut under the viewer's eyes.
         else if (r.resumed) say('Chargement');
         else say('Reconnexion', CUT_TEXT);
@@ -1140,6 +1207,7 @@ KP.screens.watch = function (arg) {
         A.back();
       }));
       offs.push(P.on('error', function (e) {
+        if (!live && !replay) { recover(e.message, e.position || 0); return; }
         A.toast(e.message);
         if (!live) A.back();
       }));
@@ -1161,6 +1229,8 @@ KP.screens.watch = function (arg) {
     },
     leave: function () {
       left = true;
+      epgGen++;
+      epgFor = null;
       if (chanPick) { chanPick.close(); chanPick = null; }
       clearTimeout(recTimer);
       if (!ended) scrobble('stop');

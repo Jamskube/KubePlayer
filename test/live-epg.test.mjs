@@ -162,3 +162,24 @@ test('ofDay: the programmes that start on that day, one ending after midnight in
   const list = [{ title: 'late', start: t - 30 * M, end: t + 30 * M }, { title: 'first', start: t, end: t + H }, { title: 'night', start: t + 23 * H + 30 * M, end: t + 25 * H }, { title: 'next', start: t + 24 * H + 60 * M, end: t + 26 * H }];
   assert.deepEqual(E.ofDay(list, t).map((x) => x.title), ['first', 'night']);
 });
+
+test('cached on-air helper ignores gaps, expired programmes and previous offsets without requesting anything', async () => {
+  const K = load(['xtream.js', 'live-epg.js']);
+  const now = Math.floor(Date.now() / 1000), guide = K.liveEpg;
+  let calls = 0, offset = 0;
+  K.app = { settings: () => ({ epgOffsetMin: offset }), api: async () => {
+    calls++;
+    return { epg_listings: [{ title: 'X', start_timestamp: now - 60, stop_timestamp: now + 30 },
+      { title: 'Y', start_timestamp: now + 60, stop_timestamp: now + 180 }] };
+  } };
+  await guide.full({ id: 5 });
+  assert.equal(guide.onAir(5, now * 1000).title, 'X');
+  assert.equal(guide.onAir(5, (now + 30) * 1000), null);
+  assert.equal(guide.onAir(5, (now + 60) * 1000).title, 'Y');
+  assert.equal(guide.onAir(5, (now + 180) * 1000), null);
+  offset = 30;
+  assert.equal(guide.onAir(5, now * 1000), null);
+  guide.clear();
+  assert.equal(guide.pool().length, 0);
+  assert.equal(calls, 1);
+});

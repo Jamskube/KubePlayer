@@ -53,12 +53,32 @@ test('catalogue write: one transaction while the old and the new one fit togethe
   assert.deepEqual(stored(idb), { at: 'b', items: ['vod:b'] });
 });
 
-test('catalogue write: no room for both, the old one is cleared first and the new one written', async () => {
-  const idb = quotaIndexedDB(1.5 * SIZE), KP = load(['db.js'], { indexedDB: idb });
+test('quota: only derived buckets go first, then the primary data is replaced atomically and the cache rebuilt', async () => {
+  const idb = quotaIndexedDB(2.2 * SIZE), KP = load(['db.js'], { indexedDB: idb, IDBKeyRange: RANGE });
+  const a = catalog('a'), b = catalog('b');
+  a.items['byid:vod:0'] = a.items['vod:a'];
+  b.items['byid:vod:1'] = b.items['vod:b'];
+  await KP.db.writeCatalog(a);
+  await KP.db.writeCatalog(b);
+  assert.equal(idb.commits, 4);
+  assert.deepEqual(stored(idb), { at: 'b', items: ['vod:b', 'byid:vod:1'] });
+});
+
+test('quota: no room for the new primary data leaves the old catalogue and viewing history intact', async () => {
+  const idb = quotaIndexedDB(1.5 * SIZE), KP = load(['db.js'], { indexedDB: idb, IDBKeyRange: RANGE });
   await KP.db.writeCatalog(catalog('a'));
-  await KP.db.writeCatalog(catalog('b'));
-  assert.equal(idb.commits, 3, 'a, then the clear, then b');
-  assert.deepEqual(stored(idb), { at: 'b', items: ['vod:b'] });
+  idb.stores.resume.set('vod:1', { pos: 123000 });
+  await assert.rejects(KP.db.writeCatalog(catalog('b')), { name: 'QuotaExceededError' });
+  assert.deepEqual(stored(idb), { at: 'a', items: ['vod:a'] });
+  assert.equal(idb.stores.resume.get('vod:1').pos, 123000);
+});
+
+test('quota: a failed cache rebuild does not invalidate a committed catalogue', async () => {
+  const idb = quotaIndexedDB(1.5 * SIZE), KP = load(['db.js'], { indexedDB: idb, IDBKeyRange: RANGE });
+  const a = catalog('a');
+  a.items['byid:vod:0'] = a.items['vod:a'];
+  await KP.db.writeCatalog(a);
+  assert.deepEqual(stored(idb), { at: 'a', items: ['vod:a'] });
 });
 
 test('catalogue write: a failure that is not the quota keeps the old catalogue', async () => {
@@ -70,7 +90,7 @@ test('catalogue write: a failure that is not the quota keeps the old catalogue',
 });
 
 test('catalogue write: a catalogue past the quota on its own is refused as such', async () => {
-  const idb = quotaIndexedDB(0.5 * SIZE), KP = load(['db.js'], { indexedDB: idb });
+  const idb = quotaIndexedDB(0.5 * SIZE), KP = load(['db.js'], { indexedDB: idb, IDBKeyRange: RANGE });
   await assert.rejects(KP.db.writeCatalog(catalog('a')), { name: 'QuotaExceededError' });
 });
 
@@ -92,11 +112,22 @@ test('partial catalogue write: the named type is replaced, id buckets included, 
   afterFilms(idb);
 });
 
-test('partial catalogue write: no room for the old and the new films, the old films alone are cleared first', async () => {
+test('partial catalogue write: a failed retry preserves even the old films and the unrelated series cache', async () => {
   const idb = quotaIndexedDB(1.5 * SIZE), KP = load(['db.js'], { indexedDB: idb, IDBKeyRange: RANGE });
   await KP.db.writeCatalog(three());
-  await KP.db.writeCatalog(filmsOnly());
-  assert.equal(idb.commits, 3, 'the three types, then the clear of the films, then the new films');
+  await assert.rejects(KP.db.writeCatalog(filmsOnly()), { name: 'QuotaExceededError' });
+  assert.deepEqual(stored(idb), { at: 'a', items: ['live:1', 'vod:old', 'series:1', 'byid:series:0'] });
+  assert.deepEqual(idb.stores.index.get('vod'), ['V']);
+});
+
+test('partial quota retry rebuilds only the requested buckets', async () => {
+  const idb = quotaIndexedDB(2.2 * SIZE), KP = load(['db.js'], { indexedDB: idb, IDBKeyRange: RANGE });
+  const a = three(), b = filmsOnly();
+  a.items['byid:vod:0'] = a.items['vod:old'];
+  b.items['byid:vod:1'] = b.items['vod:new'];
+  await KP.db.writeCatalog(a);
+  await KP.db.writeCatalog(b);
+  assert.equal(idb.commits, 4);
   afterFilms(idb);
 });
 

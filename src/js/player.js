@@ -232,7 +232,9 @@ KP.player = (function () {
     var offline = !!opts.persist && !netUp(), slow = !offline && tries >= maxTries();
     if (!offline && !slow) tries++;
     stats.reconnects++;
-    emit('reconnect', { n: tries, max: maxTries(), slow: slow, offline: offline });
+    var status = { n: tries, max: maxTries(), slow: slow, offline: offline };
+    if (opts.seekable) status.position = lastGood;
+    emit('reconnect', status);
     closeCurrent();
     // Cut while paused: the reopened stream waits paused at the position instead of playing on its own.
     if (state === 'paused') holdPaused = true;
@@ -287,7 +289,7 @@ KP.player = (function () {
     gen++;
     closeCurrent();
     setState('idle');
-    emit('error', { code: code, message: messageFor(said) });
+    emit('error', { code: code, message: messageFor(said), position: lastGood });
   }
 
   // Frozen picture: the playhead stands still for STALL_MS while playing, or BUFFERING_MS while avplay says it

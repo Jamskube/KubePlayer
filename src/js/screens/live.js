@@ -113,9 +113,10 @@ KP.screens.live = function () {
     for (var i = first; i < last; i++) html += rowHtml(chans[i], i, first);
     rows.innerHTML = html;
     // Programme lines of the rows on screen, from the cache only: no request per visible row.
+    var now = Date.now(), off = E.offsetMs();
     Array.prototype.forEach.call(rows.querySelectorAll('.prog'), function (p) {
-      var list = E.peek(p.getAttribute('data-id'));
-      if (list && list[0] && !p.textContent) p.textContent = list[0].title;
+      var e = E.onAir(p.getAttribute('data-id'), now, off);
+      if (e && !p.textContent) p.textContent = Math.ceil((e.end - now) / 60000) + ' min · ' + e.title;
     });
   }
 
@@ -172,7 +173,7 @@ KP.screens.live = function () {
         var cur = list[0];
         if (!cur) { $('.when').textContent = 'Pas de programme annoncé'; return; }
         var p = rows.querySelector('.prog[data-id="' + ch.id + '"]');
-        if (p && !ch.hidden) p.textContent = cur.title;
+        if (p && !ch.hidden && cur.start <= Date.now()) p.textContent = Math.ceil((cur.end - Date.now()) / 60000) + ' min · ' + cur.title;
         showProg(cur);
         timeline(list);
       });

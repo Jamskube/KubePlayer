@@ -63,28 +63,39 @@ KP.db = (function () {
       ['', 'byid:'].forEach(function (p) { items.delete(IDBKeyRange.bound(p + type + ':', p + type + ':￿')); });
     });
   }
-  function putCatalog(t, c) {
+  function putCatalog(t, c, withBuckets) {
     t.objectStore('meta').put(c.meta, 'sync');
     (c.types || TYPES).forEach(function (type) {
       t.objectStore('cats').put(c.cats[type] || [], type);
       t.objectStore('index').put(c.index[type] || [], type);
     });
     var items = t.objectStore('items');
-    Object.keys(c.items).forEach(function (k) { items.put(c.items[k], k); });
+    Object.keys(c.items).forEach(function (k) {
+      if (withBuckets || k.indexOf('byid:') !== 0) items.put(c.items[k], k);
+    });
   }
 
-  // One transaction first: whatever fails, the catalogue already there stays. It needs room for the old and the new
-  // one side by side, since what a transaction clears is not counted as free at its own commit. The TV grants the
-  // app 80 MiB in all and a three-language catalogue weighs 40: the commit is then refused with QuotaExceededError
-  // (QN86D, 2026-12-07). Only in that case the old one is cleared in a transaction of its own, which gives its room
-  // back at once (same measure), and the new one is written after it.
-  // ponytail: a catalogue alone past the quota still fails, and now leaves none; store less (the byid buckets are
-  // 15 MB of the 40) if one comes close.
+  // The TV checks space BEFORE the transaction. Only the redundant byid cache may be evicted separately:
+  // the old categories, index and meta must remain usable even if the worker is killed during the retry.
   function writeCatalog(c) {
-    return tx(CATALOG, 'readwrite', function (t) { clearCatalog(t, c.types); putCatalog(t, c); }).catch(function (e) {
+    function replace(withBuckets) {
+      return tx(CATALOG, 'readwrite', function (t) { clearCatalog(t, c.types); putCatalog(t, c, withBuckets); });
+    }
+    return replace(true).catch(function (e) {
       if (!e || e.name !== 'QuotaExceededError') throw e;
-      return tx(CATALOG, 'readwrite', function (t) { clearCatalog(t, c.types); }).then(function () {
-        return tx(CATALOG, 'readwrite', function (t) { putCatalog(t, c); });
+      var types = (c.types || TYPES).filter(function (type) { return type !== 'live'; });
+      if (!types.length) throw e;
+      return tx(['items'], 'readwrite', function (t) {
+        types.forEach(function (type) {
+          var prefix = 'byid:' + type + ':';
+          t.objectStore('items').delete(IDBKeyRange.bound(prefix, prefix + '￿'));
+        });
+      }).then(function () { return replace(false); }).then(function () {
+        // After the commit the old data no longer counts against quota. Missing buckets use catlib.fromCat.
+        return tx(['items'], 'readwrite', function (t) {
+          var items = t.objectStore('items');
+          Object.keys(c.items).forEach(function (k) { if (k.indexOf('byid:') === 0) items.put(c.items[k], k); });
+        }).catch(function () { /* optional cache only */ });
       });
     });
   }
@@ -93,7 +104,16 @@ KP.db = (function () {
   function getCats(type) { return get('cats', type).then(function (v) { return v || []; }); }
   function getItems(type, catId) { return get('items', key(type, catId)).then(function (v) { return v || []; }); }
   // The id bucket holding a film or series (sync-worker classify); null for a catalogue synced before 2026-12-05.
-  function getBucket(type, id) { return get('items', 'byid:' + type + ':' + KP.xtream.bucket(id)).then(function (v) { return v || null; }); }
+  // One IndexedDB read for concurrent hits in the same bucket (notably a page of search results).
+  var pendingBuckets = {};
+  function getBucket(type, id) {
+    var k = 'byid:' + type + ':' + KP.xtream.bucket(id);
+    if (!pendingBuckets[k]) pendingBuckets[k] = get('items', k).then(function (v) {
+      delete pendingBuckets[k];
+      return v || null;
+    }, function (e) { delete pendingBuckets[k]; throw e; });
+    return pendingBuckets[k];
+  }
   function getIndex(type) { return get('index', type).then(function (v) { return v || []; }); }
 
   // Calls fn(items, catId) for each category of the type, one at a time, so a scan never holds the whole catalogue.
@@ -130,6 +150,19 @@ KP.db = (function () {
     },
     list: function (type) {
       return byPrefix('favs', type).then(function (a) { return a.sort(function (x, y) { return x.at - y.at; }); });
+    },
+    // Update an existing favourite only. Never resurrect one removed during a check.
+    seriesStatus: function (id, status) {
+      var k = ukey('series', id);
+      return tx(['favs'], 'readwrite', function (t) {
+        var s = t.objectStore('favs'), r = s.get(k);
+        r.onsuccess = function () {
+          var f = r.result;
+          if (!f) return;
+          f.status = status;
+          s.put(f, k);
+        };
+      });
     },
     has: function (type, id) { return get('favs', ukey(type, id)).then(function (v) { return v !== undefined; }); }
   };

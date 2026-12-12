@@ -117,6 +117,7 @@ KP.screens.settings = function () {
       }) });
       list.push(choice('Langue audio préférée', 'Choisie au lancement quand le flux la propose.', 'audioLang', [['fr', 'Français'], ['en', 'Anglais'], ['', 'Celle du flux']], ''));
       list.push(choice('Proposer l’épisode suivant', 'Une minute avant la fin : OK le lance, toute autre touche l’écarte.', 'autoNext', YES_NO, true));
+      list.push(choice('Éviter les spoilers', 'Masquer les images, titres et résumés des épisodes non vus.', 'hideSpoilers', YES_NO, false));
       list.push(choice('Passer le générique', 'Début et récapitulatif des épisodes.', 'skipIntro', [['ask', 'Proposer'], ['auto', 'Toujours'], ['off', 'Jamais']], 'ask'));
       list.push(choice('Reconnexion automatique', 'Relance le flux coupé et reprend au même endroit, aussi longtemps que vous restez sur l’écran.', 'reconnect', YES_NO, true));
       list.push(choice('Réserve des films et séries', 'Grande : démarre un peu plus lentement, s’arrête moins souvent.', 'vodBuffer', [['normal', 'Normale'], ['large', 'Grande']], 'normal'));
@@ -182,7 +183,7 @@ KP.screens.settings = function () {
         } };
         return it;
       }) });
-      list.push({ items: [{ text: 'Synchroniser maintenant', run: function () { A.push('sync', { langs: m.langs || s.langs || ['fr'] }); } }] });
+      list.push({ items: [{ text: 'Synchroniser maintenant', run: function () { A.push('sync', { again: true, langs: m.langs || s.langs || ['fr'] }); } }] });
     } else if (sec === 'Système') {
       list.push({ label: 'Sauvegarde', sub: 'Réglages, favoris, reprises et listes, dans Téléchargements › ' + KP.backup.FILE + '. Restaurer : maintenez OK.', items: [
         { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', hold: true, run: restoreBackup }

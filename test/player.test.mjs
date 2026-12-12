@@ -905,3 +905,18 @@ test('jerks: four refills begun within 20 s reopen a film once; a seek, a slower
   assert.equal(live.av.opened.length, 1, 'live: its refills are its line');
   live.player.stop();
 });
+
+test('terminal error offers the last playable position after closing, including before the first frame', () => {
+  const { player, av, events } = setup();
+  player.open('a', { seekable: true, start: 67000, retries: 0 });
+  av.prepares[0].ko({ name: 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT' });
+  assert.equal(av.live, 0);
+  assert.equal(events.at(-1)[1].position, 67000);
+  player.open('b', { seekable: true, start: events.at(-1)[1].position, retries: 0 });
+  av.prepares[1].ok();
+  av.listener.oncurrentplaytime(120200);
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.equal(events.at(-1)[1].position, 120200);
+  assert.equal(av.maxOpen, 1);
+  assert.equal(av.live, 0);
+});

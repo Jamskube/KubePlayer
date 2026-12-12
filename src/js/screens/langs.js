@@ -119,7 +119,8 @@ KP.screens.sync = function (arg) {
       if (m.type === 'done') {
         A.setSetting('langs', arg.langs);
         A.toast(types.map(function (t) { return m.counts[t] + ' ' + WORD[t]; }).join(', ') + ' en ' + Math.round((Date.now() - t0) / 1000) + ' s');
-        A.show('home');
+        A.resetCatalog();
+        A.show('home', { checkSeries: types.indexOf('series') >= 0 });
         return;
       }
       what.textContent = 'La synchronisation a échoué.';

@@ -31,7 +31,7 @@
 /* The card's own colour behind the logo hides the name under it (as .logo in Direct); a logo that fails is removed
    (app.js), and the name shows. */
 .slot.chl .poster img{object-fit:contain;padding:14px;box-sizing:border-box;background:#1b1d24}
-.slot.chl .pn{width:224px}
+.slot.chl .pn,.slot.chl .pr{width:224px}
 .prow .slot{gap:6px}
 .prow .strip{padding-left:12px}
 

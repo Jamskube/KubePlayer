@@ -17,37 +17,38 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `css/replay.css` | Styles of the Replay screen (`rp-` classes) |
 | `css/synopsis.css` | Cut synopsis and episode summary as focus stops, the whole-text window (`sread-` classes) |
 | `css/profiles.css`, `css/services.css` | Styles of the wave 2 areas: profiles and PIN pad, Lecture avancée et services |
-| `js/app.js` | `KP.app`: screen stack (only the top screen is in the DOM), remote keys and on-screen keyboard, toast, stored account and settings, API calls |
+| `js/app.js` | `KP.app`: screen stack (only the top screen is in the DOM), remote keys and on-screen keyboard, toast, stored account and settings, API calls, 24 recent title detail requests cached until sync |
 | `js/ui.js` | `KP.ui`: helpers of the `glass.css` controls that need JS (`seg`, `prog`, `slider`, `marquee`, `hold`/`release`) and their pure maths; `busy`/`cancel`: a hold arms when full and runs on the OK release, blur disarms |
 | `js/sys-controls.js` | `KP.sysControls`: row controls shared by Réglages and services (explicit `seg` rows, switches, hold buttons, the slide played after OK) |
 | `js/icons.js` | `KP.icons`: the designs' stroke icons as SVG strings |
 | `js/screens/login.js` | Connexion: server, user, password; checks the account and reads the languages on offer |
 | `js/screens/langs.js` | Langues (FR-15) and the sync screen with its progress (`arg.types`: films or series alone, from the rail's « Synchroniser ») |
-| `js/screens/home.js` | Accueil (FR-18): newest title of the home category in large, rotating every 8 s, "Derniers arrivés", "Reprendre", side rail |
-| `js/screens/watch.js` | Full-screen playback after the Lecteur designs: VOD/episode (bar ◀ ▶ 30 s, buttons Depuis le début / −10 s / pause / +10 s, options panel: picture format kept per title, audio, subtitles; Back saves the position) and live (CH+/CH− or ▲ ▼ zap, the Direct preview goes full screen without reopening) |
+| `js/screens/home.js` | Accueil (FR-18): newest title of the home category in large, rotating every 8 s, "Derniers arrivés", up to 12 items in "Reprendre" (four visible), cached programme names for recent channels, favourite series updates after a series sync, side rail |
+| `js/screens/watch.js` | Full-screen playback after the Lecteur designs: VOD/episode (bar ◀ ▶ 30 s, buttons Depuis le début / −10 s / pause / +10 s, options panel: picture format kept per title, audio, subtitles; Back saves the position, retry or choose another available version after a failure) and live (CH+/CH− or ▲ ▼ zap, current and next programme, the Direct preview goes full screen without reopening) |
 | `js/screens/settings.js` | Réglages: account card; Compte, Accueil (home category, rotation), Lecture (picture format, TMDB and OMDb keys checked before they are kept), Langues (change, resync), À propos (with the TMDB and OMDb notices) |
 | `js/screens/catalog.js` | Films / Séries: category chips, virtual 7-column poster grid, peek of the focused title |
 | `js/screens/film.js` | Film sheet: plot, cast, Regarder / Reprendre, Bande-annonce, favourite; ▲ from the buttons reaches a cut plot (OK reads it whole); ▼ reaches the Distribution row |
-| `js/screens/serie.js` | Series sheet: season chips, episode row with each episode's summary (the panel's, else TMDB's), Reprendre the last episode; ▲ from the buttons reaches a cut plot, ▼ from an episode its cut summary (OK reads it whole); ▼ again reaches the Distribution row |
+| `js/series-progress.js` | `KP.seriesProgress` counts unique numbered episodes, finds the first unseen one and checks up to eight favourite series sequentially after a series sync. The first observation establishes a baseline per profile. Opening the sheet clears the notification. |
+| `js/screens/serie.js` | Series sheet with watched count, next unseen episode and optional spoiler protection, season chips, episode row with each episode's summary (the panel's, else TMDB's), Reprendre the last episode; ▲ from the buttons reaches a cut plot, ▼ from an episode its cut summary (OK reads it whole); ▼ again reaches the Distribution row |
 | `js/screens/favorites.js` | Favoris: the profile's favourite films, then its favourite series, newest first, the focused title on top (laid out as Découvrir) |
 | `js/screens/discover.js` | Découvrir: the À voir list, then suggestions from what the profile watches (TMDB recommendations of its titles kept to the catalogue, best rated of its categories), the focused title on top with its reason |
 | `js/screens/actor.js` | Page acteur (FR-16): the actor's films and series that are on the subscription (TMDB ids saved at sync), newest first; OK opens the sheet |
 | `js/screens/live.js` | Direct (FR-6): category chips, virtual channel list, preview window, guide of the focused channel |
 | `js/screens/trailer.js` | Bande-annonce in the app: YouTube embed player in an iframe, OK pause, ◀ ▶ 10 s; a refused video gives way to the next candidate, after the last OK opens the YouTube app |
-| `js/screens/search.js` | Recherche: on-screen keyboard (letters, digits, punctuation, Espace, Effacer, Tout effacer; remote digits too), results by type with the match in bold, and actors from TMDB (OK opens their page) |
+| `js/screens/search.js` | Recherche: on-screen keyboard (letters, digits, punctuation, Espace, Effacer, Tout effacer; remote digits too), results grouped by work with the match in bold, expanded channel and programme lists (up to 50), and actors from TMDB (OK opens their page) |
 | `js/fmt.js` | `KP.fmt`, pure: title without language prefix and year, durations, clock, rating, "arrivé il y a" |
 | `js/trailer.js` | `KP.trailer`: trailer candidates, TMDB's first in APL-TV's order (MIT) then the panel's; hand-over to TizenTube or the YouTube app, the fallback of `screens/trailer.js` |
-| `js/synopsis.js` | `KP.synopsis`: whether a clamped text is cut, the whole-text window (▲ ▼ scroll, OK or Back close), episode summaries from TMDB's season in French (one request per season, kept in memory) |
+| `js/synopsis.js` | `KP.synopsis`: whether a clamped text is cut, the whole-text window (▲ ▼ scroll, OK or Back close), episode summaries from TMDB's season in French (one request per season, kept in memory), list picker with at most nine buttons in the DOM |
 | `js/tmdb.js` | `KP.tmdb`: TMDB with the owner's key (Réglages > Lecture): videos, cast, an actor's titles, actors by name, a sheet's details with its IMDb id; answers kept in memory |
 | `js/cast.js` | `KP.cast`: the Distribution row shared by the film and series sheets; hidden without a key or a TMDB id |
 | `m0.html` | M0 test bench page, kept for measurements on the TV |
 | `js/m0.js` | `KP.m0`, throwaway M0 bench (architecture §8): device facts, fr+en sync timing, live `.ts`/`.m3u8` and film playback, picture format, redacted report POSTed to the PC's mock server; "Test réseau" tries page/worker × fetch/XHR |
 | `js/m0-net-worker.js` | Worker half of the M0 network test |
 | `js/xtream.js` | `KP.xtream`, pure: server candidates, API/stream/timeshift URLs, account parsing (`tzOff`), base64 guide text, slim catalog shapes |
-| `js/search.js` | `KP.search`, pure: accent/case-free normalisation, search index rows, ranked substring search |
+| `js/search.js` | `KP.search`, pure: accent/case-free normalisation, search index rows, ranked substring search followed by ordered word prefixes and spaced initials |
 | `js/lang.js` | `KP.lang`, pure: language of a title from its category name and title prefix, French labels (FR-15); used by the sync and Réglages |
 | `js/names.js` | `KP.names`, pure: display name of a panel category (`{name, country}`): type prefix and language tags dropped, genres translated, country kept apart for live (FR-17); the sync stores the cleaned names |
-| `js/db.js` | `KP.db`: IndexedDB `kubeplayer` v1 (meta, cats, items, index, favs, resume), atomic catalog write (the old one cleared first only when the TV's 80 MiB quota refuses both side by side; `c.types` replaces those types only), orphan pruning, resume rule |
+| `js/db.js` | `KP.db`: IndexedDB `kubeplayer` v1 (meta, cats, items, index, favs, resume), atomic catalogue write for all or selected types (`c.types`). On quota failure only the affected `byid` cache is dropped before retrying. A failed retry keeps the previous catalogue. Category reads cover missing cache entries, orphan pruning, resume rule |
 | `js/sync-worker.js` | Classic worker (`KP.sync`): auth with https/http fallback; `languages()` offers the languages found in the category lists; `run(account, env, langs)` downloads the chosen languages category by category (2 at a time, whole lists when no language is given or the panel ignores `category_id`), keeps titles by prefix then category, merges same-name categories, writes in one transaction; `types` downloads those types only and keeps the rest of the stored catalogue |
 | `js/sub-style.js` | `KP.subStyle`: the subtitle look (size, font, weight, colour, letter edge, box and its opacity, position), its validation, the classes of the `.subs` layer, and the fonts the TV really has |
 | `js/player.js` | `KP.player`: single avplay instance (HTML5 `<video>` off-TV), generation token, 300 ms zap debounce, suspend/restore, stall watchdog, tracks, picture format (`setFit`: auto / bars / fill) |
@@ -59,7 +60,7 @@ Source of the Tizen TV web app, packaged as-is into the `.wgt`. Every file in `j
 | `js/catalog-lib.js` | `KP.catlib`, pure: category sort and letter jump, watched marks, the À voir list, hidden categories, home rows (best rated, decades), TMDB id to catalogue versions; poster colour sampling (`tintOf`, memoised `posterTint`), `.kp-prog` markup, `sorts` |
 | `js/catalog-rows.js` | `KP.posterRow`, `KP.sheetRows`, `KP.sheetExtras`: poster rows under a sheet (similar titles, saga), TMDB extras of a sheet (age rating, vote) and its OMDb ratings (panel IMDb id first, else TMDB's), the Info menu `KP.catmenu`; `KP.glassCat`: poster skeletons, focused-name marquee, empty states, ambient tint, rating chips |
 | `js/omdb.js` | `KP.omdb`: IMDb, Rotten Tomatoes and Metacritic ratings from OMDb with the owner's key; cached in memory and in `kp.omdb` (300 ids, 7 days), stops for the UTC day after a quota error |
-| `js/live-epg.js` | `KP.liveEpg`: guide data shared by Direct, the guide and Recherche: memoised requests, `epgOffsetMin`, programme search, grid slicing, replay arguments |
+| `js/live-epg.js` | `KP.liveEpg`: guide data shared by Direct, the guide and Recherche: memoised requests, a cache-only check for the current programme, `epgOffsetMin`, programme search, grid slicing, replay arguments |
 | `js/live-custom.js` | `KP.liveCustom`: personal groups, pinned, hidden and renamed channels (`liveCustom`) |
 | `js/live-reminders.js` | `KP.reminders`: programme reminders, a « Rappel » notification card shown 15 s when the programme starts, OK opens the channel while the card shows it |
 | `js/screens/guide.js` | Guide TV grid: channels × hours over several days, replay of past programmes on archive channels, reminders on future ones |

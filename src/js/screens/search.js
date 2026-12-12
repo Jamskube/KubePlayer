@@ -6,7 +6,7 @@ KP.screens.search = function () {
   'use strict';
   var A = KP.app, F = KP.fmt, I = KP.icons, S = KP.search, E = KP.liveEpg, C = KP.liveCustom, esc = A.esc;
   // HITS: every film or series S.find returns is shown; its row slides sideways with the focus (paint).
-  var COLS = 6, HITS = 50, CH_ROWS = 4, PROG_ROWS = 4, RECENT_MAX = 8, DEBOUNCE_MS = 300;
+  var COLS = 6, HITS = 50, PREVIEW = 4, RECENT_MAX = 8, DEBOUNCE_MS = 300;
   var KEYS = "abcdefghijklmnopqrstuvwxyz1234567890.,'-&:!?+/()".split('').concat(['Espace', 'Effacer', 'Tout effacer']);
   var WIDE = 3, PEOPLE_MIN = 3;
   var TYPES = [{ type: 'vod', title: 'Films' }, { type: 'series', title: 'Séries' }, { type: 'live', title: 'Chaînes' }];
@@ -20,13 +20,14 @@ KP.screens.search = function () {
     '<div class="keys">' + KEYS.map(function (k) {
       return '<button class="key' + (k.length > 1 ? ' wide' : '') + '">' + (k === 'Effacer' ? I.erase + 'Effacer' : esc(k)) + '</button>';
     }).join('') + '</div>' +
-    '<p class="c3 tip">Films, séries, chaînes, ' + (KP.tmdb.enabled() ? 'acteurs, ' : '') + 'et programmes des chaînes déjà vues dans le Direct ou le guide. Les accents et les majuscules sont ignorés. Les chiffres de la télécommande s’écrivent aussi.</p>' +
+    '<p class="c3 tip">Films, séries, chaînes, ' + (KP.tmdb.enabled() ? 'acteurs, ' : '') + 'et programmes des chaînes déjà vues dans le Direct ou le guide. Tapez le début des mots. « se an » trouve « Le Seigneur des anneaux ».</p>' +
     '<section class="results"></section><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
   var keys = el.querySelectorAll('.key');
   var query = '', kIdx = 0, zone = 'keys', sec = 0, pos = 0, found = [], timer = null, gen = 0, stopClock = null;
-  var indexes = {}, itemsByCat = {}, pools = {};
+  var indexes = {}, itemsByCat = {}, pools = {}, picker = null;
+  var lastItems = { vod: {}, series: {} };
 
   // Films and series share the catalogue's index memo (catlib); live stays here (its index is small).
   function index(type) { return indexes[type] || (indexes[type] = type === 'live' ? KP.db.getIndex(type) : KP.catlib.index(type)); }
@@ -89,23 +90,28 @@ KP.screens.search = function () {
         var p = pool(t.type, all, hid, cust), byId = p.byId;
         // One more than shown, to tell "50" from "more than 50".
         var ids = S.find(p.rows, query, HITS + 1);
-        var shown = ids.slice(0, t.type === 'live' ? CH_ROWS : HITS);
+        var shown = ids.slice(0, HITS), prev = lastItems[t.type], next = {};
         // A film or series comes from its id bucket (catlib.item), never from its whole genre.
         return Promise.all(shown.map(function (id) {
-          if (t.type !== 'live') return KP.catlib.item(t.type, { id: id, cat: byId[id] });
+          if (t.type !== 'live') return (next[id] = prev[id] || KP.catlib.item(t.type, { id: id, cat: byId[id] }));
           return items(t.type, byId[id]).then(function (list) {
             return (list || []).filter(function (x) { return x.id === id; })[0];
           });
         })).then(function (list) {
           list = list.filter(Boolean);
-          return { type: t.type, title: t.title, total: Math.min(ids.length, HITS), more: ids.length > HITS, list: t.type === 'live' ? C.view(list, cust, {}) : list };
+          if (t.type !== 'live') {
+            if (my === gen) lastItems[t.type] = next;
+            list = CL.onePerWork(list, A.settings().langs);
+          }
+          return { type: t.type, title: t.title, total: list.length, more: ids.length > HITS, list: t.type === 'live' ? C.view(list, cust, {}) : list };
         });
       });
     })).then(function (res) {
       if (my !== gen) return;
-      var progs = E.find(E.pool().filter(function (p) { return !C.has(cust.hidden, p.ch.id) && (!KP.profiles || KP.profiles.allowed('live', p.ch)); }), query, Date.now(), 50);
-      res.push({ type: 'prog', title: 'Programmes', total: progs.length, list: progs.slice(0, PROG_ROWS) });
+      var progs = E.find(E.pool().filter(function (p) { return !C.has(cust.hidden, p.ch.id) && (!KP.profiles || KP.profiles.allowed('live', p.ch)); }), query, Date.now(), HITS + 1);
+      res.push({ type: 'prog', title: 'Programmes', total: Math.min(progs.length, HITS), more: progs.length > HITS, list: progs.slice(0, HITS) });
       found = res.filter(function (r) { return r.list.length; });
+      if (zone === 'results') { sec = 0; pos = 0; }
       render();
       if (peopleP) peopleP.then(function (list) { if (my === gen && list.length) addPeople(list); });
     });
@@ -126,9 +132,15 @@ KP.screens.search = function () {
   function progLine(h) {
     var now = Date.now();
     var when = h.kind === 'live' ? 'En cours' : E.dayLabel(h.e.start, now) + ' ' + E.hhmm(h.e.start) + (h.kind === 'replay' ? ' · Replay' : '');
-    return esc(F.title(h.ch.name).title + ' · ' + when);
+    return F.title(h.ch.name).title + ' · ' + when;
   }
 
+  function expandable(r) { return r && (r.type === 'live' || r.type === 'prog') && r.list.length > PREVIEW; }
+  function lengthOf(r) { return expandable(r) ? PREVIEW + 1 : r.list.length; }
+  function moreButton(r) {
+    if (!expandable(r)) return '';
+    return '<button class="ch hit"><span class="name">Voir ' + (r.more ? 'les ' + HITS + ' premiers résultats' : 'les ' + r.total + ' ' + r.title.toLowerCase()) + '</span></button>';
+  }
   function render() {
     $('.q').textContent = query || ' ';
     var typed = S.normalize(query).length >= 2;
@@ -142,16 +154,16 @@ KP.screens.search = function () {
         }).join('') + '</div>';
       }
       if (r.type === 'prog') {
-        return html + '<div class="hits col">' + r.list.map(function (h) {
+        return html + '<div class="hits col">' + r.list.slice(0, PREVIEW).map(function (h) {
           return '<button class="ch hit phit"><span class="logo">' + (h.ch.icon ? '<img src="' + esc(h.ch.icon) + '" alt="">' : '') + '</span>' +
-            '<span class="txt"><span class="name">' + highlight(h.e.title) + '</span><span class="prog">' + progLine(h) + '</span></span></button>';
-        }).join('') + '</div>';
+            '<span class="txt"><span class="name">' + highlight(h.e.title) + '</span><span class="prog">' + esc(progLine(h)) + '</span></span></button>';
+        }).join('') + moreButton(r) + '</div>';
       }
       if (r.type === 'live') {
-        return html + '<div class="hits col">' + r.list.map(function (ch) {
+        return html + '<div class="hits col">' + r.list.slice(0, PREVIEW).map(function (ch) {
           return '<button class="ch hit"><span class="logo">' + (ch.icon ? '<img src="' + esc(ch.icon) + '" alt="">' : '') + '</span>' +
             '<span class="txt"><span class="name">' + highlight(F.title(ch.name).title) + '</span></span></button>';
-        }).join('') + '</div>';
+        }).join('') + moreButton(r) + '</div>';
       }
       if (r.type === 'people') {
         return html + '<div class="hits">' + r.list.map(function (p) {
@@ -194,17 +206,18 @@ KP.screens.search = function () {
     else if (k === 'Tout effacer') query = '';
     else if (k === 'Espace') { if (query && query.slice(-1) !== ' ') query += ' '; }
     else if (query.length < 40) query += k;
+    gen++;
     $('.q').textContent = query || ' ';
     clearTimeout(timer);
     timer = setTimeout(run, DEBOUNCE_MS);
   }
 
   function openProg(h) {
-    if (h.kind === 'live') A.push('watch', { kind: 'live', list: [h.ch], index: 0 });
-    else if (h.kind === 'replay') A.push('watch', E.replayArg(h.ch, h.e));
-    else if (h.kind === 'remind') {
-      KP.reminders.toggle(h.ch, h.e);
-    }
+    var kind = E.kind(h.ch, h.e, Date.now());
+    if (kind === 'live') A.push('watch', { kind: 'live', list: [h.ch], index: 0 });
+    else if (kind === 'replay') A.push('watch', E.replayArg(h.ch, h.e));
+    else if (kind === 'remind') KP.reminders.toggle(h.ch, h.e);
+    else A.toast('Ce programme est terminé.');
   }
 
   function open() {
@@ -212,6 +225,15 @@ KP.screens.search = function () {
     if (!it) return;
     if (r.type === 'recent') { query = it; zone = 'keys'; run(); return; }
     remember(query);
+    if (expandable(r) && pos === PREVIEW) {
+      picker = KP.synopsis.pick(el, 'Recherche', r.title + ' · ' + query.trim(), r.list, function (x, i) {
+        if (r.type === 'prog') openProg(x);
+        else A.push('watch', { kind: 'live', list: r.list, index: i });
+      }, PREVIEW, function (x) {
+        return r.type === 'prog' ? { label: x.e.title, sub: progLine(x) } : { label: F.title(x.name).title, sub: x.num ? 'Chaîne ' + x.num : '' };
+      });
+      return;
+    }
     if (r.type === 'vod') A.push('film', it);
     else if (r.type === 'series') A.push('serie', it);
     else if (r.type === 'prog') openProg(it);
@@ -232,6 +254,7 @@ KP.screens.search = function () {
   }
 
   function key(act) {
+    if (picker) { if (!picker.key(act)) picker = null; return true; }
     if (/^\d$/.test(act)) { type(act); return true; }
     if (zone === 'rail') {
       if (rail.key(act) === 'leave') zone = 'keys';
@@ -241,14 +264,14 @@ KP.screens.search = function () {
       if (act === 'back') { if (query) { type('Effacer'); return true; } return false; }
       keyMove(act);
     } else {
-      var r = found[sec], n = r ? r.list.length : 0, col = isCol(r);
+      var r = found[sec], n = r ? lengthOf(r) : 0, col = isCol(r);
       if (act === 'enter') { open(); return true; }
       if (act === 'back') zone = 'keys';
       else if (col ? act === 'up' && pos > 0 : false) pos--;
       else if (col ? act === 'down' && pos < n - 1 : false) pos++;
       else if (act === 'left') { if (pos === 0 || col) zone = 'keys'; else pos--; }
       else if (act === 'right' && !col) pos = Math.min(n - 1, pos + 1);
-      else if (act === 'up' && sec > 0) { sec--; pos = isCol(found[sec]) ? found[sec].list.length - 1 : Math.min(pos, found[sec].list.length - 1); }
+      else if (act === 'up' && sec > 0) { sec--; pos = isCol(found[sec]) ? lengthOf(found[sec]) - 1 : Math.min(pos, lengthOf(found[sec]) - 1); }
       else if (act === 'down' && sec < found.length - 1) { sec++; pos = isCol(found[sec]) ? 0 : Math.min(pos, found[sec].list.length - 1); }
     }
     paint();
@@ -258,7 +281,7 @@ KP.screens.search = function () {
   return {
     el: el,
     enter: function () { stopClock = A.clock(el); if (S.normalize(query).length < 2) found = recentGroup(); render(); },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(timer); },
+    leave: function () { if (picker) { picker.close(); picker = null; } if (stopClock) stopClock(); clearTimeout(timer); },
     key: key
   };
 };

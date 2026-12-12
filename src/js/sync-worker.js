@@ -343,9 +343,8 @@ KP.sync = (function () {
       };
       if (old) catalog.types = todo.map(function (t) { return t.type; });
       return Promise.resolve(env.db.writeCatalog(catalog)).catch(function (e) {
-        // Refused even with the old catalogue cleared (db.js): only a smaller one will fit.
         throw fail('storage', e && e.name === 'QuotaExceededError'
-          ? 'catalogue trop volumineux pour la place que le téléviseur accorde à l\'application : choisissez moins de langues'
+          ? 'Espace insuffisant. Le catalogue précédent est conservé. Choisissez moins de langues ou synchronisez les films et séries séparément.'
           : 'enregistrement du catalogue impossible sur le téléviseur');
       }).then(function () {
         // Cleanup only: a failure leaves a few orphans until the next sync, never a broken catalog.

@@ -1,5 +1,5 @@
 // Accueil (FR-18): the newest title of the chosen category in large, then "Reprendre" when there is one, then "Derniers arrivés".
-KP.screens.home = function () {
+KP.screens.home = function (arg) {
   'use strict';
   var A = KP.app, esc = A.esc, I = KP.icons;
   var ROTATE_MS = 8000, ROW_N = 12, POSTER_W = 172;
@@ -15,13 +15,14 @@ KP.screens.home = function () {
     '<button class="btn icon" aria-label="Ajouter aux favoris">' + I.heart + '</button></div></section>' +
     '<section class="latest" aria-label="Derniers arrivés"><h2 class="h2"></h2><div class="strip">' +
     KP.glassCat.skelRow(10, '<div class="slot"><span class="poster kp-skel"></span><span class="mark"></span></div>') + '</div></section>' +
-    '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre <span class="c3">· OK maintenu : fiche ou retirer</span></h2><div class="cards"></div></section>' +
+    '<section class="resume" aria-label="Reprendre" hidden><h2 class="h2">Reprendre <span class="c3">· OK maintenu : fiche ou retirer</span></h2><div class="resume-window"><div class="cards"></div></div></section>' +
     '<div class="more"></div><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>' + rail.html +
     '<div class="empty" hidden></div>';
 
   var $ = function (s) { return el.querySelector(s); };
   var hero = $('.hero'), art = $('.art'), acts = el.querySelectorAll('.acts .btn'), strip = $('.strip');
-  var cardsBox = $('.cards');
+  var cardsBox = $('.cards'), resumeTitle = $('.resume .h2');
+  var RESUME_VISIBLE = 4, RESUME_STEP = 429, resumeOffset = -1;
   KP.glassCat.skel(el);
   var cat = null, type = 'vod', items = [], slots = [], resumes = [], cards = [];
   var zone = 'acts', idx = { acts: 0, row: 0, resume: 0 }, featured = 0;
@@ -31,7 +32,9 @@ KP.screens.home = function () {
   // top-rated titles and the decades (precomputed once per sync, catalog-lib.js homeRows).
   var MORE_TOP = 1080, MORE_H = 360, MORE_AT = 560, MOVED = '.hero,.latest,.resume,.more';
   var chRow = KP.posterRow('Chaînes récentes'), topVod = KP.posterRow('Films les mieux notés'), topSeries = KP.posterRow('Séries les mieux notées');
-  var more = [chRow, topVod, topSeries], decRows = [], mIdx = 0;
+  var newEpisodes = KP.posterRow('Nouveaux épisodes · séries favorites');
+  var seriesCheck = null, seriesTimer = null, checkPending = !!(arg && arg.checkSeries), visit = 0;
+  var more = [newEpisodes, chRow, topVod, topSeries], decRows = [], mIdx = 0;
   more.forEach(function (r) { $('.more').appendChild(r.el); });
 
   // The rows below the hero (Mieux notés, decades…) show their focused title behind the page once the focus rests;
@@ -97,17 +100,35 @@ KP.screens.home = function () {
     }, ROTATE_MS);
   }
 
+  var focusedRow = null;
   function paint() {
     A.focus(acts, zone === 'acts' ? idx.acts : -1);
     A.focus(slots, zone === 'row' ? idx.row : -1);
     A.focus(cards, zone === 'resume' ? idx.resume : -1);
+    var offset = Math.max(0, idx.resume + 1 - RESUME_VISIBLE);
+    if (offset !== resumeOffset) {
+      cardsBox.style.transform = 'translateX(' + -offset * RESUME_STEP + 'px)';
+      resumeOffset = offset;
+      for (var c = offset; c < Math.min(offset + RESUME_VISIBLE, cards.length); c++) {
+        var img = cards[c].querySelector('img[data-src]');
+        if (img) { img.src = img.getAttribute('data-src'); img.removeAttribute('data-src'); }
+      }
+    }
+    if (resumes.length > RESUME_VISIBLE) {
+      var label = 'Reprendre · ' + (idx.resume + 1) + ' / ' + resumes.length + '  ';
+      if (resumeTitle.firstChild.nodeValue !== label) resumeTitle.firstChild.nodeValue = label;
+    }
     rail.paint(el, zone === 'rail');
     // The strip slides by whole posters so the focused one stays in view.
     var shift = Math.max(0, Math.min(idx.row - 6, items.length - 10)) * POSTER_W;
     strip.style.transform = 'translateX(' + -shift + 'px)';
     var shown = moreShown();
     mIdx = Math.min(mIdx, Math.max(0, shown.length - 1));
-    shown.forEach(function (r, i) { r.paint(zone === 'more' && i === mIdx); });
+    // Keep off-screen poster rows out of the hot path on every remote repeat.
+    var active = zone === 'more' && shown[mIdx];
+    if (focusedRow && focusedRow !== active) focusedRow.paint(false);
+    if (active) active.paint(true);
+    focusedRow = active;
     var y = zone === 'more' ? 'translateY(' + -(MORE_TOP + mIdx * MORE_H - MORE_AT) + 'px)' : '';
     Array.prototype.forEach.call(el.querySelectorAll(MOVED), function (e) { e.style.transform = y; });
     el.classList.toggle('scrolled', zone === 'more');
@@ -137,10 +158,46 @@ KP.screens.home = function () {
     return i % items.length;
   }
   var moreTimer = null, moreFor = null;
+  function loadFavourites(my) {
+    KP.db.favs.list('series').then(function (list) {
+      if (my !== visit || !el.isConnected) return;
+      var hidden = C.hiddenCats('series');
+      function draw() {
+        if (my !== visit || !el.isConnected) return;
+        var active = zone === 'more' && moreShown()[mIdx];
+        var updates = list.filter(function (f) {
+          var s = f.status;
+          return s && s.notice && s.cat != null && !hidden[s.cat] && s.cat !== C.ADULT && KP.profiles.allowed('series', f);
+        });
+        newEpisodes.set(updates.reverse().slice(0, ROW_N).map(function (f) {
+          var x = card('series', f);
+          x.sub = f.status.notice;
+          return x;
+        }));
+        if (active) {
+          mIdx = Math.max(0, moreShown().indexOf(active));
+          if (!moreShown().length) zone = items.length ? 'row' : 'rail';
+        }
+        if (updates.length || zone === 'more' || active) paint();
+      }
+      draw();
+      if (!checkPending || !list.length) return;
+      seriesTimer = setTimeout(function () {
+        checkPending = false;
+        seriesCheck = new AbortController();
+        seriesTimer = setTimeout(function () { if (seriesCheck) seriesCheck.abort(); }, 15000);
+        KP.seriesProgress.check(list, seriesCheck.signal, draw).catch(function () { /* offline: keep previous notices */ });
+      }, 2000);
+    });
+  }
   function buildMore() {
+    if (!el.isConnected) return;
+    loadFavourites(visit);
     var recent = allowed('live', (A.load('recentLive') || []).filter(function (c) { return c && c.id != null; })).slice(0, ROW_N);
+    var now = Date.now(), off = KP.liveEpg.offsetMs();
     chRow.set(recent.map(function (c, i) {
-      return { title: c.name || '', img: c.icon, logo: true, run: function () { A.push('watch', { kind: 'live', list: recent, index: i, id: c.id, name: c.name, icon: c.icon }); } };
+      var e = KP.liveEpg.onAir(c.id, now, off);
+      return { title: c.name || '', sub: e ? e.title : '', img: c.icon, logo: true, run: function () { A.push('watch', { kind: 'live', list: recent, index: i, id: c.id, name: c.name, icon: c.icon }); } };
     }));
     // The scan runs once per sync; it waits for the home screen to be drawn and idle.
     clearTimeout(moreTimer);
@@ -187,7 +244,7 @@ KP.screens.home = function () {
   }
 
   function buildResume() {
-    return KP.db.resume.recent(20).then(function (all) {
+    return KP.db.resume.recent(100).then(function (all) {
       // One card per series: its newest entry, an episode in progress or the next one to watch.
       var seen = {};
       var list = all.filter(function (r) {
@@ -195,8 +252,10 @@ KP.screens.home = function () {
         if (r.seriesId == null) return true;
         if (seen[r.seriesId]) return false;
         return (seen[r.seriesId] = true);
-      }).slice(0, 4);
+      }).slice(0, ROW_N);
       resumes = list;
+      resumeOffset = -1;
+      resumeTitle.firstChild.nodeValue = 'Reprendre ';
       $('.resume').hidden = !list.length;
       // What the household was watching comes one press under the featured title, before the new arrivals.
       el.classList.toggle('resume-first', list.length > 0);
@@ -206,7 +265,7 @@ KP.screens.home = function () {
         var title = r.type === 'vod' ? F.title(r.name).title : parts[0], ep = parts.slice(1).join(' · ');
         var left = r.dur ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : '';
         var sub = r.type === 'vod' ? 'Film' + (left ? ' · ' + left : '') : ep + (next ? ' · à suivre' : left ? ' · ' + left : '');
-        return '<button class="ct"><span class="thumb">' + (r.icon ? '<img src="' + esc(C.thumb(r.icon, 'w185')) + '" alt="">' : '') + '</span>' +
+        return '<button class="ct"><span class="thumb">' + (r.icon ? '<img data-src="' + esc(C.thumb(r.icon, 'w185')) + '" alt="">' : '') + '</span>' +
           '<span class="ctx"><span class="ctt">' + esc(title) + '</span><span class="cts">' + esc(sub) + '</span>' +
           (next ? '' : C.prog(r.pos, r.dur)) + '</span></button>';
       }).join('');
@@ -347,9 +406,11 @@ KP.screens.home = function () {
   return {
     el: el,
     enter: function () {
+      var my = ++visit;
       stopClock = A.clock(el);
       // After a sync (langs.js shows Accueil) the locked ids are read again before anything is filtered with them.
       (KP.profiles ? KP.profiles.prepare() : Promise.resolve()).then(buildResume).then(function () {
+        if (my !== visit) return;
         // First visit, or the home category, rotation or hidden titles changed since.
         var s = A.settings(), sig = JSON.stringify([s.home, s.rotate, s.hiddenCats]);
         if (sig !== loadedFor) { loadedFor = sig; return load(); }
@@ -357,9 +418,13 @@ KP.screens.home = function () {
         idx.resume = Math.min(idx.resume, Math.max(0, resumes.length - 1));
         paint();
         schedule();
-      }).then(buildMore);
+      }).then(function () { if (my === visit) buildMore(); });
     },
-    leave: function () { stopClock(); clearTimeout(timer); clearTimeout(heroTimer); clearTimeout(moreTimer); if (menu) { menu.close(); menu = null; } },
+    leave: function () {
+      visit++;
+      clearTimeout(seriesTimer);
+      if (seriesCheck) { seriesCheck.abort(); seriesCheck = null; }
+      stopClock(); clearTimeout(timer); clearTimeout(heroTimer); clearTimeout(moreTimer); if (menu) { menu.close(); menu = null; } },
     key: key,
     release: function (act) { if (act === 'enter') { resumeHold.release(); posterHold.release(); } }
   };

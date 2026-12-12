@@ -251,8 +251,8 @@ test('a failed write is reported and not followed by a prune', async () => {
     assert.equal(pruned, false);
     db.writeCatalog = () => Promise.reject(Object.assign(new Error(''), { name: 'QuotaExceededError' }));
     const q = plain(await KP.sync.run({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { db, post() {} }));
-    assert.match(q.message, /trop volumineux/, 'the quota refusal says what to do');
-    assert.doesNotMatch(r.message, /trop volumineux/);
+    assert.match(q.message, /moins de langues/, 'the quota refusal says what to do');
+    assert.doesNotMatch(r.message, /moins de langues/);
   });
 });
 

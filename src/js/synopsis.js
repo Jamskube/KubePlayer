@@ -66,30 +66,48 @@ KP.synopsis = (function () {
   // picks, Back closes. rows [{ label, sub, current, now (what the current row says, « affichée » by default) }]; the focus starts on the first row not shown already, so with
   // two versions OK OK switches as the former toggle did; start sets it instead (a channel list opens on the one
   // playing). { key(act) -> false once closed, close() }.
-  function pick(root, kicker, title, rows, onPick, start) {
+  function pick(root, kicker, title, rows, onPick, start, describe) {
     var esc = KP.app.esc, ROW = 112, SHOWN = 5, i = 0;
     if (start != null) i = Math.max(0, Math.min(rows.length - 1, start));
     else while (i < rows.length - 1 && rows[i].current) i++;
     var el = document.createElement('div');
     el.className = 'sread';
     el.innerHTML = '<div class="sread-box"><span class="c2 sread-k">' + esc(kicker || '') + '</span><h2>' + esc(title || '') + '</h2>' +
-      '<div class="spick-clip"><div class="spick-list">' + rows.map(function (r) {
-        return '<button class="spick-row' + (r.current ? ' cur' : '') + '"><span class="spick-l">' + esc(r.label) + '</span>' +
-          '<span class="c2 spick-s">' + esc(r.sub) + (r.current ? ' · ' + (r.now || 'affichée') : '') + '</span></button>';
-      }).join('') + '</div></div><p class="c3 sread-h">▲ ▼ : choisir · OK : ouvrir · Retour : fermer</p></div>';
+      '<div class="spick-clip"><div class="spick-list"></div></div><p class="c3 sread-h">▲ ▼ : choisir · OK : ouvrir · Retour : fermer</p></div>';
     root.appendChild(el);
     var list = el.querySelector('.spick-list'), buttons = list.children;
-    // Whole rows of fixed height: the list moves by rows, never by measuring the layout.
+    // Keep five visible rows and two on either side. Each step recycles one button, even with thousands of channels.
+    var size = Math.min(rows.length, SHOWN + 4), slots = [];
+    list.style.height = Math.max(0, Math.min(rows.length, SHOWN) * ROW - 16) + 'px';
+    for (var k = 0; k < size; k++) {
+      var b = document.createElement('button');
+      b.className = 'spick-row';
+      b.innerHTML = '<span class="spick-l"></span><span class="c2 spick-s"></span>';
+      list.appendChild(b);
+    }
+    function row(n) { return describe ? describe(rows[n], n) : rows[n]; }
     function paint() {
-      KP.app.focus(buttons, i);
-      list.style.transform = 'translateY(' + -Math.max(0, Math.min(i - 2, rows.length - SHOWN)) * ROW + 'px)';
+      var top = Math.max(0, Math.min(i - 2, rows.length - SHOWN));
+      var first = Math.max(0, Math.min(top - 2, rows.length - size));
+      for (var j = first; j < first + size; j++) {
+        var slot = j % size;
+        if (slots[slot] === j) continue;
+        var r = row(j), button = buttons[slot];
+        slots[slot] = j;
+        button.style.top = (j * ROW) + 'px';
+        button.classList.toggle('cur', !!r.current);
+        button.children[0].textContent = r.label;
+        button.children[1].textContent = [r.sub, r.current && (r.now || 'affichée')].filter(Boolean).join(' · ');
+      }
+      KP.app.focus(buttons, i % size);
+      list.style.transform = 'translateY(' + -top * ROW + 'px)';
     }
     function close() { if (el.parentNode) el.parentNode.removeChild(el); }
     paint();
     return {
       key: function (act) {
         if (act === 'back') { close(); return false; }
-        if (act === 'enter') { close(); if (!rows[i].current) onPick(rows[i]); return false; }
+        if (act === 'enter') { close(); if (rows.length && !row(i).current) onPick(rows[i], i); return false; }
         if (act === 'down') i = Math.min(rows.length - 1, i + 1);
         else if (act === 'up') i = Math.max(0, i - 1);
         paint();

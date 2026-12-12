@@ -55,7 +55,12 @@ KP.liveEpg = (function () {
   }
 
   // On air and next (get_short_epg), from now on; [] when the request fails.
-  function short(ch) { return shortP(ch).catch(function () { return []; }); }
+  function short(ch) {
+    return shortP(ch).then(function (list) {
+      var now = Date.now();
+      return list.length && list[0].end <= now ? list.filter(function (e) { return e.end > now; }) : list;
+    }).catch(function () { return []; });
+  }
 
   // Every programme the panel has for the channel: the archive days back and as far ahead as it goes; the short
   // guide when the table is empty. Rejects on a failed request (the guide grid shows it and asks again later).
@@ -71,6 +76,20 @@ KP.liveEpg = (function () {
   // The resolved short guide of a channel, or null while it is unknown: rows on screen read it without a request.
   function peek(id) { var c = shortC[id]; return c && c.list; }
 
+  // A channel already seen in the guide or the banner. Gaps and expired entries have no "now".
+  function onAir(id, now, off) {
+    if (off == null) off = offsetMs();
+    var caches = [shortC, fullC];
+    for (var i = 0; i < caches.length; i++) {
+      var c = caches[i][id];
+      if (!c || !c.list || c.off !== off || now - c.at >= TTL) continue;
+      var e = c.list[at(c.list, now)];
+      if (e && e.start <= now && now < e.end) return e;
+    }
+    return null;
+  }
+
+  function clear() { shortC = {}; fullC = {}; }
   // Channels whose guide this session already loaded, for the programme search.
   function pool() {
     var out = [], seen = {};
@@ -184,5 +203,5 @@ KP.liveEpg = (function () {
     return list.filter(function (e) { return e.start >= dayStart && e.start < end; });
   }
 
-  return { short: short, full: full, peek: peek, pool: pool, entries: entries, kind: kind, replayArg: replayArg, find: find, cells: cells, at: at, step: step, frame: frame, hhmm: hhmm, dayLabel: dayLabel, days: days, ofDay: ofDay, DAY: DAY };
+  return { clear: clear, offsetMs: offsetMs, onAir: onAir, short: short, full: full, peek: peek, pool: pool, entries: entries, kind: kind, replayArg: replayArg, find: find, cells: cells, at: at, step: step, frame: frame, hhmm: hhmm, dayLabel: dayLabel, days: days, ofDay: ofDay, DAY: DAY };
 })();

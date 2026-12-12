@@ -126,14 +126,25 @@ KP.app = (function () {
   }
 
   // Plot, genre, duration, cast and backdrop are not in the synced lists: one API call per title shown, kept in memory.
-  var infoCache = {};
+  var infoCache = new Map(), INFO_LIMIT = 24;
+  function resetCatalog() {
+    infoCache.clear();
+    KP.liveEpg.clear();
+  }
   function info(type, id) {
     var k = type + ':' + id;
-    if (!infoCache[k]) {
-      infoCache[k] = (type === 'vod' ? api('get_vod_info', { vod_id: id }) : api('get_series_info', { series_id: id }))
-        .then(function (r) { return withTmdb(type, r || {}); }, function () { delete infoCache[k]; return {}; });
+    var p = infoCache.get(k);
+    if (p) infoCache.delete(k);
+    else {
+      p = (type === 'vod' ? api('get_vod_info', { vod_id: id }) : api('get_series_info', { series_id: id }))
+        .then(function (r) { return withTmdb(type, r || {}); }, function () {
+          if (infoCache.get(k) === p) infoCache.delete(k);
+          return {};
+        });
     }
-    return infoCache[k];
+    infoCache.set(k, p);
+    if (infoCache.size > INFO_LIMIT) infoCache.delete(infoCache.keys().next().value);
+    return p;
   }
   // A panel that gives no TMDB id (the second panel's series): TMDB is searched by title and year, into info.tmdb,
   // so the fiche, OpenSubtitles and the intro skip find the title as before.
@@ -357,7 +368,7 @@ KP.app = (function () {
 
   return {
     load: load, save: save, esc: esc, account: account, settings: settings, liveCountries: liveCountries, setSetting: setSetting, api: api,
-    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, hideToast: hideToast, start: start
+    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, resetCatalog: resetCatalog, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, hideToast: hideToast, start: start
   };
 })();
 KP.screens = KP.screens || {};

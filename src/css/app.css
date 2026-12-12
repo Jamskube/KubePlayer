@@ -133,7 +133,8 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 /* Focus: the poster lifts on a soft shadow (swapped, never transitioned) and the sheen crosses it once. */
 .slot.focus .poster,.item.focus .poster{transform:translateY(-6px) scale(1.06);box-shadow:0 0 0 4px #f4f4f8}
 .resume{position:absolute;top:888px;left:192px;width:1728px;display:flex;flex-direction:column;gap:16px}
-.cards{display:flex;gap:24px}
+.resume-window{overflow:hidden;margin:-10px -10px;width:1692px;padding:10px;box-sizing:content-box}
+.cards{display:flex;gap:24px;will-change:transform;transition:transform .18s cubic-bezier(.2,0,0,1)}
 .resume-first .resume{top:560px}
 .resume-first .latest{top:744px}
 .ct{width:405px;height:104px;flex-shrink:0;box-sizing:border-box;padding:8px 20px 8px 8px;border-radius:24px;display:flex;align-items:center;gap:18px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);transition:transform .15s cubic-bezier(.2,0,0,1)}
@@ -194,6 +195,8 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .eprow{display:flex;gap:32px;padding:16px 0 0 8px;transition:transform .25s cubic-bezier(.2,0,0,1);will-change:transform}
 .ep{flex-shrink:0;width:400px;display:flex;flex-direction:column}
 .ep .thumb{width:400px;height:225px;border-radius:20px;background:radial-gradient(130% 130% at 28% 18%,#6f8a96 0%,#2c3c46 50%,#0f161b 100%);transition:transform .15s cubic-bezier(.2,0,0,1)}
+.ep-hidden{display:flex;width:100%;height:100%;align-items:center;justify-content:center;color:#c4c6d0;background:linear-gradient(120deg,#242933,#151720)}
+.ep-count{white-space:nowrap;font-variant-numeric:tabular-nums;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.13)}
 .ep .thumb img{width:400px;height:225px}
 .ep.focus .thumb{transform:translateY(-6px) scale(1.05);box-shadow:0 0 0 4px #f4f4f8}
 .ept{margin-top:22px;font-size:28px;line-height:32px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;white-space:pre}
