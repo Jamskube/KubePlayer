@@ -6,7 +6,32 @@ Third-party code copied or adapted into KubePlayer. Only MIT-licensed sources (a
 - URL: https://github.com/Knikt/APL-TV
 - License: MIT
 - Copyright (c) 2026 Knikt (Gero Corp.)
-- Used in: `src/js/xtream.js`: server clock offset (`time_now` read as UTC minus `timestamp_now`, rounded to 15 min; `app/js/data.js`) and the timeshift stamp in server time with the TV's offset as fallback (`app/js/live.js`). `src/js/trailer.js`: trailer hand-over to TizenTube when installed, else to the YouTube app (`launchAppControl` with a `v=` payload; `app/js/sports.js`), and the order in which TMDB videos are tried: trailer in the viewer's language, then its teaser, then the English trailer, official first (`app/js/meta.js`).
+- Used in: `src/js/xtream.js`: server clock offset (`time_now` read as UTC minus `timestamp_now`, rounded to 15 min; `app/js/data.js`) and the timeshift stamp in server time with the TV's offset as fallback (`app/js/live.js`). `src/js/trailer.js`: the order in which TMDB videos are tried: trailer in the viewer's language, then its teaser, then the English trailer, official first (`app/js/meta.js`).
+
+## Experimental trailer playback
+- [YouTube.js 18.3.0](https://github.com/LuanRT/YouTube.js), Copyright (c) 2021 LuanRT
+- [TizenSmartTube 0.3.18](https://github.com/giilc/TizenSmartTube), Copyright (c) 2026 giilc and SmartTube Tizen contributors
+- `src/js/trailer.js` uses the anonymous session layout and HLS client selection. No external player script or library is bundled. The interface is unofficial and may change or stop working.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## OpenIPTV
 - URL: https://github.com/shayanline/OpenIPTV

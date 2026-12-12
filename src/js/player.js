@@ -32,7 +32,7 @@ KP.player = (function () {
   var FIT = { auto: 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO', bars: 'PLAYER_DISPLAY_MODE_LETTER_BOX', fill: 'PLAYER_DISPLAY_MODE_FULL_SCREEN' };
   var fit = 'auto';
 
-  var av = null, gen = 0, url = null, opts = {}, state = 'idle';
+  var av = null, clip = null, gen = 0, url = null, opts = {}, state = 'idle';
   // tries: reconnections spent since the stream last played GOOD_MS in a row; lastGood: the last position reported.
   var GOOD_MS = 10000;
   var listeners = {}, zapTimer = null, zapOpts = null, watch = null, lastPos = -1, stillMs = 0, goodMs = 0, tries = 0, suspended = false;
@@ -69,7 +69,8 @@ KP.player = (function () {
 
   // One line per cut in Réglages › Journal: what avplay said, so a provider fault and ours can be told apart.
   function note(what) {
-    if (!KP.errlog) return;
+    // AVPlay can include a signed media URL in its diagnostic text.
+    if (!KP.errlog || opts.trailer) return;
     var net = netLabel();
     KP.errlog.record('Lecture ' + (opts.seekable ? 'VOD' : 'direct') + ' : ' + what + ' · état ' + state +
       (buffered >= 0 ? ' · tampon ' + buffered + ' %' : '') + (net ? ' · ' + net : '') + ' · ' + Math.round((Date.now() - openedAt) / 1000) + ' s après ouverture');
@@ -104,7 +105,7 @@ KP.player = (function () {
     doc.body.insertBefore(el, doc.body.firstChild);
   }
 
-  // Off-TV stand-in exposing the subset of the avplay API this module uses, over an HTML5 <video>.
+  // HTML5 backend for desktop development and for the TV's temporary MediaSource trailer.
   function videoBackend(doc) {
     var v = doc.createElement('video'), L = {}, st = 'NONE', tr = null, shift = 0, shifted = 0;
     v.setAttribute('style', 'position:fixed;top:0;left:0;width:100%;height:100%;background:#000;z-index:-1;');
@@ -136,10 +137,15 @@ KP.player = (function () {
         };
         v.load();
       },
-      play: function () { st = 'PLAYING'; var p = v.play(); if (p && p.catch) p.catch(function () {}); },
+      play: function () {
+        st = 'PLAYING';
+        var p = v.play();
+        if (p && p.catch) p.catch(function () { if (st === 'PLAYING') call('onerror', 'PLAYER_ERROR_PLAY'); });
+      },
       pause: function () { st = 'PAUSED'; v.pause(); },
       stop: function () { v.oncanplay = v.onerror = null; dropTrack(); v.pause(); v.removeAttribute('src'); v.load(); st = 'IDLE'; },
       close: function () { st = 'NONE'; },
+      dispose: function () { L = {}; v.remove(); },
       seekTo: function (ms, ok) { v.currentTime = ms / 1000; if (ok) ok(); },
       getState: function () { return st; },
       getCurrentTime: function () { return Math.floor(v.currentTime * 1000); },
@@ -195,6 +201,7 @@ KP.player = (function () {
     clearTimeout(openTimer);
     if (!av) return;
     try { if (av.getState() !== 'NONE') { av.stop(); av.close(); } } catch (e) { try { av.close(); } catch (e2) { /* nothing open */ } }
+    if (av === clip) { clip.dispose(); av = clip = null; }
   }
 
   // avplay type 1 is a picture subtitle (DVB, PGS): its "text" is raw data, never shown. Control characters
@@ -370,12 +377,15 @@ KP.player = (function () {
   }
 
   function start() {
-    var my = ++gen, p = backend();
+    var my = ++gen;
     // A try still waiting (restore() after a cut while the TV slept) must not reopen over this one.
     clearTimeout(retryTimer);
     retryTimer = null;
     stopWatch();
     closeCurrent();
+    // Close the previous surface before creating a temporary one. The next open uses AVPlay again.
+    if (opts.trailer && url.indexOf('blob:') === 0) av = clip = videoBackend(self.document);
+    var p = backend();
     suspended = false;
     buffered = -1;
     setState('opening');
@@ -494,6 +504,7 @@ KP.player = (function () {
   }
 
   function stop() {
+    suspended = false;
     clearTimeout(zapTimer);
     zapTimer = null;
     clearTimeout(retryTimer);
