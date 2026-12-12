@@ -276,6 +276,7 @@ KP.screens.serie = function (it) {
       loadResumes().then(function () { refreshProgress(); buildEps(); paint(); });
     },
     leave: function () {
+      C.cancelArt($('.art'));
       clearTimeout(epsTimer);
       epsTimer = null;
       if (stopClock) stopClock();

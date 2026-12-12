@@ -6,6 +6,20 @@ KP.scroll = (function () {
   function arrows(act) { return act === 'left' || act === 'right' || act === 'up' || act === 'down'; }
   function create(el, settled) {
     var dir = '', repeats = 0, pending = null, frame = 0, timeout = 0, restore = 0;
+    // Never ask for a backdrop on an intermediate step. Coalesce taps, and start immediately
+    // on screen entry or the final release of a held arrow (including a missing keyup).
+    var previewJob = null, previewTimer = 0;
+    function runPreview() {
+      var job = previewJob;
+      previewJob = null;
+      previewTimer = 0;
+      if (job) job();
+    }
+    function preview(job) {
+      clearTimeout(previewTimer);
+      previewJob = job;
+      if (!dir) runPreview();
+    }
     function flush() {
       var job = pending;
       pending = null;
@@ -23,27 +37,37 @@ KP.scroll = (function () {
       restore = 0;
       el.classList.remove('kp-settle');
     }
-    function finish(cancel) {
+    function finish(cancel, changing) {
       if (timeout) clearTimeout(timeout);
       timeout = 0;
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
-      dir = '';
-      if (cancel) { normal(); pending = null; }
-      if (!repeats) return;
+      if (cancel) {
+        clearTimeout(previewTimer);
+        previewJob = pending = null;
+        normal();
+      }
+      if (!repeats) {
+        dir = '';
+        if (previewJob) previewTimer = setTimeout(runPreview, 95);
+        return;
+      }
       repeats = 0;
       el.classList.remove('kp-rush', 'kp-glide');
-      if (cancel) return;
+      if (cancel) { dir = ''; return; }
       // Snap the last transform on keyup, even when it arrives before the scheduled paint.
       el.classList.add('kp-settle');
       flush();
+      dir = '';
+      if (!changing) runPreview();
       if (settled) settled();
       restore = requestAnimationFrame(function () { restore = requestAnimationFrame(normal); });
     }
     function press(act, e) {
       normal();
-      if (act !== dir && dir) { finish(false); normal(); }
+      if (act !== dir && dir) { finish(false, arrows(act)); normal(); }
       if (!arrows(act)) return;
+      clearTimeout(previewTimer);
       if (dir === act || (e && e.repeat)) {
         repeats++;
         if (repeats === 1) el.classList.add('kp-rush');
@@ -55,7 +79,7 @@ KP.scroll = (function () {
       timeout = setTimeout(function () { finish(false); }, repeats ? 240 : 650);
     }
     return {
-      press: press, draw: draw, held: function () { return repeats > 0; },
+      press: press, draw: draw, preview: preview, held: function () { return repeats > 0; },
       fast: function () { return repeats >= 5; },
       release: function (act) { if (act === dir) finish(false); },
       cancel: function () { finish(true); }

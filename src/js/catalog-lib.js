@@ -140,9 +140,21 @@ KP.catlib = (function () {
   // Two layers (picture + projection) cross-fade: the next picture loads unseen and fades in over the current one,
   // so nothing flashes black or draws itself while loading. The latest call wins.
   // The picture asked last for this backdrop, if still on its way, is dropped (a key moved on before it showed).
-  function cancelArt(art) { var box = art.parentNode; box.kpTok = (box.kpTok || 0) + 1; }
+  function cancelArt(art) {
+    var box = art.parentNode;
+    box.kpTok = (box.kpTok || 0) + 1;
+    clearTimeout(box.kpSharp);
+    box.kpSharp = 0;
+    if (!box.kpPending) return;
+    box.kpPending.forEach(function (img) {
+      img.onload = img.onerror = null;
+      if (!img.complete) img.removeAttribute('src');
+    });
+    box.kpPending = null;
+  }
   function setArt(art, url, wide) {
-    var box = art.parentNode, tok = box.kpTok = (box.kpTok || 0) + 1, slots = box.kpSlots;
+    cancelArt(art);
+    var box = art.parentNode, tok = box.kpTok, slots = box.kpSlots;
     if (!slots) {
       var twin = art.cloneNode(false);
       twin.style.backgroundImage = '';
@@ -165,26 +177,33 @@ KP.catlib = (function () {
       return;
     }
     function on(u) { var l = slots[box.kpLive]; return l.url === u && l.art.classList.contains('shown'); }
-    // best: the rank of the step on screen. A step never replaces a later one, and a step that failed never
-    // replaces one that shows.
+    // Give the smaller backdrop a head start. Never hide a valid layer on a failed load.
     var steps = wide && TMDB_SIZE.test(url) ? [thumb(url, QUICK), thumb(url, BACKDROP)] : [url], best = -1;
     if (on(steps[steps.length - 1])) return;
-    steps.forEach(function (u, rank) {
-      if (on(u)) { best = rank; return; }
+    var pending = box.kpPending = [];
+    function load(rank) {
+      var u = steps[rank];
+      if (box.kpTok !== tok || on(u)) { best = rank; return; }
       var img = new Image();
-      function show(failed) {
-        if (box.kpTok !== tok || rank < best || (failed && best >= 0)) return;
+      pending.push(img);
+      function done() {
+        img.onload = img.onerror = null;
+        var i = pending.indexOf(img);
+        if (i !== -1) pending.splice(i, 1);
+      }
+      function show() {
+        done();
+        if (box.kpTok !== tok || rank < best) return;
         best = rank;
         var live = slots[box.kpLive], next = slots[1 - box.kpLive];
-        next.art.style.backgroundImage = 'url("' + encodeURI(u) + '")';
+        // Use the exact decoded URL. Encoding an existing % escape again triggers a second, different request.
+        next.art.style.backgroundImage = 'url(' + JSON.stringify(img.src) + ')';
         next.art.className = 'art shown' + (wide ? '' : ' poster-art');
         next.amb.className = 'proj' + (wide ? ' wide' : '');
-        if (!failed) {
-          var x = next.amb.getContext('2d');
-          x.clearRect(0, 0, 8, 48);
-          x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
-          next.amb.classList.add('shown');
-        }
+        var x = next.amb.getContext('2d');
+        x.clearRect(0, 0, 8, 48);
+        x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
+        next.amb.classList.add('shown');
         next.url = u;
         live.art.classList.remove('shown');
         live.amb.classList.remove('shown');
@@ -193,13 +212,25 @@ KP.catlib = (function () {
       // decode() decodes off the main thread; without it drawImage (and the first paint) decode the JPEG on it.
       img.onload = function () {
         // A newer picture was asked meanwhile, or the sharper one is in: this one is never shown, so not decoded either.
-        if (box.kpTok !== tok || rank < best) return;
-        if (img.decode) img.decode().then(function () { show(false); }, function () { show(false); });
-        else show(false);
+        if (box.kpTok !== tok || rank < best) { done(); return; }
+        if (img.decode) img.decode().then(show, show);
+        else show();
       };
-      img.onerror = function () { show(true); };
+      img.onerror = function () {
+        done();
+        if (rank === 0 && box.kpSharp && box.kpTok === tok) {
+          clearTimeout(box.kpSharp);
+          sharpen();
+        }
+      };
       img.src = u;
-    });
+    }
+    function sharpen() {
+      box.kpSharp = 0;
+      load(1);
+    }
+    box.kpSharp = steps.length === 2 ? setTimeout(sharpen, 220) : 0;
+    load(0);
   }
   // A title's picture once its info is in (app.info resolves {} on failure): its backdrop, else its poster. Never the
   // poster first then the backdrop: on the TV the info and the 1920 px backdrop come after any wait worth setting,
@@ -214,12 +245,16 @@ KP.catlib = (function () {
   // decides as before (app.info is kept in memory: the screen's own request is the same one). live() is false once
   // the screen has moved on to another title.
   function titleArt(art, type, it, poster, live) {
-    function panel() { app().info(type, it.id).then(function (r) { if (live()) infoArt(art, (r && r.info) || {}, poster); }); }
+    if (!live()) return;
+    cancelArt(art);
+    var box = art.parentNode, tok = box.kpTok;
+    function current() { return box.kpTok === tok && live(); }
+    function panel() { app().info(type, it.id, true).then(function (r) { if (current()) infoArt(art, (r && r.info) || {}, poster); }); }
     if (!it.tmdb || !KP.tmdb || !KP.tmdb.enabled()) { panel(); return; }
     KP.tmdb.backdrop(type, it.tmdb).then(function (u) {
-      if (!live()) return;
+      if (!current()) return;
       if (u) setArt(art, u, true); else panel();
-    }, function () { if (live()) panel(); });
+    }, function () { if (current()) panel(); });
   }
 
 

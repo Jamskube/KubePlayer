@@ -97,3 +97,44 @@ test('the local meter sleeps when idle and works without performance.memory', ()
   KP.scroll.enable(false);
   assert.ok(meter.removed);
 });
+
+test('backdrops start on entry, merge quick taps, wait for the final held position and stop on exit', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { scroll, frame } = harness();
+  const shown = [];
+  function move(i) {
+    scroll.press('right', {});
+    scroll.draw(() => scroll.preview(() => shown.push(i)));
+  }
+  scroll.preview(() => shown.push(0));
+  move(1); scroll.release('right');
+  t.mock.timers.tick(60);
+  move(2); scroll.release('right');
+  t.mock.timers.tick(110);
+  assert.deepEqual(shown, [0, 2]);
+  for (let i = 3; i <= 20; i++) {
+    move(i);
+    if (i < 20) frame();
+    t.mock.timers.tick(75);
+  }
+  assert.deepEqual(shown, [0, 2]);
+  scroll.release('right');
+  assert.deepEqual(shown, [0, 2, 20], 'final paint flushed before the image request');
+  move(21); scroll.release('right'); scroll.cancel();
+  t.mock.timers.tick(1000);
+  assert.deepEqual(shown, [0, 2, 20]);
+});
+
+test('changing direction during a hold requests only the final backdrop', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { scroll } = harness();
+  const seen = [];
+  scroll.press('down', { repeat: true });
+  scroll.draw(() => scroll.preview(() => seen.push(7)));
+  scroll.press('right', {});
+  scroll.draw(() => scroll.preview(() => seen.push(8)));
+  scroll.release('down');
+  scroll.release('right');
+  t.mock.timers.tick(120);
+  assert.deepEqual(seen, [8]);
+});

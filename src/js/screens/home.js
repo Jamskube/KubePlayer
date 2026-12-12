@@ -26,7 +26,6 @@ KP.screens.home = function (arg) {
   KP.glassCat.skel(el);
   var cat = null, type = 'vod', items = [], slots = [], resumes = [], cards = [];
   var zone = 'acts', idx = { acts: 0, row: 0, resume: 0 }, featured = 0;
-  var HERO_REST_MS = 200, heroTimer = null;
   var rotate = true, timer = null, stopClock = null, heroGen = 0, F = KP.fmt, C = KP.catlib, menu = null;
   // Rows under the fold, built from local data: recent channels (`recentLive`, written by the player), then the
   // top-rated titles and the decades (precomputed once per sync, catalog-lib.js homeRows).
@@ -41,14 +40,13 @@ KP.screens.home = function (arg) {
   // back in the hero row, the featured title's picture returns.
   var artGen = 0;
   function moreArt() {
-    clearTimeout(heroTimer);
+    var my = ++artGen;
+    C.cancelArt(art);
     var r = moreShown()[mIdx], x = zone === 'more' && r && r.focused();
     if (!x || !x.item) return;
-    heroTimer = setTimeout(function () {
-      if (zone !== 'more') return;
-      var my = ++artGen;
-      C.titleArt(art, x.type, x.item, x.item.icon, function () { return my === artGen && zone === 'more'; });
-    }, HERO_REST_MS);
+    scroll.preview(function () {
+      C.titleArt(art, x.type, x.item, x.item.icon, function () { return my === artGen && zone === 'more' && el.isConnected; });
+    });
   }
 
   function paintHero(i, fade) {
@@ -56,6 +54,7 @@ KP.screens.home = function (arg) {
     if (!it) return;
     featured = i;
     var my = ++heroGen, n = F.title(it.name);
+    C.titleArt(art, type, it, it.icon, function () { return my === heroGen && zone !== 'more' && el.isConnected; });
     slots.forEach(function (s, k) { s.classList.toggle('now', k === i); });
     hero.classList.toggle('fading', !!fade);
     setTimeout(function () {
@@ -68,7 +67,6 @@ KP.screens.home = function (arg) {
       metaLine(it, n, {});
       hero.classList.remove('fading');
       KP.db.favs.has(type, it.id).then(function (f) { if (my === heroGen) acts[2].classList.toggle('fav', f); });
-      C.titleArt(art, type, it, it.icon, function () { return my === heroGen; });
       A.info(type, it.id).then(function (r) {
         var inf = r.info || {};
         if (my !== heroGen) return;
@@ -355,7 +353,13 @@ KP.screens.home = function (arg) {
     if (menu) { if (!menu.key(act)) menu = null; return true; }
     if (act === 'info' && zone === 'resume' && resumes[idx.resume]) { resumeMenu(); return true; }
     if (act === 'back') {
-      if (zone !== 'acts' && items.length) { zone = 'acts'; paint(); return true; }
+      if (zone !== 'acts' && items.length) {
+        var restoreHero = zone === 'more' || zone === 'rail';
+        zone = 'acts';
+        if (restoreHero) paintHero(featured, false);
+        paint();
+        return true;
+      }
       return false;
     }
     var hasResume = resumes.length > 0;
@@ -382,8 +386,9 @@ KP.screens.home = function (arg) {
       else if (act === 'enter') { var at = items[idx.row]; return at ? holdPoster(type, at, function () { open(at); }) : true; }
       // Moving in the row shows that title once the focus rests (FR-18): a held arrow must not fire an info request
       // and a backdrop per poster.
-      clearTimeout(heroTimer);
-      if (zone === 'row' && idx.row !== featured) heroTimer = setTimeout(function () { if (zone === 'row') paintHero(idx.row, false); }, HERO_REST_MS);
+      if (zone === 'row') scroll.preview(function () {
+        if (zone === 'row' && idx.row !== featured) paintHero(idx.row, false);
+      });
     } else if (zone === 'resume') {
       if (act === 'left') { if (idx.resume === 0) zone = 'rail'; else idx.resume--; }
       else if (act === 'right') idx.resume = Math.min(resumes.length - 1, idx.resume + 1);
@@ -394,7 +399,7 @@ KP.screens.home = function (arg) {
       var shown = moreShown(), mr = shown[mIdx], fx = act === 'enter' && mr && mr.focused();
       if (fx && fx.item) return holdPoster(fx.type, fx.item, function () { mr.key('enter'); });
       var res = mr ? mr.key(act, true) : false;
-      if (res === false) { if (mIdx > 0) mIdx--; else { zone = items.length ? 'row' : 'acts'; idx.row = featured; clearTimeout(heroTimer); artGen++; paintHero(featured, false); } }
+      if (res === false) { if (mIdx > 0) mIdx--; else { zone = items.length ? 'row' : 'acts'; idx.row = featured; artGen++; paintHero(featured, false); } }
       else if (res === 'down') mIdx = Math.min(shown.length - 1, mIdx + 1);
       else if (res === 'left') zone = 'rail';
     }
@@ -421,6 +426,9 @@ KP.screens.home = function (arg) {
         if (zone === 'resume' && !resumes.length) zone = 'row';
         idx.resume = Math.min(idx.resume, Math.max(0, resumes.length - 1));
         paint();
+        if (zone === 'more') moreArt();
+        else if (zone === 'row' && idx.row !== featured) paintHero(idx.row, false);
+        else if (items[featured]) C.titleArt(art, type, items[featured], items[featured].icon, function () { return my === visit && zone !== 'more'; });
         schedule();
       }).then(function () { if (my === visit) buildMore(); });
     },
@@ -428,7 +436,7 @@ KP.screens.home = function (arg) {
       visit++;
       clearTimeout(seriesTimer);
       if (seriesCheck) { seriesCheck.abort(); seriesCheck = null; }
-      stopClock(); clearTimeout(timer); clearTimeout(heroTimer); clearTimeout(moreTimer); if (menu) { menu.close(); menu = null; } },
+      stopClock(); clearTimeout(timer); C.cancelArt(art); clearTimeout(moreTimer); if (menu) { menu.close(); menu = null; } },
     key: key,
     release: function (act) { if (act === 'enter') { resumeHold.release(); posterHold.release(); } }
   };

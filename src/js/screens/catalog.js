@@ -177,10 +177,11 @@ KP.screens.catalog = function (arg) {
     $('.peek .meta').innerHTML = [n.year, it.rating ? I.star + F.rating(it.rating) : ''].filter(Boolean).join(' · ');
     if ($('.peek .plot').textContent) $('.peek .plot').textContent = '';
     C.cancelArt(art);
-    // Fetched only once the focus rests: holding an arrow key must not fire one request per poster, nor download and
-    // decode one full-size picture per key. The previous title's picture stays until this one's is in.
+    // Start the backdrop as soon as the selection settles. Keep the longer delay for plot and credits.
+    scroll.preview(function () {
+      C.titleArt(art, type, it, it.icon, function () { return my === gen && el.isConnected; });
+    });
     infoTimer = setTimeout(function () {
-      C.titleArt(art, type, it, it.icon, function () { return my === gen; });
       A.info(type, it.id).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
@@ -413,7 +414,7 @@ KP.screens.catalog = function (arg) {
         return openCat(0);
       });
     },
-    leave: function () { clearTimeout(prefetch); gen++; if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; if (menu) { menu.close(); menu = null; } },
+    leave: function () { clearTimeout(prefetch); C.cancelArt(art); gen++; if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; if (menu) { menu.close(); menu = null; } },
     key: key,
     release: function (act) { if (act === 'enter') { okHold.release(); posterHold.release(); } }
   };

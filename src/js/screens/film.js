@@ -129,7 +129,7 @@ KP.screens.film = function (it) {
       });
       buildActs();
     },
-    leave: function () { if (stopClock) stopClock(); if (reader) { reader.close(); reader = null; } },
+    leave: function () { C.cancelArt($('.art')); if (stopClock) stopClock(); if (reader) { reader.close(); reader = null; } },
     key: function (act) {
       if (reader) { if (!reader.key(act)) reader = null; return true; }
       if (zone === 'below') {

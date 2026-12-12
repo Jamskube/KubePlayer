@@ -60,8 +60,10 @@ KP.screens.favorites = function () {
     $('.peek h2').textContent = x.title;
     $('.peek .meta').innerHTML = x.meta;
     $('.peek .plot').textContent = '';
+    scroll.preview(function () {
+      C.titleArt(art, x.type, x.item || x, x.img, function () { return my === gen && el.isConnected; });
+    });
     infoTimer = setTimeout(function () {
-      C.titleArt(art, x.type, { id: x.id, tmdb: (x.item || x).tmdb }, x.img, function () { return my === gen; });
       A.info(x.type, x.id).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
@@ -117,7 +119,7 @@ KP.screens.favorites = function () {
     el: el, scroll: scroll,
     // Every entry re-reads the favourites: a fiche opened from here may have removed its title.
     enter: function () { stopClock = A.clock(el); paint(); load(); },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); gen++; if (menu) { menu.close(); menu = null; } },
+    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); C.cancelArt(art); peeked = null; gen++; if (menu) { menu.close(); menu = null; } },
     key: key,
     release: function (act) { if (act === 'enter') hold.release(); }
   };

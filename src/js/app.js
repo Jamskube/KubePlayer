@@ -133,20 +133,24 @@ KP.app = (function () {
     infoCache.clear();
     KP.liveEpg.clear();
   }
-  function info(type, id) {
+  function info(type, id, raw) {
     var k = type + ':' + id;
-    var p = infoCache.get(k);
-    if (p) infoCache.delete(k);
+    var entry = infoCache.get(k);
+    if (entry) infoCache.delete(k);
     else {
-      p = (type === 'vod' ? api('get_vod_info', { vod_id: id }) : api('get_series_info', { series_id: id }))
-        .then(function (r) { return withTmdb(type, r || {}); }, function () {
-          if (infoCache.get(k) === p) infoCache.delete(k);
+      entry = {};
+      entry.raw = (type === 'vod' ? api('get_vod_info', { vod_id: id }) : api('get_series_info', { series_id: id }))
+        .then(function (r) { return r || {}; }, function () {
+          if (infoCache.get(k) === entry) infoCache.delete(k);
           return {};
         });
     }
-    infoCache.set(k, p);
+    infoCache.set(k, entry);
     if (infoCache.size > INFO_LIMIT) infoCache.delete(infoCache.keys().next().value);
-    return p;
+    // A backdrop delivered by the panel can be drawn while the optional TMDB lookup is still pending.
+    if (raw) return entry.raw;
+    if (!entry.full) entry.full = entry.raw.then(function (r) { return withTmdb(type, r); });
+    return entry.full;
   }
   // A panel that gives no TMDB id (the second panel's series): TMDB is searched by title and year, into info.tmdb,
   // so the fiche, OpenSubtitles and the intro skip find the title as before.

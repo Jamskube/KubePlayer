@@ -92,16 +92,16 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .home{background:#0d0e12}
 .backdrop{position:absolute;top:0;left:0;width:1920px;height:820px;overflow:hidden}
 /* The left edge melts into the projection (.proj.wide) instead of stopping at 560px. */
-.art{position:absolute;top:0;left:560px;width:1360px;height:820px;background-size:cover;background-position:50% 30%;opacity:0;visibility:hidden;transition:opacity .5s cubic-bezier(.2,0,0,1),visibility 0s linear .5s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%);will-change:opacity}
+.art{position:absolute;top:0;left:560px;width:1360px;height:820px;background-size:cover;background-position:50% 30%;opacity:0;visibility:hidden;transition:opacity .22s cubic-bezier(.2,0,0,1),visibility 0s linear .22s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%);will-change:opacity}
 /* No backdrop: the 2:3 poster whole on the right, its left edge melting into the projection (.amb). */
 .art.poster-art{left:1373px;width:547px;height:820px;background-position:50% 20%;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 22%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 22%)}
 /* Ambilight: the poster's left strip (catlib.setArt, an 8x48 canvas) stretched towards the text, fading out. */
 /* Shown layers (catlib.setArt cross-fades two of each). */
 /* A layer out of view leaves the render once its fade is over (visibility). */
-.art.shown,.proj.shown{visibility:visible;transition:opacity .5s cubic-bezier(.2,0,0,1)}
+.art.shown,.proj.shown{visibility:visible;transition:opacity .22s cubic-bezier(.2,0,0,1)}
 .art.shown{opacity:1}
 .art.poster-art.shown{opacity:.8}
-.proj{position:absolute;top:0;left:560px;width:900px;height:820px;opacity:0;visibility:hidden;transition:opacity .5s cubic-bezier(.2,0,0,1),visibility 0s linear .5s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%);will-change:opacity}
+.proj{position:absolute;top:0;left:560px;width:900px;height:820px;opacity:0;visibility:hidden;transition:opacity .22s cubic-bezier(.2,0,0,1),visibility 0s linear .22s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%);will-change:opacity}
 .proj.shown{opacity:.55}
 .proj.wide{left:0;width:820px}
 .shade-l{position:absolute;top:0;left:0;width:1920px;height:820px;background:linear-gradient(90deg,rgba(13,14,18,.96) 0%,rgba(13,14,18,.86) 30%,rgba(13,14,18,.42) 55%,rgba(13,14,18,0) 75%)}

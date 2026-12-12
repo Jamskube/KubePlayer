@@ -32,11 +32,11 @@ KP.screens.discover = function () {
   // A card from a catalogue item (À voir, category rows) or from a TMDB work and the catalogue version picked for it.
   function itemCard(type, it, why) {
     var n = F.title(it.name);
-    return { type: type, id: it.id, title: n.title, lang: C.langTag(it.name), sub: kind(type) + (n.year ? ' · ' + n.year : ''), img: it.icon,
+    return { type: type, id: it.id, tmdb: it.tmdb, title: n.title, lang: C.langTag(it.name), sub: kind(type) + (n.year ? ' · ' + n.year : ''), img: it.icon,
       rate: it.rating, tick: type === 'vod' && !!ctx.w['vod:' + it.id], why: why, meta: meta(type, n.year, it.rating), run: function () { open(type, it); } };
   }
   function workCard(type, w, v, why) {
-    return { type: type, id: v.id, title: w.title, sub: kind(type) + (w.year ? ' · ' + w.year : ''), img: w.poster, rate: w.vote, why: why,
+    return { type: type, id: v.id, tmdb: w.tmdb, title: w.title, sub: kind(type) + (w.year ? ' · ' + w.year : ''), img: w.poster, rate: w.vote, why: why,
       meta: meta(type, w.year, w.vote), run: function () { C.item(type, v).then(function (it) { if (it) open(type, it); }); } };
   }
 
@@ -210,8 +210,10 @@ KP.screens.discover = function () {
     $('.peek .meta').innerHTML = x.meta;
     $('.peek .why').textContent = x.why || '';
     $('.peek .plot').textContent = '';
+    scroll.preview(function () {
+      C.titleArt(art, x.type, x.item || x, x.img, function () { return my === gen && el.isConnected; });
+    });
     infoTimer = setTimeout(function () {
-      C.titleArt(art, x.type, { id: x.id, tmdb: (x.item || x).tmdb }, x.img, function () { return my === gen; });
       A.info(x.type, x.id).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
@@ -256,8 +258,8 @@ KP.screens.discover = function () {
 
   return {
     el: el, scroll: scroll,
-    enter: function () { stopClock = A.clock(el); paint(); load(); },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); gen++; },
+    enter: function () { stopClock = A.clock(el); paint(); if (shown().length) peek(); load(); },
+    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); C.cancelArt(art); peeked = null; gen++; },
     key: key
   };
 };
