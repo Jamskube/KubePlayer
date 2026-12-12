@@ -14,9 +14,10 @@ KP.trailer = (function () {
   // The owner's published copy of tools/trailer-relay/index.html.
   var relay = 'https://jamskube.github.io/kp-trailer/';
 
-  // Experimental, undocumented. Only accept a public HLS master with its audio groups intact.
+  // Experimental, undocumented. Only a fixed pair is playable. A public clip without one
+  // can be skipped, while a refusal stops the lookup.
   // No cookies, stored session, downloaded player code or retry on a sign-in challenge.
-  async function direct(videoId, signal, cap) {
+  async function direct(videoId, signal) {
     if (!/^[\w-]{11}$/.test(videoId) || signal.aborted) return '';
     var base = 'https://www.youtube.com/';
     var session = await fetch(base + 'sw.js_data', { credentials: 'omit', redirect: 'error', signal: signal });
@@ -36,9 +37,7 @@ KP.trailer = (function () {
     var data = await response.json(), status = data.playabilityStatus || {};
     if (signal.aborted || status.status !== 'OK' || status.playableInEmbed === false ||
         !data.videoDetails || data.videoDetails.videoId !== videoId || data.videoDetails.isLive) return '';
-    var url = data.streamingData && data.streamingData.hlsManifestUrl;
-    if (typeof url !== 'string' || !/^https:\/\/manifest\.googlevideo\.com\/[^?#\s]+\.m3u8(?:\?[^#\s]*)?$/.test(url)) return '';
-    return { hls: url, hd: KP.trailerHD.pick(data.streamingData.adaptiveFormats, cap) };
+    return { hd: KP.trailerHD.pick(data.streamingData && data.streamingData.adaptiveFormats) };
   }
 
   // TMDB's videos for a title, best first: French trailer, French teaser, English trailer, any trailer, any teaser,

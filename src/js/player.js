@@ -105,7 +105,7 @@ KP.player = (function () {
   }
 
   // HTML5 backend for desktop development and for the TV's temporary MediaSource trailer.
-  function videoBackend(doc) {
+  function videoBackend(doc, fullHD) {
     var v = doc.createElement('video'), L = {}, st = 'NONE', tr = null, shift = 0, shifted = 0;
     v.setAttribute('style', 'position:fixed;top:0;left:0;width:100%;height:100%;background:#000;z-index:-1;');
     doc.body.insertBefore(v, doc.body.firstChild);
@@ -123,13 +123,30 @@ KP.player = (function () {
     v.addEventListener('playing', function () { call('onbufferingcomplete'); });
     v.addEventListener('timeupdate', function () { call('oncurrentplaytime', Math.floor(v.currentTime * 1000)); });
     v.addEventListener('ended', function () { call('onstreamcompleted'); });
+    // Validate the decoded picture before showing the first frame and on any later size change.
+    function fullSize() { return v.videoWidth === 1920 && v.videoHeight === 1080; }
+    if (fullHD) {
+      v.style.visibility = 'hidden';
+      v.addEventListener('resize', function () {
+        if ((st === 'PLAYING' || st === 'PAUSED') && !fullSize()) {
+          v.style.visibility = 'hidden';
+          call('onerror', 'PLAYER_ERROR_RESOLUTION');
+        }
+      });
+    }
     return {
       open: function (u) { v.src = u; st = 'IDLE'; },
       setDisplayRect: function (x, y, w, h) { v.style.left = x + 'px'; v.style.top = y + 'px'; v.style.width = w + 'px'; v.style.height = h + 'px'; },
       setDisplayMethod: function (m) { v.style.objectFit = m === FIT.fill ? 'fill' : 'contain'; },
       setListener: function (l) { L = l || {}; },
       prepareAsync: function (ok, ko) {
-        v.oncanplay = function () { v.oncanplay = null; st = 'READY'; ok(); };
+        v.oncanplay = function () {
+          v.oncanplay = null;
+          if (fullHD && !fullSize()) { ko({ name: 'PLAYER_ERROR_RESOLUTION' }); return; }
+          if (fullHD) v.style.visibility = 'visible';
+          st = 'READY';
+          ok();
+        };
         v.onerror = function () {
           var code = v.error && v.error.code === 4 ? 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT' : 'PLAYER_ERROR_CONNECTION_FAILED';
           if (st === 'IDLE') ko({ name: code }); else call('onerror', code);
@@ -393,7 +410,7 @@ KP.player = (function () {
     stopWatch();
     closeCurrent();
     // Close the previous surface before creating a temporary one. The next open uses AVPlay again.
-    if (opts.trailer && url.indexOf('blob:') === 0) av = clip = videoBackend(self.document);
+    if (opts.trailer && url.indexOf('blob:') === 0) av = clip = videoBackend(self.document, true);
     var p = backend();
     suspended = false;
     buffered = -1;

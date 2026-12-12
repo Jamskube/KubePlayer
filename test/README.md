@@ -20,8 +20,8 @@ Never run a bare `node --test` at the root: its default glob also matches the th
 | `lang.test.mjs` | Language guess on real category names and titles: tags, country words, bare FR/EN codes, Arabic script, title prefix over category, non-language prefixes (`4K`, `NF`, `SP`) |
 | `probe.test.mjs` | `tools/xtream-probe.mjs`: account file parsing, redaction of raw/encoded/escaped forms, full probe of the mock panel with no user, password or host left in the output |
 | `xtream-relay.test.mjs` | `tools/xtream-relay.mjs`: panel paths only (http when no scheme), a mock answer forwarded with the CORS header, any other path refused |
-| `trailer-hd.test.mjs` | HD quality cap, French audio selection, URL and size checks, MediaSource ranges, completion, cancellation and error handling |
-| `trailer.test.mjs` | French-first TMDB and provider candidates, anonymous HLS lookup with mock responses, playback and remote controls on fake AVPlay, cancellation, timeout, suspend and explicit consent before the in-app embed |
+| `trailer-hd.test.mjs` | Strict 1080p selection, French audio, URL and size checks, MediaSource ranges, timeouts, retries of the same block, completion and cancellation |
+| `trailer.test.mjs` | French-first candidates, anonymous lookup, decoded dimensions before and during playback, fixed-quality buffering, retry at the last position, cancellation, remote controls and consent for the desktop embed |
 | `tmdb.test.mjs` | Cast of a film (credits, 15 at most) and a series (aggregate_credits, first role), answers kept in memory, an actor's titles once each and newest first, TMDB id kept on items and in the search index, the IMDb id from details or external_ids |
 | `syntax.test.mjs` | Guard: no `?.`, `??`, `import`/`export` in `src/js`, with witnesses for the scanner |
 | `sys-system.test.mjs` | Backup round trip with and without secrets, hostile backup file, error log masking (OMDb `apikey=` and key), expiry once a day, key mapping, colour shortcuts, start-up offer guards |

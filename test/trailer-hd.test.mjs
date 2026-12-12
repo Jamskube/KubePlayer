@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { load, plain } from './load.mjs';
 
 const base = 'https://rr1---sn-test.googlevideo.com/videoplayback?itag=';
-const video = {url: base + '137', mimeType: 'video/mp4; codecs="avc1.640028"', height: 1080, bitrate: 3000000, contentLength: '1234'};
+const video = {url: base + '137', mimeType: 'video/mp4; codecs="avc1.640028"', width: 1920, height: 1080, bitrate: 3000000, contentLength: '1234'};
 const audio = {url: base + '140', mimeType: 'audio/mp4; codecs="mp4a.40.2"', bitrate: 128000, contentLength: '234'};
 const tick = () => new Promise(resolve => setImmediate(resolve));
+const range = size => new Response(new ArrayBuffer(size), {status: 206});
 
 class MediaEvents extends EventTarget {
   emit(type) {
@@ -40,21 +41,24 @@ function fixture(reply) {
   }
   const fetch = async (url, opts) => {
     requests.push({url, opts});
-    return reply(url);
+    return reply(url, opts);
   };
   const hd = load(['trailer-hd.js'], {MediaSource, URL: FakeURL, fetch}).trailerHD;
-  const start = () => hd.create([video, audio], err => errors.push(err));
+  const start = (v = video) => hd.create([v, audio], err => errors.push(err));
   return {pick: hd.pick, start, sources, revoked, requests, errors};
 }
 
-test('HD picks the best AVC up to 1080p, honours a 720p cap and excludes SD', () => {
+test('only 1080p AVC qualifies, independent of the VOD quality cap', () => {
   const {pick} = fixture();
-  const hd = {...video, url: base + '136', height: 720, bitrate: 1500000};
+  const hd = {...video, url: base + '136', width: 1280, height: 720, bitrate: 1500000};
   const formats = [audio, hd, {...video, height: 2160}, video];
   assert.deepEqual(plain(pick(formats)), [video, audio]);
-  assert.deepEqual(plain(pick(formats, '720')), [hd, audio]);
-  assert.equal(pick([video, audio], '720'), null);
-  assert.equal(pick([{...video, height: 480}, audio]), null);
+  assert.deepEqual(plain(pick(formats, '720')), [video, audio]);
+  assert.equal(pick([hd, audio]), null);
+  const {width, ...noWidth} = video;
+  assert.deepEqual(plain(pick([noWidth, audio])), [noWidth, audio]);
+  for (const height of [480, 720, 1079, 1081, 2160]) assert.equal(pick([{...video, height}, audio]), null);
+  for (const width of [0, 1440, 2560]) assert.equal(pick([{...video, width}, audio]), null);
   assert.equal(pick([{...video, mimeType: 'video/webm; codecs="vp9"'}, audio]), null);
 });
 
@@ -132,12 +136,90 @@ test('close aborts pending requests, revokes the URL once and ignores late error
   assert.deepEqual(f.errors, []);
 });
 
-test('a 403 reports one failure without appending the response body', async t => {
-  const f = fixture(() => new Response('forbidden', {status: 403}));
-  const session = f.start();
+function playback(t, reply, track) {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const f = fixture((url, opts) => url === audio.url ? range(Number(audio.contentLength)) : reply(opts));
+  const session = f.start(track);
   t.after(() => session.close());
-  f.sources[0].open();
+  const source = f.sources[0];
+  source.open();
+  const advance = async ms => { t.mock.timers.tick(ms); await tick(); };
+  return {session, advance, buffer: source.buffers[0], errors: f.errors,
+    attempts: () => f.requests.filter(r => r.url === video.url).map(r => r.opts)};
+}
+
+test('a mid-stream 503 retries only the missing range and appends it once', async t => {
+  const size = 1024 * 1024;
+  const replies = [() => range(size), () => new Response(null, {status: 503}), () => range(3)];
+  const {buffer, attempts, advance, errors} = playback(t, () => replies.shift()(), {...video, contentLength: String(size + 3)});
   await tick();
-  assert.equal(f.errors.length, 1);
-  assert.ok(f.sources[0].buffers.every(b => b.bytes === 0));
+  assert.equal(buffer.bytes, size);
+  assert.equal(attempts().length, 1);
+  buffer.finish();
+  await tick();
+  assert.equal(attempts().length, 2, 'no immediate retry');
+  await advance(1000);
+  const tail = 'bytes=' + size + '-' + (size + 2);
+  assert.deepEqual(attempts().map(o => o.headers.Range), ['bytes=0-' + (size - 1), tail, tail]);
+  assert.equal(buffer.bytes, size + 3);
+  assert.deepEqual(errors, []);
 });
+
+test('a truncated response is never appended and is requested again', async t => {
+  const sizes = [1233, 1234];
+  const {buffer, attempts, advance, errors} = playback(t, () => range(sizes.shift()));
+  await tick();
+  assert.equal(buffer.bytes, 0);
+  await advance(1000);
+  assert.equal(attempts().length, 2);
+  assert.equal(buffer.bytes, 1234);
+  assert.deepEqual(errors, []);
+});
+
+test('a stalled body times out and its late completion cannot append twice', async t => {
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  let first = true;
+  const {attempts, buffer, advance, errors} = playback(t, () => {
+    if (!first) return range(1234);
+    first = false;
+    return {status: 206, arrayBuffer: () => pending};
+  });
+  await tick();
+  await advance(5000);
+  assert.ok(attempts()[0].signal.aborted);
+  await advance(1000);
+  assert.equal(attempts().length, 2);
+  release(new ArrayBuffer(1234));
+  await tick();
+  assert.equal(buffer.bytes, 1234);
+  assert.deepEqual(errors, []);
+});
+
+test('repeated transport failures stop after three attempts', async t => {
+  const {attempts, advance, errors} = playback(t, () => { throw new Error('offline'); });
+  await tick();
+  for (let i = 0; i < 4; i++) await advance(1000);
+  assert.equal(attempts().length, 3);
+  assert.equal(errors.length, 1);
+});
+
+test('Back during retry delay cancels the next request without reporting a failure', async t => {
+  const {attempts, advance, session, errors} = playback(t, () => new Response(null, {status: 502}));
+  await tick();
+  session.close();
+  await advance(30000);
+  assert.equal(attempts().length, 1);
+  assert.deepEqual(errors, []);
+});
+
+for (const status of [200, 403, 429]) {
+  test(`range request answered with ${status} fails once without retrying or appending the body`, async t => {
+    const {attempts, advance, errors, buffer} = playback(t, () => new Response('unexpected', {status}));
+    await tick();
+    assert.equal(errors.length, 1);
+    await advance(30000);
+    assert.equal(attempts().length, 1);
+    assert.equal(buffer.bytes, 0);
+  });
+}
