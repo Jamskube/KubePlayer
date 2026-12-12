@@ -421,6 +421,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 
 /* Bande-annonce */
 .trailer{background:#000}
+.trailer.native{background:transparent}
 .yt{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;pointer-events:none}
 .tr-osd{position:absolute;top:0;left:0;width:1920px;height:280px;box-sizing:border-box;padding:44px 96px;background:linear-gradient(180deg,rgba(0,0,0,.7) 0%,rgba(0,0,0,0) 100%);opacity:0;transition:opacity .25s cubic-bezier(.2,0,0,1)}
 .tr-osd.on{opacity:1}

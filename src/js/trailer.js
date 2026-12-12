@@ -1,8 +1,7 @@
-// YouTube hand-over adapted from APL-TV (MIT): see NOTICE.md.
+// Candidate order from APL-TV. Session format from YouTube.js and HLS selection inspired by TizenSmartTube (MIT, NOTICE.md).
 var KP = self.KP || (self.KP = {});
 KP.trailer = (function () {
   'use strict';
-  var YOUTUBE_APP = '111299001912';
 
   // A YouTube id as panels store it: a bare id or a full watch/youtu.be link.
   function id(v) {
@@ -12,28 +11,35 @@ KP.trailer = (function () {
     return /^[\w-]{11}$/.test(s) ? s : '';
   }
 
-  // Opens the trailer in TizenTube when the owner installed it, else in the TV's YouTube app. onFail(message).
-  function open(videoId, onFail) {
-    var Z = self.tizen;
-    if (!Z || !Z.application) { self.open('https://www.youtube.com/watch?v=' + videoId, '_blank'); return; }
-    function launch(appId, payload, next) {
-      try {
-        Z.application.launchAppControl(
-          new Z.ApplicationControl('http://tizen.org/appcontrol/operation/view', null, null, null, [new Z.ApplicationControlData('PAYLOAD', [payload])]),
-          appId, function () {}, function () { if (next) next(); else onFail('YouTube ne peut pas s’ouvrir sur ce téléviseur.'); });
-      } catch (e) { if (next) next(); else onFail('YouTube ne peut pas s’ouvrir sur ce téléviseur.'); }
-    }
-    function youtube() { launch(YOUTUBE_APP, JSON.stringify({ values: 'v=' + videoId })); }
-    try {
-      Z.application.getAppsInfo(function (apps) {
-        var tt = apps.filter(function (a) { return /tizentube/i.test(a.id + ' ' + a.name); })[0];
-        if (tt) launch(tt.id, JSON.stringify({ args: 'v=' + videoId }), youtube); else youtube();
-      }, youtube);
-    } catch (e) { youtube(); }
-  }
-
-  // The owner's published copy of tools/trailer-relay/index.html (https). Empty: the YouTube app plays trailers.
+  // The owner's published copy of tools/trailer-relay/index.html.
   var relay = 'https://jamskube.github.io/kp-trailer/';
+
+  // Experimental, undocumented. Only accept a public HLS master with its audio groups intact.
+  // No cookies, stored session, downloaded player code or retry on a sign-in challenge.
+  async function direct(videoId, signal, cap) {
+    if (!/^[\w-]{11}$/.test(videoId) || signal.aborted) return '';
+    var base = 'https://www.youtube.com/';
+    var session = await fetch(base + 'sw.js_data', { credentials: 'omit', redirect: 'error', signal: signal });
+    if (!session.ok) return '';
+    var text = await session.text();
+    if (signal.aborted || text.slice(0, 4) !== ")]}'") return '';
+    var visitor = JSON.parse(text.slice(4))[0][2][0][0][13];
+    if (typeof visitor !== 'string' || !visitor || visitor.length > 1024) return '';
+    var client = { clientName: 'VISIONOS', clientVersion: '1.02', hl: 'fr', visitorData: visitor };
+    var response = await fetch(base + 'youtubei/v1/player?prettyPrint=false', {
+      method: 'POST', credentials: 'omit', redirect: 'error', signal: signal,
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Visitor-Id': visitor,
+        'X-YouTube-Client-Name': '101', 'X-YouTube-Client-Version': client.clientVersion },
+      body: JSON.stringify({ videoId: videoId, context: { client: client } })
+    });
+    if (!response.ok) return '';
+    var data = await response.json(), status = data.playabilityStatus || {};
+    if (signal.aborted || status.status !== 'OK' || status.playableInEmbed === false ||
+        !data.videoDetails || data.videoDetails.videoId !== videoId || data.videoDetails.isLive) return '';
+    var url = data.streamingData && data.streamingData.hlsManifestUrl;
+    if (typeof url !== 'string' || !/^https:\/\/manifest\.googlevideo\.com\/[^?#\s]+\.m3u8(?:\?[^#\s]*)?$/.test(url)) return '';
+    return { hls: url, hd: KP.trailerHD.pick(data.streamingData.adaptiveFormats, cap) };
+  }
 
   // TMDB's videos for a title, best first: French trailer, French teaser, English trailer, any trailer, any teaser,
   // the official one first within each (order adapted from APL-TV, MIT: see NOTICE.md). Clips and featurettes are left out.
@@ -58,15 +64,10 @@ KP.trailer = (function () {
   // Whether a title gets a Bande-annonce button before anything is fetched.
   function available(tmdbId, providerId) { return !!(id(providerId) || (tmdbId && KP.tmdb.enabled())); }
 
-  // The Bande-annonce button: in the app through the relay, else in the YouTube app.
+  // Own the pending request on the screen so Back cancels it and a second OK cannot open another player.
   function show(kind, tmdbId, providerId, title) {
-    var A = KP.app;
-    candidates(kind, tmdbId, providerId).then(function (ids) {
-      if (!ids.length) A.toast('Aucune bande-annonce trouvée pour ce titre.');
-      else if (relay) A.push('trailer', { ids: ids, title: title });
-      else open(ids[0], A.toast);
-    });
+    KP.app.push('trailer', { kind: kind, tmdbId: tmdbId, providerId: providerId, title: title });
   }
 
-  return { id: id, open: open, show: show, pick: pick, candidates: candidates, available: available, relay: relay };
+  return { id: id, direct: direct, show: show, pick: pick, candidates: candidates, available: available, relay: relay };
 })();
