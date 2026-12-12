@@ -451,8 +451,14 @@ KP.screens.watch = function (arg) {
   // then and has no position left to give), costs SAVE_MS of the film at most.
   var SAVE_MS = 30000, savedAt = Date.now();
   // Only a position worth resuming: passing over the last minutes while searching must not mark the title watched.
-  function saveSoon() {
-    if (Date.now() - savedAt >= SAVE_MS && P.state() === 'playing' && KP.db.resumeDecision(P.position(), P.duration()) === 'save') saveResume();
+  function saveSoon(ms) {
+    if (live || replay || ended || ms <= 0) return;
+    var now = Date.now();
+    if (now - savedAt < SAVE_MS || P.state() !== 'playing') return;
+    // Throttle the check too: past 95% there is nothing to save, even as time events keep coming.
+    savedAt = now;
+    var d = P.duration();
+    if (KP.db.resumeDecision(ms, d) === 'save') record(ms, d);
   }
   // Watched to the end (pos = dur counts as watched): it leaves Reprendre, and its series points at the next episode.
   function finish() {
@@ -1184,7 +1190,7 @@ KP.screens.watch = function (arg) {
       offs.push(P.on('time', function (ms) {
         var p = (replay ? rBase : 0) + ms;
         if (target >= 0 && !sTimer && Math.abs(p - target) < 3000) target = -1;
-        saveSoon();
+        saveSoon(ms);
         if (!live && osd.classList.contains('on')) paint();
         checkSkip(p);
         if (nextEp && upState === '' && S.autoNext !== false && KP.db.resumeDecision(ms, P.duration()) === 'remove') showUpNext();

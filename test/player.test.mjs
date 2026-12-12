@@ -906,6 +906,155 @@ test('jerks: four refills begun within 20 s reopen a film once; a seek, a slower
   live.player.stop();
 });
 
+// Start in the final minutes of a title, with independent AVPlay clock and time events.
+function credits(t, duration, remaining) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const h = setupHeld();
+  h.av.getDuration = () => duration;
+  h.player.on('ended', () => h.events.push(['ended']));
+  h.player.open('V', { seekable: true, soft: true, persist: true });
+  h.av.prepares[0].ok();
+  let pos = duration - remaining - 5000;
+  h.advance = (ms, poll = true) => {
+    pos += ms;
+    h.clock.t += ms;
+    if (poll) h.av.pos = pos;
+    h.av.listener.oncurrentplaytime(pos);
+    t.mock.timers.tick(ms);
+  };
+  h.refill = () => {
+    h.av.listener.onbufferingstart();
+    h.av.listener.onbufferingcomplete();
+  };
+  for (let i = 0; i < 5; i++) h.advance(1000);
+  return h;
+}
+
+test('film credits: a burst of refills does not close the file or swallow its completion', t => {
+  const h = credits(t, 6000000, 120000);
+  for (let i = 0; i < 4; i++) { h.advance(200); h.refill(); }
+  for (let i = 0; i < 119; i++) h.advance(1000);
+  assert.deepEqual(h.events, []);
+  assert.equal(h.av.live, 1);
+  assert.deepEqual(h.seeks, []);
+  assert.equal(h.player.streamInfo().rebuffers, 4);
+  assert.equal(h.player.streamInfo().reconnects, 0);
+  h.advance(200);
+  h.av.listener.onstreamcompleted();
+  t.mock.timers.tick(30000);
+  assert.deepEqual(h.events, [['ended']]);
+  assert.equal(h.av.opened.length, 1);
+});
+
+test('episode credits: repeated buffer events while playback keeps pace are not a cut', t => {
+  const h = credits(t, 1320000, 174000);
+  for (let i = 0; i < 8; i++) {
+    h.advance(1000);
+    h.advance(1000);
+    h.refill();
+  }
+  assert.deepEqual(h.events, []);
+  assert.equal(h.player.state(), 'playing');
+  assert.equal(h.av.opened.length, 1);
+  h.player.stop();
+});
+
+test('credits: advancing time events keep a stale clock read from triggering repair', t => {
+  const h = credits(t, 6000000, 120000);
+  for (let i = 0; i < 20; i++) h.advance(1000, false);
+  assert.deepEqual(h.seeks, []);
+  assert.deepEqual(h.events, []);
+  assert.equal(h.player.position(), 5900000, 'save the advancing time on exit');
+  h.av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.equal(h.events.at(-1)[1].position, 5900000);
+  h.player.stop();
+});
+
+test('credits: repeated refills with real lost playback still reconnect at the last position', t => {
+  const h = credits(t, 6000000, 120000);
+  for (let i = 0; i < 4; i++) {
+    h.advance(1000);
+    h.clock.t += 2000;
+    t.mock.timers.tick(2000);
+    h.refill();
+  }
+  assert.equal(count(h.events, 'reconnect'), 1);
+  assert.ok(h.lines.some(l => /saccades.*retard 6 s/.test(l)));
+  t.mock.timers.tick(2000);
+  h.av.prepares[1].ok();
+  assert.deepEqual(h.seeks, [5884000]);
+  assert.equal(h.av.maxOpen, 1);
+  h.player.stop();
+});
+
+test('credits: a harmless burst does not mask a later freeze, even with repeated time events', t => {
+  const h = credits(t, 6000000, 120000);
+  for (let i = 0; i < 4; i++) h.refill();
+  h.advance(1000);
+  for (let i = 0; i < 15; i++) {
+    h.clock.t += 1000;
+    h.av.listener.oncurrentplaytime(h.av.pos);
+    t.mock.timers.tick(1000);
+  }
+  assert.deepEqual(h.seeks, [5881000]);
+  assert.ok(h.lines.some(l => /position figée/.test(l)));
+  assert.equal(count(h.events, 'reconnect'), 1);
+  assert.equal(count(h.events, 'ended'), 0);
+  t.mock.timers.tick(2000);
+  h.av.prepares[1].ok();
+  assert.deepEqual(h.seeks, [5881000, 5881000]);
+  assert.equal(h.av.maxOpen, 1);
+  h.player.stop();
+});
+
+test('refill timing excludes a pause or suspension and forgets old time events on rewind', t => {
+  const h = credits(t, 6000000, 120000);
+  for (const [stop, resume] of [['pause', 'resume'], ['suspend', 'restore']]) {
+    for (let i = 0; i < 3; i++) { h.advance(1000); h.refill(); }
+    h.player[stop]();
+    h.clock.t += 5000;
+    t.mock.timers.tick(5000);
+    h.player[resume]();
+    h.advance(1000);
+    h.refill();
+  }
+  assert.equal(count(h.events, 'reconnect'), 0);
+  h.player.seek(60000);
+  h.av.listener.oncurrentplaytime(h.av.pos + 1); // One last event from before the rewind.
+  for (let i = 1; i <= 20; i++) { h.av.pos = 60000 + i * 1000; t.mock.timers.tick(1000); }
+  assert.deepEqual(h.seeks, [60000]);
+  assert.equal(count(h.events, 'reconnect'), 0);
+  h.av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.equal(h.events.at(-1)[1].position, 80000);
+  h.player.stop();
+});
+
+test('rewind: time events progressing below a stale clock still count as playback', t => {
+  const h = credits(t, 6000000, 120000);
+  h.player.seek(60000);
+  for (let i = 1; i <= 20; i++) {
+    h.av.listener.oncurrentplaytime(60000 + i * 1000);
+    t.mock.timers.tick(1000);
+  }
+  assert.deepEqual(h.seeks, [60000]);
+  assert.equal(h.player.position(), 80000);
+  assert.deepEqual(h.events, []);
+  h.player.stop();
+});
+
+test('rapid consecutive refills still detect accumulated delay when each burst is brief', t => {
+  const h = credits(t, 6000000, 120000);
+  for (let i = 0; i < 10 && h.av.live; i++) {
+    h.advance(100);
+    h.clock.t += 400;
+    t.mock.timers.tick(400);
+    h.refill();
+  }
+  assert.equal(count(h.events, 'reconnect'), 1);
+  assert.ok(h.lines.some(l => /saccades/.test(l)));
+  h.player.stop();
+});
+
 test('terminal error offers the last playable position after closing, including before the first frame', () => {
   const { player, av, events } = setup();
   player.open('a', { seekable: true, start: 67000, retries: 0 });

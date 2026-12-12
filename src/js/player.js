@@ -16,13 +16,12 @@ KP.player = (function () {
   // with the picture left on screen, after SOFT_MS; the reopen (black screen) stays the fallback at STALL_MS /
   // BUFFERING_MS. A refill whose percentage moves is alive and is left alone, REFILL_MAX_MS at most.
   // PAUSE_STALE_MS: a pause after which the server has most likely dropped the idle connection.
-  // FLAP_N refills begun within FLAP_MS: a picture that moves by jerks, the loading sign blinking. No watchdog
-  // sees it, the playhead moving all along, and a seek by hand cures it: the stream is reopened. A reopen that
-  // changes nothing is a slow line: left alone for FLAP_REST_MS.
+  // Frequent refills can be harmless, especially over the credits. Reopen for jerks only if the picture
+  // falls behind the clock by FLAP_LAG_MS across FLAP_N refills. Leave a slow line alone for FLAP_REST_MS.
   // SOFT_WAIT_MS: what the soft try is given before the reopen, whatever avplay says meanwhile (a seek answers with
   // a refill, whose 30 s would otherwise delay the reopen that an expired address needs).
   var SOFT_MS = { playing: 8000, buffering: 12000 }, SOFT_WAIT_MS = 12000, REFILL_MAX_MS = 90000, PAUSE_STALE_MS = 300000;
-  var FLAP_N = 4, FLAP_MS = 20000, FLAP_REST_MS = 120000, flaps = [], flapAt = 0;
+  var FLAP_N = 4, FLAP_MS = 20000, FLAP_LAG_MS = 2000, FLAP_REST_MS = 120000, flaps = [], flapAt = 0;
   // opts.persist (the watch screen): once the quick tries are spent the stream is asked again every SLOW_MS for
   // as long as the viewer stays, and off the network no try is spent at all: NET_POLL_MS until the link is back.
   var SLOW_MS = 30000, NET_POLL_MS = 2000, LOG_REFILL_MS = 3000;
@@ -36,7 +35,7 @@ KP.player = (function () {
   // tries: reconnections spent since the stream last played GOOD_MS in a row; lastGood: the last position reported.
   var GOOD_MS = 10000;
   var listeners = {}, zapTimer = null, zapOpts = null, watch = null, lastPos = -1, stillMs = 0, goodMs = 0, tries = 0, suspended = false;
-  var retryTimer = null, openTimer = null, lastGood = 0, buffered = -1, holdPaused = false;
+  var retryTimer = null, openTimer = null, lastGood = 0, reportedPos = -1, buffered = -1, holdPaused = false;
   // Counters for "Infos du flux", since the last open(): rebuffers, reconnections; openedAt for the log.
   var stats = { rebuffers: 0, reconnects: 0 }, openedAt = 0;
   // played: this open() has shown pictures; rolling: so has the stream now open (three seconds of a playhead
@@ -207,16 +206,21 @@ KP.player = (function () {
 
   function stopWatch() { if (watch) { clearInterval(watch); watch = null; } }
 
-  // A refill begins at `now`: whether it is the FLAP_N-th within FLAP_MS (films and episodes only: a live
-  // stream's refills are its line, and a seek, which refills once, starts the count again).
+  // Lost playback time in ms across a run of refills, or 0 if no repair is needed.
   function jerky(now) {
-    if (!opts.soft) return false;
-    flaps.push(now);
-    while (now - flaps[0] > FLAP_MS) flaps.shift();
-    if (flaps.length < FLAP_N || now - flapAt < FLAP_REST_MS) return false;
+    if (!opts.soft || suspended || now - flapAt < FLAP_REST_MS) return 0;
+    flaps.push({ at: now, pos: lastGood });
+    while (now - flaps[0].at > FLAP_MS) flaps.shift();
+    if (flaps.length < FLAP_N) return 0;
+    var first = flaps[0], lag = now - first.at - Math.max(0, lastGood - first.pos);
+    if (lag < FLAP_LAG_MS) {
+      // Keep the baseline and the most recent starts, with bounded memory even in a long burst.
+      flaps.splice(1, 1);
+      return 0;
+    }
     flaps = [];
     flapAt = now;
-    return true;
+    return lag;
   }
 
   // Also the default of a stream opened without retries (the Direct preview that goes full screen).
@@ -296,7 +300,9 @@ KP.player = (function () {
   // refills (it rides out most gaps alone; the black screen of a reopen was ours). Reconnects, then gives up.
   function startWatch(my) {
     stopWatch();
-    lastPos = -1;
+    flaps = [];
+    var lastReport = -1;
+    lastPos = reportedPos = -1;
     stillMs = 0;
     goodMs = 0;
     bufMs = 0;
@@ -307,7 +313,10 @@ KP.player = (function () {
       var refill = state === 'buffering', limit = refill ? BUFFERING_MS : STALL_MS;
       var pos = -1;
       try { pos = av.getCurrentTime(); } catch (e) { /* treated as unchanged */ }
-      if (pos !== lastPos) {
+      // Compare each clock with its own previous sample. After a rewind a stale sample can be ahead.
+      var advancing = opts.soft && reportedPos > lastReport;
+      lastReport = reportedPos;
+      if (pos !== lastPos || advancing) {
         if (lastPos >= 0) {
           goodMs += TICK_MS;
           // A seek sets the position once without playing: three seconds in a row are a picture that moves.
@@ -318,8 +327,8 @@ KP.player = (function () {
           }
           if (goodMs >= GOOD_MS) { tries = 0; softDone = false; lastSaid = ''; saidTry = -1; }
         }
+        if (pos > 0 && pos !== lastPos) lastGood = pos;
         lastPos = pos;
-        if (pos > 0) lastGood = pos;
         stillMs = bufMs = 0;
         return;
       }
@@ -328,7 +337,7 @@ KP.player = (function () {
       if (refill) bufMs += TICK_MS;
       // The soft try of this very freeze, still unanswered.
       var asked = !!(repair && repair.soft), gone = asked ? ' (flux redemandé sans effet)' : '';
-      if (stillMs >= limit || (asked && stillMs >= softAt + SOFT_WAIT_MS)) fail(my, (refill ? 'PLAYER_ERROR_STALL (tampon sans fin)' : 'PLAYER_ERROR_STALL') + gone);
+      if (stillMs >= limit || (asked && stillMs >= softAt + SOFT_WAIT_MS)) fail(my, (refill ? 'PLAYER_ERROR_STALL (tampon sans fin)' : 'PLAYER_ERROR_STALL (position figée)') + gone);
       else if (bufMs >= REFILL_MAX_MS) fail(my, 'PLAYER_ERROR_STALL (tampon trop lent)' + gone);
       else if (opts.soft && rolling && !softDone && stillMs >= SOFT_MS[refill ? 'buffering' : 'playing']) soften();
     }, TICK_MS);
@@ -405,7 +414,8 @@ KP.player = (function () {
           stats.rebuffers++;
           bufAt = Date.now();
           setState('buffering');
-          if (jerky(bufAt)) fail(my, 'PLAYER_ERROR_STALL (saccades)');
+          var lag = jerky(bufAt);
+          if (lag) fail(my, 'PLAYER_ERROR_STALL (saccades) · retard ' + Math.round(lag / 1000) + ' s');
         }),
         onbufferingcomplete: guard(function () {
           if (state !== 'buffering') return;
@@ -413,7 +423,11 @@ KP.player = (function () {
           if (Date.now() - bufAt >= LOG_REFILL_MS) note('rechargement de ' + Math.round((Date.now() - bufAt) / 1000) + ' s');
           setState('playing');
         }),
-        oncurrentplaytime: guard(function (ms) { ms = Number(ms) || 0; if (ms > 0) lastGood = ms; emit('time', ms); }),
+        oncurrentplaytime: guard(function (ms) {
+          ms = Number(ms) || 0;
+          if (ms > 0 && (!opts.soft || ms !== reportedPos)) lastGood = reportedPos = ms;
+          emit('time', ms);
+        }),
         // A film's percentage that moves is a connection that delivers: not a frozen picture, however slow. Live
         // keeps its 30 s: a reopen is also what brings it back to the live edge.
         onbufferingprogress: guard(function (pct) { pct = Number(pct); if (opts.soft && pct !== buffered && state === 'buffering') stillMs = 0; buffered = pct; }),
@@ -467,7 +481,6 @@ KP.player = (function () {
     lastSaid = '';
     saidTry = -1;
     stats = { rebuffers: 0, reconnects: 0 };
-    flaps = [];
     flapAt = 0;
     openedAt = Date.now();
     // opts.paused: the stream is reopened under a paused picture (a subtitle file added) and waits paused too.
@@ -506,7 +519,7 @@ KP.player = (function () {
 
   function pause() {
     if (state !== 'playing' && state !== 'buffering') return;
-    try { av.pause(); pausedAt = Date.now(); setState('paused'); } catch (e) { /* live streams may refuse */ }
+    try { av.pause(); flaps = []; pausedAt = Date.now(); setState('paused'); } catch (e) { /* live streams may refuse */ }
   }
   function resume() {
     if (state !== 'paused') return;
@@ -528,10 +541,16 @@ KP.player = (function () {
     // The playhead stands still while the seek fills; a cut meanwhile reopens at the target, not before it.
     stillMs = 0;
     flaps = [];
+    reportedPos = -1;
     lastGood = Math.max(0, ms);
     try { av.seekTo(Math.max(0, ms), function () {}, function () {}); } catch (e) { /* not seekable */ }
   }
-  function position() { try { return av ? av.getCurrentTime() : 0; } catch (e) { return 0; } }
+  function position() {
+    var pos = -1;
+    try { if (av) pos = av.getCurrentTime(); } catch (e) { /* use the last time event if available */ }
+    if (opts.soft && watch && (pos === lastPos || pos < 0) && reportedPos === lastGood) return reportedPos;
+    return pos > 0 ? pos : 0;
+  }
   function duration() { try { return av ? av.getDuration() : 0; } catch (e) { return 0; } }
 
   function suspend() {
@@ -540,7 +559,7 @@ KP.player = (function () {
     emit('suspend');
     try {
       var s = av.getState();
-      if (s === 'READY' || s === 'PLAYING' || s === 'PAUSED') { av.suspend(); suspended = true; }
+      if (s === 'READY' || s === 'PLAYING' || s === 'PAUSED') { av.suspend(); flaps = []; suspended = true; }
     } catch (e) { /* nothing to suspend */ }
   }
   function restore() {
