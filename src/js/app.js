@@ -65,6 +65,8 @@ KP.app = (function () {
   }
   function unmountTop() {
     var top = stack[stack.length - 1];
+    if (top && top.scroll) top.scroll.cancel();
+    if (KP.scroll) KP.scroll.stopMeter();
     if (top && top.leave) top.leave();
     // An unfinished hold dies with its screen; KP.ui.busy() still swallows OK until it is released.
     if (KP.ui) KP.ui.cancel();
@@ -324,13 +326,18 @@ KP.app = (function () {
     if (act === 'enter' && KP.ui && KP.ui.busy()) return;    // OK repeats of a hold (ui.js)
     if (quit) { quitKey(act); return; }
     if (colorShortcut(top, act)) return;
+    var timing = top.scroll && KP.scroll.enabled() && KP.scroll.arrows(act);
+    var start = timing ? performance.now() : 0;
+    if (top.scroll) top.scroll.press(act, e);
     if (top.key(act, e) === false && act === 'back') back();
+    if (timing && top === stack[stack.length - 1]) KP.scroll.sample(start);
   }
   // A held key repeats keydown and ends with one keyup: KP.ui.hold, then the top screen's optional release().
   // A release may come with no matching press (its keydown went to another screen or a question).
   function onKeyUp(e) {
     var top = stack[stack.length - 1], act = KP.keys.action(e);
     if (!act || (document.activeElement && document.activeElement.tagName === 'INPUT')) return;
+    if (top && top.scroll) top.scroll.release(act);
     if (KP.ui) KP.ui.release(act);
     if (top && top.release && !quit) top.release(act, e);
   }

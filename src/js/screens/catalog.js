@@ -27,6 +27,7 @@ KP.screens.catalog = function (arg) {
     '<div class="chips"><div class="chiprow"></div></div>' +
     '<div class="grid"><div class="cells">' + skelCells() + '</div></div><div class="none" hidden></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
+  var scroll = KP.scroll.create(el, settleGrid);
   var chipRow = $('.chiprow'), cells = $('.cells'), art = $('.art'), seg = $('.sortseg:not(.langseg)'), lseg = $('.langseg');
   var lIdx = Math.max(0, LANGS.map(function (l) { return l[0]; }).indexOf(lang));
   KP.ui.seg(lseg, lIdx);
@@ -86,34 +87,84 @@ KP.screens.catalog = function (arg) {
     chipRow.style.transform = 'translateX(' + -Math.max(0, (chips()[shift] ? chips()[shift].offsetLeft : 0) - 30) + 'px)';
   }
 
+  var lastRow = -1, focused = null, prefetch = 0, direction = 1;
+  function showImage(cell) {
+    if (!cell || !cell.kpSrc) return;
+    var img = document.createElement('img'), poster = cell.firstElementChild;
+    img.alt = '';
+    img.decoding = 'async';
+    poster.classList.add('kp-skel');
+    poster.insertBefore(img, poster.children[1] || null);
+    img.src = cell.kpSrc;
+    cell.kpSrc = '';
+  }
+  function loadRow(row) {
+    for (var n = row * COLS; n < (row + 1) * COLS; n++) showImage(made[n]);
+  }
+  function fillImages() {
+    clearTimeout(prefetch);
+    showImage(made[idx]);
+    if (scroll.fast()) return;
+    loadRow(lastRow);
+    if (!scroll.held()) {
+      loadRow(lastRow + 1);
+      // The grid shows two rows. Only the buffer in the direction of travel gets images.
+      var ahead = lastRow + (direction > 0 ? 2 : -1);
+      prefetch = setTimeout(function () { if (!scroll.held() && el.isConnected) loadRow(ahead); }, 140);
+    }
+  }
+  function settleGrid() {
+    if (el.isConnected && items.length) fillImages();
+  }
   function renderWindow() {
     var row = Math.floor(idx / COLS), from = Math.max(0, row - BEFORE) * COLS, to = Math.min(items.length, (row + AFTER + 1) * COLS);
-    var key = from + ':' + to + ':' + items.length;
-    if (key !== windowKey) {
-      // A new list ('' from arrange) starts empty; otherwise the cells still in the window are kept as they are
-      // (picture loaded, nothing to lay out again) and only the row that came in is built.
-      if (!windowKey) { cells.innerHTML = ''; made = {}; }
+    var key = from + ':' + to + ':' + items.length, changed = key !== windowKey;
+    if (changed) {
+      var free = [];
+      if (!windowKey) {
+        cells.innerHTML = '';
+        made = {};
+        lastRow = -1;
+        focused = null;
+        direction = 1;
+      }
       windowKey = key;
-      for (var j in made) if (Number(j) < from || Number(j) >= to) { cells.removeChild(made[j]); delete made[j]; }
-      var html = '';
+      for (var j in made) {
+        if (+j >= from && +j < to) continue;
+        var old = made[j], pic = old.querySelector('img');
+        if (pic && !pic.complete) pic.removeAttribute('src');
+        free.push(old);
+        delete made[j];
+      }
       for (var i = from; i < to; i++) {
         if (made[i]) continue;
         var it = items[i], vu = type === 'vod' && seen['vod:' + it.id];
-        html += '<div class="cell" data-i="' + i + '" style="transform:translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)">' +
-          '<span class="poster big kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
-          (it.icon ? '<img src="' + esc(C.thumb(it.icon, 'w342')) + '" alt="">' : '') + C.langChip(it.name) + C.rateChip(it.rating) + (vu ? C.TICK : '') + '</span></div>';
+        var cell = free.pop() || document.createElement('div');
+        if (focused === cell) focused = null;
+        cell.className = 'cell';
+        cell.setAttribute('data-i', i);
+        cell.style.transform = 'translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)';
+        cell.kpSrc = it.icon ? C.thumb(it.icon, 'w342') : '';
+        cell.innerHTML = '<span class="poster big kp-sheen"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
+          C.langChip(it.name) + C.rateChip(it.rating) + (vu ? C.TICK : '') + '</span>';
+        made[i] = cell;
+        if (!cell.parentNode) cells.appendChild(cell);
       }
-      var box = document.createElement('div');
-      box.innerHTML = html;
-      while (box.firstChild) { made[box.firstChild.getAttribute('data-i')] = box.firstChild; cells.appendChild(box.firstChild); }
+      while (free.length) free.pop().remove();
     }
-    cells.style.transform = 'translateY(' + -row * ROW_H + 'px)';
-    var list = cells.children;
-    for (var k = 0; k < list.length; k++) {
-      var at = Number(list[k].getAttribute('data-i'));
-      list[k].classList.toggle('focus', zone === 'grid' && at === idx);
-      list[k].classList.toggle('gone', Math.floor(at / COLS) < row);
+    var next = zone === 'grid' ? made[idx] : null;
+    if (focused !== next) {
+      if (focused) focused.classList.remove('focus');
+      if (next) next.classList.add('focus');
+      focused = next;
     }
+    if (lastRow !== row || changed) {
+      if (lastRow >= 0 && lastRow !== row) direction = row > lastRow ? 1 : -1;
+      lastRow = row;
+      cells.style.transform = 'translateY(' + -row * ROW_H + 'px)';
+      for (var k = from; k < to; k++) made[k].classList.toggle('gone', k < row * COLS);
+      fillImages();
+    } else if (next && next.kpSrc) showImage(next);
   }
 
   function peek() {
@@ -124,7 +175,7 @@ KP.screens.catalog = function (arg) {
     var n = F.title(it.name);
     $('.peek h2').textContent = n.title;
     $('.peek .meta').innerHTML = [n.year, it.rating ? I.star + F.rating(it.rating) : ''].filter(Boolean).join(' · ');
-    $('.peek .plot').textContent = '';
+    if ($('.peek .plot').textContent) $('.peek .plot').textContent = '';
     C.cancelArt(art);
     // Fetched only once the focus rests: holding an arrow key must not fire one request per poster, nor download and
     // decode one full-size picture per key. The previous title's picture stays until this one's is in.
@@ -143,6 +194,14 @@ KP.screens.catalog = function (arg) {
     }, INFO_MS);
   }
 
+  function letter() {
+    if (sort === 'az' && items[idx]) $('.az b').textContent = C.initial(items[idx].name);
+  }
+  function paintPoster() {
+    renderWindow();
+    letter();
+    peek();
+  }
   function paint() {
     rail.paint(el, zone === 'rail');
     paintChips();
@@ -150,7 +209,7 @@ KP.screens.catalog = function (arg) {
     seg.classList.toggle('focus', zone === 'sort');
     lseg.classList.toggle('focus', zone === 'lang');
     $('.az').hidden = sort !== 'az' || !items.length;
-    if (items[idx]) $('.az b').textContent = C.initial(items[idx].name);
+    letter();
   }
 
   function refreshTicks() {
@@ -307,7 +366,7 @@ KP.screens.catalog = function (arg) {
       else if (act === 'up') zone = 'sort';
       else if (act === 'back') return false;
     } else {
-      var col = idx % COLS;
+      var before = idx, col = idx % COLS;
       if (act === 'left') { if (col === 0) zone = 'rail'; else idx--; }
       else if (act === 'right') { if (col < COLS - 1 && idx + 1 < items.length) idx++; }
       else if (act === 'up') { if (idx < COLS) zone = 'chips'; else idx -= COLS; }
@@ -316,14 +375,20 @@ KP.screens.catalog = function (arg) {
       else if (act === 'chUp' || act === 'chDown') idx = Math.max(0, Math.min(items.length - 1, idx + (act === 'chDown' ? 3 : -3) * COLS));
       else if (act === 'enter') { if (items[idx]) posterHold.press(); return true; }
       else if (act === 'back') { if (idx > 0) { idx = 0; } else return false; }
-      if (zone === 'grid') peek();
+      if (zone === 'grid') {
+        if (before !== idx) {
+          clearTimeout(infoTimer);
+          scroll.draw(paintPoster);
+        }
+        return true;
+      }
     }
     paint();
     return true;
   }
 
   return {
-    el: el,
+    el: el, scroll: scroll,
     enter: function () {
       stopClock = A.clock(el);
       KP.db.getCats(type).then(function (list) {
@@ -348,7 +413,7 @@ KP.screens.catalog = function (arg) {
         return openCat(0);
       });
     },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; if (menu) { menu.close(); menu = null; } },
+    leave: function () { clearTimeout(prefetch); gen++; if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; if (menu) { menu.close(); menu = null; } },
     key: key,
     release: function (act) { if (act === 'enter') { okHold.release(); posterHold.release(); } }
   };

@@ -13,6 +13,7 @@ KP.screens.guide = function (arg) {
 
   var el = document.createElement('div');
   el.className = 'scr guide';
+  var scroll = KP.scroll.create(el);
   el.innerHTML =
     '<h1 class="page">Guide TV <span class="c3 sub"></span></h1><div class="clock glass"></div>' +
     '<section class="g-info"><span class="c3 g-when"></span><h2 class="g-title"></h2><p class="c2 g-desc"></p><span class="g-act"></span></section>' +
@@ -150,14 +151,14 @@ KP.screens.guide = function (arg) {
     else if (act === 'rewind' || act === 'fastForward') moveTime(ft + (act === 'rewind' ? -E.DAY : E.DAY));
     else if (act === 'enter') { enter(); return true; }
     else return true;
-    render();
+    scroll.draw(render);
     clearTimeout(restTimer);
     restTimer = setTimeout(askVisible, REST_MS);
     return true;
   }
 
   return {
-    el: el,
+    el: el, scroll: scroll,
     enter: function () {
       alive = true;
       if (KP.reminders) KP.reminders.start();

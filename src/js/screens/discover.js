@@ -220,11 +220,15 @@ KP.screens.discover = function () {
     }, INFO_MS);
   }
 
+  var lastRow = null, scroll = KP.scroll.create(el, function () { if (lastRow) lastRow.paint(true); });
   function paint() {
     rail.paint(el, zone === 'rail');
     var s = shown();
     mIdx = Math.min(mIdx, Math.max(0, s.length - 1));
-    s.forEach(function (r, i) { r.paint(zone === 'rows' && i === mIdx); });
+    var row = zone === 'rows' && s[mIdx];
+    if (lastRow && row !== lastRow) lastRow.paint(false);
+    if (row) row.paint(true, scroll.held());
+    lastRow = row;
     stack.style.transform = 'translateY(' + -mIdx * ROW_H + 'px)';
   }
 
@@ -237,18 +241,21 @@ KP.screens.discover = function () {
     } else if (act === 'back') {
       if (mIdx > 0) mIdx = 0; else return false;
     } else {
-      var res = s[mIdx] ? s[mIdx].key(act) : 'left';
+      var res = s[mIdx] ? s[mIdx].key(act, true) : 'left';
       if (res === false) { if (mIdx > 0) mIdx--; }
       else if (res === 'down') { if (mIdx < s.length - 1) mIdx++; }
       else if (res === 'left') zone = 'rail';
     }
+    scroll.draw(paintMove);
+    return true;
+  }
+  function paintMove() {
     paint();
     peek();
-    return true;
   }
 
   return {
-    el: el,
+    el: el, scroll: scroll,
     enter: function () { stopClock = A.clock(el); paint(); load(); },
     leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); gen++; },
     key: key

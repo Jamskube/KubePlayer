@@ -101,6 +101,7 @@ KP.screens.home = function (arg) {
   }
 
   var focusedRow = null;
+  var scroll = KP.scroll.create(el, function () { if (focusedRow) focusedRow.paint(true); });
   function paint() {
     A.focus(acts, zone === 'acts' ? idx.acts : -1);
     A.focus(slots, zone === 'row' ? idx.row : -1);
@@ -127,7 +128,7 @@ KP.screens.home = function (arg) {
     // Keep off-screen poster rows out of the hot path on every remote repeat.
     var active = zone === 'more' && shown[mIdx];
     if (focusedRow && focusedRow !== active) focusedRow.paint(false);
-    if (active) active.paint(true);
+    if (active) active.paint(true, scroll.held());
     focusedRow = active;
     var y = zone === 'more' ? 'translateY(' + -(MORE_TOP + mIdx * MORE_H - MORE_AT) + 'px)' : '';
     Array.prototype.forEach.call(el.querySelectorAll(MOVED), function (e) { e.style.transform = y; });
@@ -392,19 +393,22 @@ KP.screens.home = function (arg) {
     } else if (zone === 'more') {
       var shown = moreShown(), mr = shown[mIdx], fx = act === 'enter' && mr && mr.focused();
       if (fx && fx.item) return holdPoster(fx.type, fx.item, function () { mr.key('enter'); });
-      var res = mr ? mr.key(act) : false;
+      var res = mr ? mr.key(act, true) : false;
       if (res === false) { if (mIdx > 0) mIdx--; else { zone = items.length ? 'row' : 'acts'; idx.row = featured; clearTimeout(heroTimer); artGen++; paintHero(featured, false); } }
       else if (res === 'down') mIdx = Math.min(shown.length - 1, mIdx + 1);
       else if (res === 'left') zone = 'rail';
     }
+    scroll.draw(paintMove);
+    return true;
+  }
+  function paintMove() {
     paint();
     if (zone === 'more') moreArt();
-    return true;
   }
 
   var loadedFor = null;
   return {
-    el: el,
+    el: el, scroll: scroll,
     enter: function () {
       var my = ++visit;
       stopClock = A.clock(el);

@@ -142,7 +142,8 @@ test('hold: release before the end cancels; cancel() stops the fill but keeps th
 function startApp() {
   const on = {}, root = { innerHTML: '', appendChild() {} }, toast = fakeEl();
   const store = {}, body = fakeEl();
-  const KP = load(['xtream.js', 'keys.js', 'app.js', 'ui.js'], {
+  const KP = load(['xtream.js', 'keys.js', 'scroll.js', 'app.js', 'ui.js'], {
+    requestAnimationFrame: fn => setTimeout(fn, 16), cancelAnimationFrame: id => clearTimeout(id),
     KP: { player: { setFit() {} }, db: { getMeta: () => new Promise(() => {}) } },
     document: {
       activeElement: null, body,
@@ -220,4 +221,26 @@ test('app: toast escapes message and title, shows longer for longer text', (t) =
   assert.ok(toast.classList.has('on') && body.classList.has('toasting'), 'the clock steps aside while shown');
   t.mock.timers.tick(1);
   assert.ok(!toast.classList.has('on') && !body.classList.has('toasting'));
+});
+
+test('app: OK selects the last index before a scheduled frame, leaving cancels a held arrow', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { KP, down, up } = startApp();
+  const el = fakeEl(), scroll = KP.scroll.create(el), log = [];
+  let i = 0;
+  KP.screens.a = () => ({ el, scroll, key(act) {
+    if (act === 'down') { i++; scroll.draw(() => log.push('draw ' + i)); }
+    if (act === 'enter') log.push('OK ' + i);
+  } });
+  KP.screens.b = () => ({ el: fakeEl(), key() {} });
+  KP.app.show('a');
+  down(40); down(40); down(40);
+  down(13); up(13); up(40);
+  assert.deepEqual(log, ['draw 1', 'draw 3', 'OK 3']);
+  down(40); down(40);
+  KP.app.push('b');
+  up(40);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(log, ['draw 1', 'draw 3', 'OK 3', 'draw 4']);
+  assert.ok(!scroll.held());
 });

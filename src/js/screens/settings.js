@@ -188,6 +188,10 @@ KP.screens.settings = function () {
       list.push({ label: 'Sauvegarde', sub: 'Réglages, favoris, reprises et listes, dans Téléchargements › ' + KP.backup.FILE + '. Restaurer : maintenez OK.', items: [
         { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', hold: true, run: restoreBackup }
       ] });
+      list.push(toggle('Mesurer le défilement', 'Affiche les performances de navigation pendant cette session.', KP.scroll.enabled(), function () {
+        KP.scroll.enable(!KP.scroll.enabled());
+        paint(true);
+      }));
     } else {
       var c = m.counts || {};
       list.push({ label: 'Catalogue', value: (c.live || 0) + ' chaînes · ' + (c.vod || 0) + ' films · ' + (c.series || 0) + ' séries' });

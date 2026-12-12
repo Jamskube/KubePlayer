@@ -22,6 +22,7 @@ KP.screens.live = function () {
     '<section class="onair"><h2></h2><span class="c3 when"></span><p class="c2 desc"></p></section>' +
     '<div class="timeline"></div><div class="chnum glass-menu" hidden></div><div class="lmenu" hidden></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
+  var scroll = KP.scroll.create(el);
   var chipRow = $('.chiprow'), rows = $('.rows'), preview = $('.preview'), menuEl = $('.lmenu');
   var catTimer = null, catGen = 0, favIds = {}, NUM_MS = 1500, numBuf = '', numTimer = null;
   var cats = [], dbCats = [], catIdx = 0, chipIdx = 0, chans = [], idx = 0, zone = 'list', playing = null, gen = 0, epgTimer = null, stopClock = null, toWatch = false, offErr = null;
@@ -48,7 +49,8 @@ KP.screens.live = function () {
     cats = [FAV].concat(groups, KP.catlib.orderCats('live', dbCats.filter(function (c) { return hid.indexOf(String(c.id)) < 0; })));
     renderChips();
   }
-  function renderChips() { chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + label(c) + '</button>'; }).join(''); }
+  var chipsKey = '';
+  function renderChips() { chipsKey = ''; chipRow.innerHTML = cats.map(function (c) { return '<button class="chip">' + label(c) + '</button>'; }).join(''); }
   // Long OK on a category chip lifts it: left and right move it among the panel's categories (Favoris and the
   // owner's groups stay first), any other key puts it down.
   var moving = false, okHold = KP.catlib.holdOk(enterChip, function () {
@@ -95,32 +97,61 @@ KP.screens.live = function () {
     });
   }
 
-  function rowHtml(ch, i, first) {
+  function rowHtml(ch, i) {
     var badges = (ch.pinned && isCat(cats[catIdx]) ? '<span class="lbadge">' + I.star + '</span>' : '') +
       (ch.arch ? '<span class="lbadge rp" title="Replay">' + I.restart + '</span>' : '');
-    return '<button class="ch' + (zone === 'list' && i === idx ? ' focus' : '') + (playing === ch.id ? ' on' : '') + (ch.hidden ? ' masked' : '') + '" style="transform:translateY(' + (i - first) * ROW_H + 'px)">' +
+    return '<button class="ch' + (zone === 'list' && i === idx ? ' focus' : '') + (playing === ch.id ? ' on' : '') + (ch.hidden ? ' masked' : '') + '" style="transform:translateY(' + i * ROW_H + 'px)">' +
       '<span class="num">' + (ch.num || '') + '</span><span class="logo">' + esc(initials(ch.name)) + (ch.icon ? '<img src="' + esc(ch.icon) + '" alt="">' : '') + '</span>' +
       '<span class="txt"><span class="name">' + esc(F.title(ch.name).title) + (favIds[ch.id] ? I.heart : '') + '</span><span class="prog" data-id="' + ch.id + '">' + (ch.hidden ? 'Masquée' : '') + '</span></span>' +
       badges + '<span class="fkey"><span class="gdot"></span>' + (favIds[ch.id] ? 'Retirer' : 'Favori') + '</span></button>';
   }
 
   function firstRow() { return Math.max(0, Math.min(idx - 3, chans.length - VISIBLE)); }
-  function renderRows() {
-    // Only the rows around the focus exist: a category can hold hundreds of channels (architecture D5).
-    var first = firstRow(), last = Math.min(chans.length, first + VISIBLE + 1);
-    drawn = { chans: chans, first: first, focus: zone === 'list' ? idx : -1, playing: playing };
-    var html = '';
-    for (var i = first; i < last; i++) html += rowHtml(chans[i], i, first);
-    rows.innerHTML = html;
-    // Programme lines of the rows on screen, from the cache only: no request per visible row.
-    var now = Date.now(), off = E.offsetMs();
-    Array.prototype.forEach.call(rows.querySelectorAll('.prog'), function (p) {
-      var e = E.onAir(p.getAttribute('data-id'), now, off);
-      if (e && !p.textContent) p.textContent = Math.ceil((e.end - now) / 60000) + ' min · ' + e.title;
-    });
+  // Keep the overlapping channels and their decoded logos. Move one strip, not ten buttons.
+  var visible = {}, drawn = {};
+  function renderRows(reuse) {
+    var first = firstRow(), from = Math.max(0, first - 1), last = Math.min(chans.length, first + VISIBLE + 1);
+    var focus = zone === 'list' ? idx : -1;
+    var now = Date.now(), minute = Math.floor(now / 60000), off = reuse && drawn.chans === chans ? drawn.off : E.offsetMs();
+    var reset = !reuse || drawn.chans !== chans;
+    if (reset) {
+      rows.innerHTML = '';
+      visible = {};
+    } else {
+      if (drawn.focus !== focus && visible[drawn.focus]) visible[drawn.focus].classList.remove('focus');
+      for (var k in visible) {
+        if (+k < from || +k >= last) {
+          visible[k].remove();
+          delete visible[k];
+        }
+      }
+    }
+    for (var i = from; i < last; i++) {
+      var ch = chans[i], row = visible[i];
+      if (!row) {
+        rows.insertAdjacentHTML('beforeend', rowHtml(ch, i));
+        row = visible[i] = rows.lastElementChild;
+      } else {
+        if (i === focus && drawn.focus !== i) row.classList.add('focus');
+        if (playing !== drawn.playing) row.classList.toggle('on', playing === ch.id);
+        if (drawn.minute === minute && drawn.off === off) continue;
+      }
+      if (!ch.hidden) {
+        var e = E.onAir(ch.id, now, off);
+        row.querySelector('.prog').textContent = e ? Math.ceil((e.end - now) / 60000) + ' min · ' + e.title : '';
+      }
+    }
+    if (reset || drawn.first !== first) {
+      rows.classList.toggle('kp-slide', !reset && Math.abs(first - drawn.first) === 1);
+      rows.style.transform = 'translateY(' + -first * ROW_H + 'px)';
+    }
+    drawn = { chans: chans, first: first, focus: focus, playing: playing, minute: minute, off: off };
   }
 
   function paintChips() {
+    var key = [zone === 'chips', chipIdx, catIdx, moving].join();
+    if (chipsKey === key) return;
+    chipsKey = key;
     var list = chipRow.children;
     for (var i = 0; i < list.length; i++) {
       list[i].classList.toggle('on', i === catIdx);
@@ -139,11 +170,10 @@ KP.screens.live = function () {
 
   // paint() runs on every key; a move in the timeline, the chips or the rail leaves the rows as they are. Every other
   // change to them (favourite, playing channel, new list) calls renderRows itself.
-  var drawn = {};
   function paint() {
     rail.paint(el, zone === 'rail');
     paintChips();
-    if (drawn.chans !== chans || drawn.first !== firstRow() || drawn.focus !== (zone === 'list' ? idx : -1) || drawn.playing !== playing) renderRows();
+    if (drawn.chans !== chans || drawn.first !== firstRow() || drawn.focus !== (zone === 'list' ? idx : -1) || drawn.playing !== playing) renderRows(true);
     paintTimeline();
   }
 
@@ -161,15 +191,15 @@ KP.screens.live = function () {
     var ch = chans[idx], my = ++gen;
     clearTimeout(epgTimer);
     $('.onair h2').textContent = ch ? F.title(ch.name).title : '';
-    $('.when').textContent = '';
-    $('.desc').textContent = '';
-    $('.timeline').innerHTML = '';
-    tl = [];
+    if ($('.when').textContent) $('.when').textContent = '';
+    if ($('.desc').textContent) $('.desc').textContent = '';
+    if ($('.timeline').firstChild) $('.timeline').innerHTML = '';
+    if (tl.length) tl = [];
     if (!ch) return;
     // Asked once the focus rests, 400 ms after the last move (architecture §5, guide).
     epgTimer = setTimeout(function () {
       E.short(ch).then(function (list) {
-        if (my !== gen) return;
+        if (my !== gen || chans[idx] !== ch) return;
         var cur = list[0];
         if (!cur) { $('.when').textContent = 'Pas de programme annoncé'; return; }
         var p = rows.querySelector('.prog[data-id="' + ch.id + '"]');
@@ -419,6 +449,11 @@ KP.screens.live = function () {
     return true;
   }
 
+  function paintChannel() {
+    guide();
+    renderRows(true);
+  }
+
   function key(act) {
     // The repeats of a held OK: swallowed until its keyup, so they never pick a row of the menu it opened.
     if (act === 'enter' && chanHold.held()) return true;
@@ -439,6 +474,7 @@ KP.screens.live = function () {
     } else if (zone === 'tl') {
       return progKey(act);
     } else {
+      var before = idx;
       if (act === 'up') { if (idx === 0) { zone = 'chips'; chipIdx = catIdx; } else idx--; }
       else if (act === 'down') idx = Math.min(chans.length - 1, idx + 1);
       else if (act === 'chUp' || act === 'chDown') idx = Math.max(0, Math.min(chans.length - 1, idx + (act === 'chDown' ? -8 : 8)));
@@ -452,14 +488,20 @@ KP.screens.live = function () {
         if (playing) { P.stop(); playing = null; previewOn(false); renderRows(); return true; }
         return false;
       }
-      if (zone === 'list') guide();
+      if (zone === 'list') {
+        if (idx !== before) {
+          clearTimeout(epgTimer);
+          scroll.draw(paintChannel);
+        }
+        return true;
+      }
     }
     paint();
     return true;
   }
 
   return {
-    el: el,
+    el: el, scroll: scroll,
     enter: function () {
       if (KP.reminders) KP.reminders.start();
       stopClock = A.clock(el);

@@ -437,3 +437,16 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .un-k{font-size:24px;line-height:32px;font-variant-numeric:tabular-nums}
 .un-t{margin-top:4px;font-size:28px;line-height:40px;font-weight:500;color:#f6f6fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .unx .btn{margin-top:16px;align-self:flex-start}
+
+/* Single taps keep each screen's timing. A held arrow should not outrun the moving strip. */
+.live .rows{will-change:transform}
+.live .rows.kp-slide{transition:transform .12s cubic-bezier(.2,0,0,1)}
+.scr.kp-rush .strip,.scr.kp-rush .cells,.scr.kp-rush .rows,.scr.kp-rush .cards,.scr.kp-rush .chiprow,
+.scr.kp-rush .more,.scr.kp-rush .hero,.scr.kp-rush .latest,.scr.kp-rush .resume,.scr.kp-rush .eprow,.scr.kp-rush .dstack{transition-duration:80ms}
+.scr.kp-glide .strip,.scr.kp-glide .cells,.scr.kp-glide .rows,.scr.kp-glide .cards,.scr.kp-glide .chiprow,
+.scr.kp-glide .more,.scr.kp-glide .hero,.scr.kp-glide .latest,.scr.kp-glide .resume,.scr.kp-glide .eprow,.scr.kp-glide .dstack{transition-duration:48ms;transition-timing-function:linear}
+.scr.kp-rush .poster,.scr.kp-rush .ep .thumb,.scr.kp-rush .ct,.scr.kp-rush .chip{transition:none}
+.scr.kp-rush .kp-skel::after,.scr.kp-rush .kp-sheen::after{animation:none}
+.scr.kp-settle .strip,.scr.kp-settle .cells,.scr.kp-settle .rows,.scr.kp-settle .cards,.scr.kp-settle .chiprow,
+.scr.kp-settle .more,.scr.kp-settle .hero,.scr.kp-settle .latest,.scr.kp-settle .resume,.scr.kp-settle .eprow,.scr.kp-settle .dstack{transition:none}
+.kp-meter{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:20;white-space:nowrap;pointer-events:none;background:#101620;color:#f5f8ff;font-size:21px;line-height:32px;font-variant-numeric:tabular-nums;padding:2px 18px;border-radius:12px}

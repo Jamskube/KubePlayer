@@ -62,7 +62,11 @@ KP.posterRow = function (title) {
   var strip = el.querySelector('.strip'), list = [], cards = [], idx = 0, mq = KP.glassCat.marquee();
   el.querySelector('.h2').innerHTML = title;
 
+  var focusedCard = null, shift = -1;
   function set(l, heading) {
+    focusedCard = null;
+    shift = -1;
+    mq(null);
     list = l || [];
     if (heading) el.querySelector('.h2').innerHTML = heading;
     strip.innerHTML = list.map(function (x) {
@@ -75,20 +79,29 @@ KP.posterRow = function (title) {
     el.hidden = !list.length;
   }
 
-  function paint(on) {
-    A.focus(cards, on ? idx : -1);
-    mq(on && cards[idx] ? cards[idx].querySelector('.kp-marquee') : null);
+  function paint(on, moving) {
+    var next = on ? cards[idx] : null;
+    if (focusedCard !== next) {
+      if (focusedCard) focusedCard.classList.remove('focus');
+      if (next) next.classList.add('focus');
+      focusedCard = next;
+    }
+    mq(!moving && next ? next.querySelector('.kp-marquee') : null);
     var w = list[0] && list[0].logo ? LOGO_W : CARD_W, n = Math.floor(1728 / w);
-    strip.style.transform = 'translateX(' + -Math.max(0, Math.min(idx - Math.floor(n / 2), list.length - n)) * w + 'px)';
+    var x = Math.max(0, Math.min(idx - Math.floor(n / 2), list.length - n)) * w;
+    if (shift !== x) {
+      shift = x;
+      strip.style.transform = 'translateX(' + -x + 'px)';
+    }
   }
 
-  function key(act) {
+  function key(act, defer) {
     if (act === 'up' || act === 'back') return false;
     if (act === 'down') return 'down';
     if (act === 'left') { if (idx === 0) return 'left'; idx--; }
     else if (act === 'right') idx = Math.min(list.length - 1, idx + 1);
     else if (act === 'enter' && list[idx]) list[idx].run();
-    paint(true);
+    if (!defer) paint(true);
     return true;
   }
 
