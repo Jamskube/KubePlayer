@@ -375,17 +375,20 @@ KP.screens.watch = function (arg) {
     for (var i = 0; id != null && i < arg.list.length; i++) if (String(arg.list[i].id) === String(id) && i !== arg.index) return i;
     return -1;
   }
-  // ▶ in full-screen live: the list's channels in a window, what is on under each (from the guide already loaded,
-  // no request), the one playing focused; OK tunes (the owner's request, 2026-12-05).
+  // ▶ in full-screen live: cached programmes first, then the visible rows only. OK alone tunes.
   var chanPick = null;
   function openChannels() {
-    var off = KP.liveEpg.offsetMs();
+    var E = KP.liveEpg, off = E.offsetMs(), restricted = KP.profiles && KP.profiles.restricted();
+    function allowed(ch) { return !restricted || KP.profiles.allowed('live', ch); }
     chanPick = KP.synopsis.pick(el, 'Changer de chaîne', F.title(arg.list[arg.index].name).title,
-      arg.list, function (ch, i) { tune(i); }, arg.index, function (ch, i) {
-        var now = Date.now(), e = KP.liveEpg.onAir(ch.id, now, off);
-        var sub = e ? 'Reste ' + Math.ceil((e.end - now) / 60000) + ' min · ' + e.title : '';
-        return { label: (ch.num ? ch.num + '   ' : '') + F.title(ch.name).title, sub: sub, current: i === arg.index, now: 'en cours' };
-      });
+      arg.list, function (ch, i) { tune(i); }, arg.index, function (ch, i, cached) {
+        if (!allowed(ch)) return { label: 'Chaîne verrouillée' };
+        var now = Date.now(), pair = cached || E.nowNext(ch.id, now, off), e = pair.current;
+        var sub = e ? 'Reste ' + Math.ceil((e.end - now) / 60000) + ' min · ' + e.title : pair.known ? 'Pas de programme annoncé' : '';
+        return { label: (ch.num ? ch.num + '   ' : '') + F.title(ch.name).title, sub: sub, current: i === arg.index, now: 'en cours',
+          progress: e && (now - e.start) / (e.end - e.start),
+          next: pair.next ? 'Ensuite · ' + E.hhmm(pair.next.start) + '  ' + pair.next.title : '' };
+      }, E.miniGuide(arg.list, allowed));
   }
   function prevChannel() {
     var i = prevIndex();
@@ -656,6 +659,7 @@ KP.screens.watch = function (arg) {
     if (sl.end) sleepTimer = setTimeout(askStill, Math.max(0, sl.end - Date.now()));
   }
   function askStill() {
+    if (chanPick) { chanPick.close(); chanPick = null; }
     askLeft = ASK_S;
     panel.hidden = true;
     osd.classList.remove('on');
@@ -1088,7 +1092,7 @@ KP.screens.watch = function (arg) {
 
   // Chrome stand-in for the PreviousChannel key: 'p', only while keys.js gives it no action of its own.
   function rawKey(e) {
-    if (live && e.keyCode === KEY_P && !KP.keys.action(e) && panel.hidden && ask.hidden) { e.preventDefault(); prevChannel(); }
+    if (live && !chanPick && e.keyCode === KEY_P && !KP.keys.action(e) && panel.hidden && ask.hidden) { e.preventDefault(); prevChannel(); }
   }
 
   // At the first frame of each stream: the preferred audio language (setting audioLang) and this title's subtitle offset.
@@ -1137,6 +1141,7 @@ KP.screens.watch = function (arg) {
 
   return {
     el: el,
+    get scroll() { return chanPick && chanPick.scroll; },
     enter: function () {
       document.body.classList.add('video');
       stopClocks = [A.clock(osd), A.clock($('.aclock'))];

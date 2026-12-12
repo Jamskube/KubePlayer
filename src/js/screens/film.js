@@ -14,7 +14,8 @@ KP.screens.film = function (it) {
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
   KP.glassCat.tint(el, it.icon);
-  var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = false, stopClock = null, zone = 'acts', reader = null;
+  var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = null, stopClock = null, zone = 'acts', reader = null;
+  var visit = 0, ready = false, pending = false, ext = it.ext;
   var extras = KP.sheetExtras('vod', el), tm = null, versions = [], seen = C.isWatched('vod', it.id), later = C.inWatchlist('vod', it.id);
 
   function paintInfo() {
@@ -44,26 +45,19 @@ KP.screens.film = function (it) {
   }
 
   function buildActs() {
-    var list = [];
-    if (resume) {
-      list.push({ html: I.play + '<span>Reprendre</span><span class="c3 time">' + F.clock(resume.pos) + '</span>', run: function () { play(resume.pos); } });
-      list.push({ html: I.restart, text: 'Depuis le début', run: function () { play(0); } });
-    } else list.push({ html: I.play + 'Regarder', run: function () { play(0); } });
-    if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer, text: 'Bande-annonce', run: function () { KP.trailer.show('vod', tmdbId, trailer, F.title(it.name).title); } });
-    if (versions.length) {
-      // Every version in a window (synopsis.js pick), however many the panel has.
-      list.push({ html: C.ico.version, text: 'Versions · ' + versions.length, run: function () {
-        C.versionRows('vod', versions, it.id).then(function (rows) {
-          reader = KP.synopsis.pick(el, 'Versions', F.title(it.name).title, rows, function (r) { C.switchVersion('vod', r.x); });
-        });
-      } });
-    }
-    list.push({ html: I.heart, icon: true, fav: fav, label: fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
+    // Restart, trailer and versions appear independently. Keep the action under the thumb when its index changes.
+    var selected = acts[cur] && acts[cur].run;
+    var label = resume ? '<span>Reprendre</span><span class="c3 time">' + F.clock(resume.pos) + '</span>' : ready ? 'Regarder' : 'Lecture…';
+    var list = [{ html: I.play + label, run: playMain }];
+    if (resume) list.push({ html: I.restart, text: 'Depuis le début', run: restart });
+    if (KP.trailer.available(tmdbId, trailer)) list.push({ html: I.trailer, text: 'Bande-annonce', run: showTrailer });
+    if (versions.length) list.push({ html: C.ico.version, text: 'Versions · ' + versions.length, run: showVersions });
+    list.push({ html: I.heart, icon: true, fav: fav, label: fav == null ? 'Favoris…' : fav ? 'Retirer des favoris' : 'Ajouter aux favoris', run: toggleFav });
     list.push({ html: C.ico.check, icon: true, on: seen, label: seen ? 'Marquer comme non vu' : 'Marquer comme vu', run: toggleSeen });
     list.push({ html: C.ico.later, icon: true, on: later, label: later ? 'Retirer de « À voir »' : 'Ajouter à « À voir »', run: toggleLater });
     KP.fiche.acts($('.acts'), list);
     acts = list;
-    cur = Math.min(cur, list.length - 1);
+    cur = Math.max(0, list.findIndex(function (a) { return a.run === selected; }));
     focusActs(zone === 'acts' ? cur : -1);
     $('.progress').hidden = !resume;
     if (resume) {
@@ -82,14 +76,36 @@ KP.screens.film = function (it) {
       i >= 0 && acts[i] && acts[i].label || (i >= 0 && KP.synopsis.cut($('.plot')) ? '▲ : lire tout le résumé' : '');
   }
 
+  function showTrailer() { KP.trailer.show('vod', tmdbId, trailer, n.title); }
+  function showVersions() {
+    var my = visit;
+    C.versionRows('vod', versions, it.id).then(function (rows) {
+      if (my !== visit || reader || zone !== 'acts' || acts[cur].run !== showVersions) return;
+      reader = KP.synopsis.pick(el, 'Versions', n.title, rows, function (r) { C.switchVersion('vod', r.x); });
+    });
+  }
+  function playMain() {
+    if (!ready) { pending = true; return; }
+    play(resume ? resume.pos : 0);
+  }
+  function restart() { play(0); }
   function play(from) {
-    A.push('watch', { kind: 'vod', id: it.id, ext: inf.movie_data && inf.movie_data.container_extension || it.ext, name: it.name, icon: it.icon, tmdb: tmdbId || it.tmdb, start: from });
+    A.push('watch', { kind: 'vod', id: it.id, ext: ext, name: it.name, icon: it.icon, tmdb: tmdbId || it.tmdb, start: from });
   }
   function toggleFav() {
+    if (!ready || fav == null) return;
+    var my = visit, was = fav;
+    fav = null;
     KP.db.favs.toggle({ type: 'vod', id: it.id, name: it.name, icon: it.icon, rating: it.rating, ext: it.ext }).then(function (f) {
+      if (my !== visit) return;
       fav = f;
       buildActs();
       A.toast(f ? 'Ajouté aux favoris' : 'Retiré des favoris');
+    }, function () {
+      if (my !== visit) return;
+      fav = was;
+      buildActs();
+      A.toast('Impossible de modifier les favoris.');
     });
   }
   function toggleSeen() {
@@ -108,29 +124,57 @@ KP.screens.film = function (it) {
   return {
     el: el,
     enter: function () {
+      var my = ++visit;
+      ready = pending = false;
+      resume = fav = null;
       stopClock = A.clock(el);
       // One picture, not the poster then the backdrop, and asked before the info is in (KP.catlib.titleArt).
-      C.titleArt($('.art'), 'vod', it, it.icon, function () { return el.isConnected; });
+      C.titleArt($('.art'), 'vod', it, it.icon, function () { return my === visit && el.isConnected; });
       // Watching to the end marks the film watched (db.js): back from the player the button must say so.
       seen = C.isWatched('vod', it.id);
-      Promise.all([
-        KP.db.resume.find(it.id, it), KP.db.favs.has('vod', it.id), A.info('vod', it.id), C.versions('vod', it)
-      ]).then(function (r) {
-        // Left before the answer came (Back, or Play at once): nothing to draw, no backdrop, TMDB or OMDb asked. enter
-        // asks again if the screen comes back.
-        if (!el.isConnected) return;
-        resume = r[0] || null;
-        fav = r[1];
-        inf = r[2].info || {};
-        versions = r[3];
-        paintInfo();
+      // Favourites store just id, name and icon. Recover the format and TMDB id from the local bucket.
+      var item = it.ext ? Promise.resolve(it) : C.item('vod', it).catch(function () { return null; });
+      item.then(function (full) {
+        if (my !== visit) return;
+        if (full) { it = full; ext = ext || it.ext; }
+        return KP.db.resume.find(it.id, it);
+      }).then(function (r) {
+        if (my !== visit) return;
+        ready = true;
+        resume = r || null;
+        if (r && (r.id == null || String(r.id) === String(it.id))) ext = ext || r.ext;
+        if (pending) { playMain(); return; }
         buildActs();
-        if (!extras.rows()) extras.load(tmdbId, function (d) { tm = d; paintInfo(); }, inf);
+      }, function () {
+        if (my !== visit) return;
+        ready = true;
+        pending = false;
+        buildActs();
+        A.toast('Position de reprise indisponible.');
+      });
+      KP.db.favs.has('vod', it.id).then(function (f) {
+        if (my !== visit) return;
+        fav = f;
+        // The resume read normally finishes last. Fold early results into its layout pass.
+        if (ready) buildActs();
+      }, function () { if (my === visit) A.toast('Favoris indisponibles.'); });
+      Promise.all([A.info('vod', it.id), item.then(function (full) {
+        return my === visit ? C.versions('vod', full || it) : [];
+      }).catch(function () { return []; })]).then(function (r) {
+        if (my !== visit) return;
+        inf = r[0].info || {};
+        var movie = r[0].movie_data || inf.movie_data;
+        ext = movie && movie.container_extension || ext;
+        versions = r[1];
+        paintInfo();
+        if (ready) buildActs();
+        if (!extras.rows()) extras.load(tmdbId, function (d) { tm = d; if (el.isConnected) paintInfo(); }, inf);
       });
       buildActs();
     },
-    leave: function () { C.cancelArt($('.art')); if (stopClock) stopClock(); if (reader) { reader.close(); reader = null; } },
+    leave: function () { visit++; pending = false; C.cancelArt($('.art')); if (stopClock) stopClock(); if (reader) { reader.close(); reader = null; } },
     key: function (act) {
+      if (act !== 'enter') pending = false;
       if (reader) { if (!reader.key(act)) reader = null; return true; }
       if (zone === 'below') {
         if (!extras.rows().key(act)) { zone = 'acts'; focusActs(cur); }

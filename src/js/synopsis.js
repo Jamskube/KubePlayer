@@ -65,44 +65,63 @@ KP.synopsis = (function () {
   // The same window as a list to choose from (a title's versions, asked by the owner on 2026-12-05): ▲ ▼ move, OK
   // picks, Back closes. rows [{ label, sub, current, now (what the current row says, « affichée » by default) }]; the focus starts on the first row not shown already, so with
   // two versions OK OK switches as the former toggle did; start sets it instead (a channel list opens on the one
-  // playing). { key(act) -> false once closed, close() }.
-  function pick(root, kicker, title, rows, onPick, start, describe) {
-    var esc = KP.app.esc, ROW = 112, SHOWN = 5, i = 0;
+  // playing). The optional live guide fills the visible rows after scrolling. Other pickers have no timers.
+  function pick(root, kicker, title, rows, onPick, start, describe, guide) {
+    var esc = KP.app.esc, ROW = guide ? 80 : 112, SHOWN = guide ? 9 : 5, i = 0;
     if (start != null) i = Math.max(0, Math.min(rows.length - 1, start));
     else while (i < rows.length - 1 && rows[i].current) i++;
     var el = document.createElement('div');
-    el.className = 'sread';
+    el.className = guide ? 'sread mini-guide' : 'sread';
     el.innerHTML = '<div class="sread-box"><span class="c2 sread-k">' + esc(kicker || '') + '</span><h2>' + esc(title || '') + '</h2>' +
-      '<div class="spick-clip"><div class="spick-list"></div></div><p class="c3 sread-h">▲ ▼ : choisir · OK : ouvrir · Retour : fermer</p></div>';
+      '<div class="spick-clip"><div class="spick-list"></div></div>' + (guide ? '<p class="spick-next"></p>' : '') +
+      '<p class="c3 sread-h">▲ ▼ : choisir · OK : ' + (guide ? 'regarder' : 'ouvrir') + ' · Retour : fermer</p></div>';
     root.appendChild(el);
     var list = el.querySelector('.spick-list'), buttons = list.children;
-    // Keep five visible rows and two on either side. Each step recycles one button, even with thousands of channels.
+    var scroll = guide && KP.scroll.create(el), next = guide && el.querySelector('.spick-next');
+    // Two spare rows on either side keep the slide filled. Each step recycles one button.
     var size = Math.min(rows.length, SHOWN + 4), slots = [];
-    list.style.height = Math.max(0, Math.min(rows.length, SHOWN) * ROW - 16) + 'px';
+    list.style.height = Math.max(0, Math.min(rows.length, SHOWN) * ROW - (guide ? 8 : 16)) + 'px';
     for (var k = 0; k < size; k++) {
       var b = document.createElement('button');
       b.className = 'spick-row';
-      b.innerHTML = '<span class="spick-l"></span><span class="c2 spick-s"></span>';
+      b.innerHTML = '<span class="spick-l"></span><span class="c2 spick-s"></span>' +
+        (guide ? '<span class="kp-prog" hidden><i></i></span>' : '');
       list.appendChild(b);
     }
-    function row(n) { return describe ? describe(rows[n], n) : rows[n]; }
+    function row(n, pair) { return describe ? describe(rows[n], n, pair) : rows[n]; }
+    function text(el, value) { if (el.textContent !== value) el.textContent = value; }
+    function refresh(j, pair) {
+      if (slots[j % size] !== j) return;
+      var r = row(j, pair), button = buttons[j % size];
+      button.classList.toggle('cur', !!r.current);
+      text(button.children[0], r.label);
+      text(button.children[1], [r.sub, r.current && (r.now || 'affichée')].filter(Boolean).join(' · '));
+      if (guide) {
+        var bar = button.children[2];
+        bar.hidden = r.progress == null;
+        if (!bar.hidden) KP.ui.prog(bar, Math.round(r.progress * 1000) / 1000);
+        if (j === i) text(next, r.next || '');
+      }
+    }
     function paint() {
-      var top = Math.max(0, Math.min(i - 2, rows.length - SHOWN));
+      var top = Math.max(0, Math.min(i - Math.floor(SHOWN / 2), rows.length - SHOWN));
       var first = Math.max(0, Math.min(top - 2, rows.length - size));
       for (var j = first; j < first + size; j++) {
         var slot = j % size;
-        if (slots[slot] === j) continue;
-        var r = row(j), button = buttons[slot];
-        slots[slot] = j;
-        button.style.top = (j * ROW) + 'px';
-        button.classList.toggle('cur', !!r.current);
-        button.children[0].textContent = r.label;
-        button.children[1].textContent = [r.sub, r.current && (r.now || 'affichée')].filter(Boolean).join(' · ');
+        if (slots[slot] !== j) {
+          slots[slot] = j;
+          buttons[slot].style.top = (j * ROW) + 'px';
+          refresh(j);
+        } else if (guide && j === i) refresh(j);
       }
       KP.app.focus(buttons, i % size);
       list.style.transform = 'translateY(' + -top * ROW + 'px)';
+      if (guide) scroll.preview(function () { guide.show(i, top, Math.min(top + SHOWN, rows.length), refresh); });
     }
-    function close() { if (el.parentNode) el.parentNode.removeChild(el); }
+    function close() {
+      if (guide) { scroll.cancel(); guide.pause(); }
+      if (el.parentNode) el.parentNode.removeChild(el);
+    }
     paint();
     return {
       key: function (act) {
@@ -110,9 +129,10 @@ KP.synopsis = (function () {
         if (act === 'enter') { close(); if (rows.length && !row(i).current) onPick(rows[i], i); return false; }
         if (act === 'down') i = Math.min(rows.length - 1, i + 1);
         else if (act === 'up') i = Math.max(0, i - 1);
-        paint();
+        if (guide) { guide.pause(); scroll.draw(paint); } else paint();
         return true;
       },
+      scroll: scroll,
       close: close
     };
   }

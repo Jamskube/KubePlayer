@@ -20,6 +20,7 @@ KP.screens.discover = function () {
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
   var stack = $('.dstack'), art = $('.art');
+  var place = A.position('discover'), restoring = !!place.row;
   var rows = {}, order = [], mIdx = 0, zone = 'rows', peeked = null, infoTimer = null, gen = 0, loadGen = 0, stopClock = null;
   // The id tables of the catalogue outlive the screen (rebuilt on each visit, they cost about a second on the TV,
   // 2026-12-05): kept on the factory until the next sync. ponytail: a few MB for 78 000 titles.
@@ -134,13 +135,20 @@ KP.screens.discover = function () {
     order = [];
     list.forEach(function (x) {
       var r = rowFor(x.key);
-      if (r.cards !== x.cards) { r.set(x.cards, x.title); r.cards = x.cards; }
+      if (r.cards !== x.cards) {
+        r.set(x.cards, x.title, restoring && x.key === place.row ? place : r.focused());
+        r.cards = x.cards;
+      }
       stack.appendChild(r.el);
       order.push(r);
     });
     var s = shown();
     mIdx = 0;
     s.forEach(function (r, i) { if (r.id === keep) mIdx = i; });
+    if (restoring) {
+      var at = s.indexOf(rows[place.row]);
+      if (at >= 0) { mIdx = at; zone = 'rows'; restoring = false; scroll.snap(); }
+    }
     $('.none').hidden = s.length > 0;
     if (!s.length) {
       $('.none').innerHTML = KP.glassCat.empty(I.search, 'Rien à vous conseiller pour l’instant',
@@ -160,7 +168,7 @@ KP.screens.discover = function () {
       var sig = JSON.stringify([m.at, r[0].map(function (x) { return x.type + x.id + x.at; }), r[1].length, r[2].length, later, Object.keys(w).length,
         C.hiddenCats('vod'), C.hiddenCats('series'), KP.profiles ? KP.profiles.active().id : 0, KP.tmdb.enabled()]);
       if (sig === sigDone) return null;
-      sigDone = sig;
+      restoring = !!place.row;
       var seeds = D.seeds({ resume: r[0], watched: w, favs: { vod: r[1], series: r[2] }, later: later });
       var idxMemo = memoOf.idx;
       return (idxMemo && idxMemo.at === m.at ? Promise.resolve(idxMemo) :
@@ -189,7 +197,9 @@ KP.screens.discover = function () {
           Promise.all([tmdbRows().catch(function () { return []; }), catRows()]).then(function (p) { memoOf.rows = { sig: sig, p: p }; return p; });
         return kept.then(function (p) {
           if (my !== loadGen) return;
+          sigDone = sig;
           show([first].concat(p[0], p[1]));
+          restoring = false;
           $('.sub').textContent = KP.tmdb.enabled() ? '' : 'Ajoutez une clé TMDB (Réglages) pour des conseils plus fins';
         });
       });
@@ -235,6 +245,7 @@ KP.screens.discover = function () {
   }
 
   function key(act) {
+    restoring = false;
     var s = shown();
     if (zone === 'rail') {
       var r = rail.key(act);
@@ -259,7 +270,12 @@ KP.screens.discover = function () {
   return {
     el: el, scroll: scroll,
     enter: function () { stopClock = A.clock(el); paint(); if (shown().length) peek(); load(); },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); C.cancelArt(art); peeked = null; gen++; },
+    leave: function () {
+      var row = shown()[mIdx], x = row && row.focused();
+      if (x && !restoring) { place.row = row.id; place.type = x.type; place.id = x.id; }
+      if (stopClock) stopClock();
+      clearTimeout(infoTimer); C.cancelArt(art); peeked = null; gen++;
+    },
     key: key
   };
 };

@@ -27,3 +27,21 @@
 .spick-l{font-size:34px;line-height:42px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spick-s{font-size:24px;line-height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spick-row.cur .spick-l{opacity:.72}
+
+/* Mini-guide over video. Nine channels, one steady line for the next programme of the focused channel. */
+.mini-guide .sread-box{width:1424px;padding:32px 52px}
+.mini-guide h2{margin-top:4px;font-size:40px;line-height:48px;white-space:nowrap;text-overflow:ellipsis}
+.mini-guide .spick-clip{margin-top:20px;max-height:712px}
+.mini-guide .spick-row{height:72px;margin-bottom:8px;flex-direction:row;align-items:center;padding:0 28px;border-radius:20px}
+.mini-guide .spick-l{flex:0 0 36%;font-size:29px;line-height:36px}
+.mini-guide .spick-s{flex:1;margin-left:28px;font-size:25px;line-height:32px}
+.mini-guide .spick-row.focus .spick-s{color:#343540}
+.mini-guide .kp-prog{position:absolute;left:calc(36% + 36px);right:28px;bottom:10px;height:4px;box-shadow:none}
+.mini-guide .kp-prog>i{background:#c9d6ff}
+.mini-guide .focus .kp-prog{background:rgba(17,18,23,.16)}
+.mini-guide .focus .kp-prog>i{background:#39446a}
+.mini-guide .spick-next{margin-top:16px;height:36px;font-size:27px;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-guide .sread-h{margin-top:8px}
+.mini-guide.kp-rush .spick-list{transition-duration:80ms}
+.mini-guide.kp-glide .spick-list{transition-duration:48ms;transition-timing-function:linear}
+.mini-guide.kp-settle .spick-list{transition:none}

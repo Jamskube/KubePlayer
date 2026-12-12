@@ -37,6 +37,12 @@ KP.scroll = (function () {
       restore = 0;
       el.classList.remove('kp-settle');
     }
+    // A restored window and a held-arrow release both need one paint without a slide from the old offset.
+    function snap() {
+      if (restore) cancelAnimationFrame(restore);
+      el.classList.add('kp-settle');
+      restore = requestAnimationFrame(function () { restore = requestAnimationFrame(normal); });
+    }
     function finish(cancel, changing) {
       if (timeout) clearTimeout(timeout);
       timeout = 0;
@@ -56,12 +62,11 @@ KP.scroll = (function () {
       el.classList.remove('kp-rush', 'kp-glide');
       if (cancel) { dir = ''; return; }
       // Snap the last transform on keyup, even when it arrives before the scheduled paint.
-      el.classList.add('kp-settle');
+      snap();
       flush();
       dir = '';
       if (!changing) runPreview();
       if (settled) settled();
-      restore = requestAnimationFrame(function () { restore = requestAnimationFrame(normal); });
     }
     function press(act, e) {
       normal();
@@ -79,7 +84,7 @@ KP.scroll = (function () {
       timeout = setTimeout(function () { finish(false); }, repeats ? 240 : 650);
     }
     return {
-      press: press, draw: draw, preview: preview, held: function () { return repeats > 0; },
+      press: press, draw: draw, preview: preview, snap: snap, held: function () { return repeats > 0; },
       fast: function () { return repeats >= 5; },
       release: function (act) { if (act === dir) finish(false); },
       cancel: function () { finish(true); }

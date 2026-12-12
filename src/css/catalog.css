@@ -40,7 +40,10 @@
 .az{display:flex;align-items:center;gap:14px;font-size:24px;line-height:32px}
 .az b{min-width:56px;height:56px;border-radius:28px;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:500;color:#f6f6fa;background:rgba(255,255,255,.12)}
 
-/* Série: the Info hint at the end of the seasons line. */
+/* Série: keep the original flex layout for the skeleton, then recycle episode cards on the moving row. */
+.serie .eprow.windowed{position:relative}
+.serie .eprow.windowed .ep{position:absolute;top:16px}
+.serie .ep-position{margin-left:12px;min-width:122px;font-size:24px;line-height:32px;font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0}
 .shint{margin-left:12px;font-size:24px;line-height:32px;white-space:nowrap}
 
 /* Info menu (catalog-rows.js KP.catmenu). */

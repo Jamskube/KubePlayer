@@ -4,7 +4,7 @@ var KP = self.KP || (self.KP = {});
 KP.liveEpg = (function () {
   'use strict';
 
-  var TTL = 30 * 60000, DAY = 86400000, HALF = 1800000, FULL_MAX = 40;
+  var TTL = 30 * 60000, DAY = 86400000, HALF = 1800000, FULL_MAX = 40, SHORT_MAX = 240;
   var DAYS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
   var MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
   var shortC = {}, fullC = {};
@@ -45,13 +45,19 @@ KP.liveEpg = (function () {
     return c.p;
   }
 
-  function shortP(ch) {
+  // Some panels return just the current programme. It can finish long before the cache TTL.
+  function exhausted(c, now) {
+    return c && c.list && c.list.length && c.list[c.list.length - 1].end <= now;
+  }
+  function shortP(ch, once) {
+    if (exhausted(shortC[ch.id], Date.now())) delete shortC[ch.id];
     return memo(shortC, ch, function (off) {
-      return KP.app.api('get_short_epg', { stream_id: ch.id, limit: 6 }).then(function (r) {
+      // Speculative loads must not start app.api's delayed retries after the picker is closed.
+      return KP.app.api('get_short_epg', { stream_id: ch.id, limit: 6 }, once ? Infinity : 0).then(function (r) {
         var now = Date.now();
         return entries(r, off).filter(function (e) { return e.end > now; });
       });
-    });
+    }, SHORT_MAX);
   }
 
   // On air and next (get_short_epg), from now on; [] when the request fails.
@@ -77,16 +83,84 @@ KP.liveEpg = (function () {
   function peek(id) { var c = shortC[id]; return c && c.list; }
 
   // A channel already seen in the guide or the banner. Gaps and expired entries have no "now".
-  function onAir(id, now, off) {
+  function nowNext(id, now, off) {
     if (off == null) off = offsetMs();
-    var caches = [shortC, fullC];
+    var caches = [shortC, fullC], current = null, next = null, known = false;
     for (var i = 0; i < caches.length; i++) {
       var c = caches[i][id];
       if (!c || !c.list || c.off !== off || now - c.at >= TTL) continue;
-      var e = c.list[at(c.list, now)];
-      if (e && e.start <= now && now < e.end) return e;
+      known = true;
+      var index = at(c.list, now), e = c.list[index];
+      if (e && e.start <= now && now < e.end) {
+        current = current || e;
+        do { e = c.list[++index]; } while (e && e.start <= now);
+      }
+      if (e && e.start > now && !next) next = e;
+      if (current && next) break;
     }
-    return null;
+    return { current: current, next: next, known: known };
+  }
+  function onAir(id, now, off) { return nowNext(id, now, off).current; }
+
+  // Only the settled window of the full-screen channel picker reads the guide. A move drops the
+  // queue. The one outstanding request can still fill the shared cache, never a recycled button.
+  function miniGuide(channels, allowed) {
+    var pending = false, active = null, timer = null, tick = null;
+    function pause() {
+      clearTimeout(timer);
+      clearTimeout(tick);
+      active = null;
+    }
+    function pump() {
+      if (!active || pending || !active.queue.length) return;
+      var i = active.queue.shift();
+      pending = true;
+      shortP(channels[i], true).then(function () { done(false); }, function () { done(true); });
+      function done(failed) {
+        pending = false;
+        if (!active) return;
+        if (i >= active.first && i < active.end && allowed(channels[i])) {
+          // A move may have kept this channel on screen and queued it again while it was loading.
+          var queued = active.queue.indexOf(i);
+          if (queued >= 0) active.queue.splice(queued, 1);
+          active.refresh(i);
+        }
+        // Back off on a busy panel. A new selection always takes priority over old neighbours.
+        clearTimeout(timer);
+        if (active.queue.length) timer = setTimeout(pump, failed ? 2000 : 120);
+      }
+    }
+    function show(index, first, end, refresh) {
+      pause();
+      var queue = [], now = Date.now(), off = offsetMs(), until = Infinity;
+      function wake(time) {
+        if (time >= until) return;
+        until = time;
+        clearTimeout(tick);
+        tick = setTimeout(function () { show(index, first, end, refresh); }, Math.max(1000, time - Date.now()));
+      }
+      function update(i) {
+        var pair = nowNext(channels[i].id, Date.now(), off);
+        if (pair.current) wake(pair.current.end);
+        else if (pair.next) wake(pair.next.start);
+        refresh(i, pair);
+        return pair;
+      }
+      function add(i) {
+        if (i < first || i >= end) return;
+        var ch = channels[i];
+        if (!allowed(ch)) return;
+        var pair = update(i), c = shortC[ch.id];
+        if (c && c.list && c.off === off && now - c.at < TTL && !exhausted(c, now)) { c.used = ++useTick; return; }
+        if (!pair.current || (i === index && !pair.next)) queue.push(i);
+      }
+      add(index);
+      for (var d = 1; d < end - first; d++) { add(index + d); add(index - d); }
+      active = { first: first, end: end, queue: queue, refresh: update };
+      if (queue.length) timer = setTimeout(pump, 160);
+      wake(now + 60000);
+    }
+    return { show: show, pause: pause };
   }
 
   function clear() { shortC = {}; fullC = {}; }
@@ -203,5 +277,5 @@ KP.liveEpg = (function () {
     return list.filter(function (e) { return e.start >= dayStart && e.start < end; });
   }
 
-  return { clear: clear, offsetMs: offsetMs, onAir: onAir, short: short, full: full, peek: peek, pool: pool, entries: entries, kind: kind, replayArg: replayArg, find: find, cells: cells, at: at, step: step, frame: frame, hhmm: hhmm, dayLabel: dayLabel, days: days, ofDay: ofDay, DAY: DAY };
+  return { clear: clear, offsetMs: offsetMs, onAir: onAir, nowNext: nowNext, miniGuide: miniGuide, short: short, full: full, peek: peek, pool: pool, entries: entries, kind: kind, replayArg: replayArg, find: find, cells: cells, at: at, step: step, frame: frame, hhmm: hhmm, dayLabel: dayLabel, days: days, ofDay: ofDay, DAY: DAY };
 })();

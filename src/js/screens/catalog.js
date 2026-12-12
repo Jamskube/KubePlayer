@@ -6,6 +6,7 @@ KP.screens.catalog = function (arg) {
   var type = arg.type === 'series' ? 'series' : 'vod';
   var COLS = 7, ROW_H = 354, CELL_W = 237, BEFORE = 1, AFTER = 2, INFO_MS = 400;
   var rail = A.rail(type);
+  var place = A.position(type), loadedCat = null, restoreId = null;
   // The sort is remembered per type (local key `catSort`).
   var sort = (A.load('catSort') || {})[type] || 'recent', raw = [], seen = {};
   // The language filter, remembered per type too (local key `catLang`): '' all, else a poster's tag (catlib.langTag).
@@ -241,6 +242,7 @@ KP.screens.catalog = function (arg) {
     KP.ui.seg(seg, i);
     clearTimeout(sortTimer);
     sortTimer = setTimeout(function () {
+      sortTimer = null;
       sort = C.sorts[i][0];
       var all = A.load('catSort') || {};
       all[type] = sort;
@@ -258,6 +260,7 @@ KP.screens.catalog = function (arg) {
     KP.ui.seg(lseg, i);
     clearTimeout(sortTimer);
     sortTimer = setTimeout(function () {
+      sortTimer = null;
       lang = LANGS[i][0];
       var all = A.load('catLang') || {};
       all[type] = lang;
@@ -283,20 +286,31 @@ KP.screens.catalog = function (arg) {
     catTimer = setTimeout(function () { if (chipIdx !== catIdx) openCat(chipIdx); }, 250);
   }
 
-  function openCat(i) {
+  function restoreTitle() {
+    if (restoreId == null) return;
+    var match = items.findIndex(function (it) { return String(it.id) === String(restoreId); });
+    if (match >= 0) { idx = match; scroll.snap(); }
+    if (match >= 0 || !searching) restoreId = null;
+  }
+
+  function openCat(i, saved) {
     clearTimeout(catTimer);
     catIdx = i;
     var my = ++catGen;
     var c = cats[i];
+    restoreId = saved;
     // No category (all hidden in Réglages): nothing to read.
     if (!c) return Promise.resolve();
     return KP.db.getItems(type, c.id).then(function (list) {
-      if (my !== catGen) return;
+      if (my !== catGen || !el.isConnected) return;
+      loadedCat = c.id;
       raw = list || [];
       items = [];
       var extra = C.genreItems(type, c);
       searching = !!extra;
       arrange();
+      restoreTitle();
+      if (!items.length && zone === 'grid') zone = 'chips';
       $('.sub').textContent = c.name;
       noneText();
       peek();
@@ -318,8 +332,9 @@ KP.screens.catalog = function (arg) {
     if (more.length) {
       raw = raw.concat(more);
       arrange();
-      if (zone !== 'grid') idx = 0;
+      if (zone !== 'grid' && zone !== 'rail') idx = 0;
     }
+    restoreTitle();
     noneText();
     if (items[idx] !== was) peek();
     paint();
@@ -337,6 +352,8 @@ KP.screens.catalog = function (arg) {
   });
 
   function key(act) {
+    // Late genre matches must never pull the focus away after the user moved it.
+    restoreId = null;
     // The repeats of a held OK: swallowed until its keyup, so they never pick a row of the menu it opened.
     if (act === 'enter' && posterHold.held()) return true;
     if (menu) { if (!menu.key(act)) menu = null; return true; }
@@ -394,7 +411,8 @@ KP.screens.catalog = function (arg) {
       stopClock = A.clock(el);
       KP.db.getCats(type).then(function (list) {
         // Every entry re-reads the hidden categories (Réglages may have changed them) and keeps the open one if shown.
-        var was = cats[catIdx] && cats[catIdx].id, keep = -1;
+        if (!el.isConnected) return;
+        var was = loadedCat, keep = -1;
         cats = C.orderCats(type, C.without(list || [], C.hiddenCats(type)));
         renderChips();
         cats.forEach(function (c, i) { if (was != null && c.id === was) keep = i; });
@@ -408,13 +426,34 @@ KP.screens.catalog = function (arg) {
           paint();
           return;
         }
-        // The first category, in the owner's order (long OK on a chip moves them).
-        chipIdx = 0;
+        // A fresh screen gets only identifiers, looked up in the allowed categories and filtered grid.
+        chipIdx = Math.max(0, cats.findIndex(function (c) { return c.id === place.cat; }));
         if (!cats.length) { zone = 'chips'; raw = []; arrange(); noneText(); paint(); return; }
-        return openCat(0);
+        if (chipIdx) scroll.snap();
+        return openCat(chipIdx, cats[chipIdx].id === place.cat ? place.id : null);
       });
     },
-    leave: function () { clearTimeout(prefetch); C.cancelArt(art); gen++; if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; if (menu) { menu.close(); menu = null; } },
+    leave: function () {
+      if (loadedCat != null) {
+        place.cat = loadedCat;
+        place.id = items[idx] && items[idx].id;
+      }
+      catGen++;
+      // Rejoin a pending genre lookup on return, without sorting or rendering a detached screen.
+      if (searching) loadedCat = null;
+      if (sortTimer) {
+        clearTimeout(sortTimer);
+        sortTimer = null;
+        segIdx = Math.max(0, C.sorts.findIndex(function (s) { return s[0] === sort; }));
+        lIdx = Math.max(0, LANGS.findIndex(function (l) { return l[0] === lang; }));
+        KP.ui.seg(seg, segIdx);
+        KP.ui.seg(lseg, lIdx);
+      }
+      clearTimeout(prefetch); C.cancelArt(art); gen++;
+      if (stopClock) stopClock();
+      clearTimeout(infoTimer); clearTimeout(catTimer); moving = false;
+      if (menu) { menu.close(); menu = null; }
+    },
     key: key,
     release: function (act) { if (act === 'enter') { okHold.release(); posterHold.release(); } }
   };

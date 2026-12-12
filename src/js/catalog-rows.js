@@ -49,50 +49,78 @@ KP.glassCat = {
   }
 };
 
-// A titled row of posters. set(list) with list = [{ title, sub, img, tick, logo, run, type?, item? }]; focused() is the
-// focused entry.
+// A titled row of posters. Long collections can supply raw entries and makeCard, formatting only the window.
 // key(act) returns false when the focus leaves upwards, 'down' downwards, 'left' past the first poster, else true.
-KP.posterRow = function (title) {
+KP.posterRow = function (title, makeCard) {
   'use strict';
   var A = KP.app, esc = A.esc, CARD_W = 172, LOGO_W = 246;
   var el = document.createElement('section');
   el.className = 'castrow prow';
   el.hidden = true;
   el.innerHTML = '<h2 class="h2"></h2><div class="strip"></div>';
-  var strip = el.querySelector('.strip'), list = [], cards = [], idx = 0, mq = KP.glassCat.marquee();
+  var strip = el.querySelector('.strip'), list = [], idx = 0, mq = KP.glassCat.marquee();
   el.querySelector('.h2').innerHTML = title;
 
-  var focusedCard = null, shift = -1;
-  function set(l, heading) {
+  var focusedCard = null, shift = -1, first = 0, end = 0, ready = {};
+  function card(i) {
+    if (!makeCard || !list[i]) return list[i];
+    return ready[i] || (ready[i] = makeCard(list[i]));
+  }
+  function html(i) {
+    var x = card(i);
+    return '<div class="slot' + (x.logo ? ' chl' : '') + '"><span class="poster kp-sheen' + (x.img ? ' kp-skel' : '') + '"><span class="pt">' + esc(x.title) + '</span>' +
+      (x.img ? '<img src="' + esc(KP.catlib.thumb(x.img, 'w185')) + '" alt="" loading="lazy" decoding="async">' : '') + (x.lang ? '<span class="lchip">' + esc(x.lang) + '</span>' : '') + KP.catlib.rateChip(x.rate) + (x.tick ? KP.catlib.TICK : '') + '</span>' +
+      '<span class="pn kp-marquee"><span>' + esc(x.title) + '</span></span>' + (x.sub ? '<span class="c3 pr">' + esc(x.sub) + '</span>' : '') + '</div>';
+  }
+  // Keep the overlap (including decoded posters) and two spare cards per side. The first margin
+  // leaves each surviving poster at its original coordinate while the strip slides.
+  function windowAt(start, n, w) {
+    var from = Math.max(0, start - 2), to = Math.min(list.length, start + n + 2);
+    if (first === from && end === to) return;
+    if (strip.firstElementChild) strip.firstElementChild.style.marginLeft = '';
+    while (first < end && first < from) { strip.firstElementChild.remove(); delete ready[first++]; }
+    while (first < end && end > to) { strip.lastElementChild.remove(); delete ready[--end]; }
+    if (first === end) first = end = from;
+    var left = '', right = '';
+    while (first > from) left = html(--first) + left;
+    while (end < to) right += html(end++);
+    if (left) strip.insertAdjacentHTML('afterbegin', left);
+    if (right) strip.insertAdjacentHTML('beforeend', right);
+    if (first) strip.firstElementChild.style.marginLeft = first * w + 'px';
+  }
+  function set(l, heading, saved) {
+    mq(null);
     focusedCard = null;
     shift = -1;
-    mq(null);
+    ready = {};
+    first = end = 0;
+    strip.innerHTML = '';
     list = l || [];
     if (heading) el.querySelector('.h2').innerHTML = heading;
-    strip.innerHTML = list.map(function (x) {
-      return '<div class="slot' + (x.logo ? ' chl' : '') + '"><span class="poster kp-sheen' + (x.img ? ' kp-skel' : '') + '"><span class="pt">' + esc(x.title) + '</span>' +
-        (x.img ? '<img src="' + esc(KP.catlib.thumb(x.img, 'w185')) + '" alt="" loading="lazy">' : '') + (x.lang ? '<span class="lchip">' + esc(x.lang) + '</span>' : '') + KP.catlib.rateChip(x.rate) + (x.tick ? KP.catlib.TICK : '') + '</span>' +
-        '<span class="pn kp-marquee"><span>' + esc(x.title) + '</span></span>' + (x.sub ? '<span class="c3 pr">' + esc(x.sub) + '</span>' : '') + '</div>';
-    }).join('');
-    cards = Array.prototype.slice.call(strip.children);
     idx = Math.min(idx, Math.max(0, list.length - 1));
+    if (saved && saved.id != null) {
+      var at = list.findIndex(function (x) { return x.type === saved.type && String(x.id) === String(saved.id); });
+      if (at >= 0) idx = at;
+    }
     el.hidden = !list.length;
+    if (list.length) paint(false);
   }
 
   function paint(on, moving) {
-    var next = on ? cards[idx] : null;
+    var w = list[0] && list[0].logo ? LOGO_W : CARD_W, n = Math.floor(1728 / w);
+    var start = Math.max(0, Math.min(idx - Math.floor(n / 2), list.length - n)), x = start * w;
+    if (shift !== x) {
+      windowAt(start, n, w);
+      shift = x;
+      strip.style.transform = 'translateX(' + -x + 'px)';
+    }
+    var next = on ? strip.children[idx - first] : null;
     if (focusedCard !== next) {
       if (focusedCard) focusedCard.classList.remove('focus');
       if (next) next.classList.add('focus');
       focusedCard = next;
     }
     mq(!moving && next ? next.querySelector('.kp-marquee') : null);
-    var w = list[0] && list[0].logo ? LOGO_W : CARD_W, n = Math.floor(1728 / w);
-    var x = Math.max(0, Math.min(idx - Math.floor(n / 2), list.length - n)) * w;
-    if (shift !== x) {
-      shift = x;
-      strip.style.transform = 'translateX(' + -x + 'px)';
-    }
   }
 
   function key(act, defer) {
@@ -100,12 +128,12 @@ KP.posterRow = function (title) {
     if (act === 'down') return 'down';
     if (act === 'left') { if (idx === 0) return 'left'; idx--; }
     else if (act === 'right') idx = Math.min(list.length - 1, idx + 1);
-    else if (act === 'enter' && list[idx]) list[idx].run();
+    else if (act === 'enter' && list[idx]) card(idx).run();
     if (!defer) paint(true);
     return true;
   }
 
-  return { el: el, set: set, paint: paint, key: key, has: function () { return list.length > 0; }, focused: function () { return list[idx]; } };
+  return { el: el, set: set, paint: paint, key: key, has: function () { return list.length > 0; }, focused: function () { return card(idx); } };
 };
 
 // Rows below a fiche's fold (Distribution, Titres similaires, Saga), one column. While row k has the focus the

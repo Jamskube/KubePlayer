@@ -25,7 +25,9 @@ KP.screens.search = function () {
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
   var keys = el.querySelectorAll('.key');
-  var query = '', kIdx = 0, zone = 'keys', sec = 0, pos = 0, found = [], timer = null, gen = 0, stopClock = null;
+  var saved = A.position('search'), query = saved.query && recent().indexOf(saved.query) >= 0 ? saved.query : '';
+  var kIdx = query ? saved.kIdx : 0, zone = 'keys', sec = 0, pos = 0, found = [], timer = null, gen = 0, stopClock = null;
+  var pending = !!query;
   var indexes = {}, itemsByCat = {}, pools = {}, picker = null;
   var lastItems = { vod: {}, series: {} };
 
@@ -77,9 +79,29 @@ KP.screens.search = function () {
     return p;
   }
 
+  // The keyboard may be crossed before the debounce expires. Retire the old hits on the keystroke itself.
+  function refresh(now) {
+    gen++;
+    clearTimeout(timer);
+    if (S.normalize(query).length < 2) { present(recentGroup()); return; }
+    if (zone === 'results') zone = 'waiting';
+    found = [];
+    $('.q').textContent = query;
+    $('.results').innerHTML = '<div class="sempty c3">Recherche…</div>';
+    pending = true;
+    paint();
+    if (now) run(); else timer = setTimeout(run, DEBOUNCE_MS);
+  }
+
+  function present(results) {
+    pending = false;
+    found = results;
+    if (zone === 'waiting' || zone === 'results') { zone = 'results'; sec = 0; pos = 0; }
+    render();
+  }
+
   function run() {
-    var my = ++gen;
-    if (S.normalize(query).length < 2) { found = recentGroup(); render(); return; }
+    var my = gen;
     // FR-14: hidden categories and hidden channels stay out of the results.
     // catlib.hiddenCats: Réglages' list plus Porno unless shown.
     var CL = KP.catlib, hid = { vod: Object.keys(CL.hiddenCats('vod')), series: Object.keys(CL.hiddenCats('series')), live: Object.keys(CL.hiddenCats('live')) }, cust = C.norm(A.load('liveCustom'));
@@ -87,6 +109,7 @@ KP.screens.search = function () {
     var peopleP = KP.tmdb.enabled() && S.normalize(query).length >= PEOPLE_MIN ? KP.tmdb.people(query.trim()).catch(function () { return []; }) : null;
     Promise.all(TYPES.map(function (t) {
       return index(t.type).then(function (all) {
+        if (my !== gen) return;
         var p = pool(t.type, all, hid, cust), byId = p.byId;
         // One more than shown, to tell "50" from "more than 50".
         var ids = S.find(p.rows, query, HITS + 1);
@@ -98,9 +121,10 @@ KP.screens.search = function () {
             return (list || []).filter(function (x) { return x.id === id; })[0];
           });
         })).then(function (list) {
+          if (my !== gen) return;
           list = list.filter(Boolean);
           if (t.type !== 'live') {
-            if (my === gen) lastItems[t.type] = next;
+            lastItems[t.type] = next;
             list = CL.onePerWork(list, A.settings().langs);
           }
           return { type: t.type, title: t.title, total: list.length, more: ids.length > HITS, list: t.type === 'live' ? C.view(list, cust, {}) : list };
@@ -110,10 +134,14 @@ KP.screens.search = function () {
       if (my !== gen) return;
       var progs = E.find(E.pool().filter(function (p) { return !C.has(cust.hidden, p.ch.id) && (!KP.profiles || KP.profiles.allowed('live', p.ch)); }), query, Date.now(), HITS + 1);
       res.push({ type: 'prog', title: 'Programmes', total: Math.min(progs.length, HITS), more: progs.length > HITS, list: progs.slice(0, HITS) });
-      found = res.filter(function (r) { return r.list.length; });
-      if (zone === 'results') { sec = 0; pos = 0; }
-      render();
+      present(res.filter(function (r) { return r.list.length; }));
       if (peopleP) peopleP.then(function (list) { if (my === gen && list.length) addPeople(list); });
+    }, function () {
+      if (my !== gen) return;
+      indexes = {};
+      itemsByCat = {};
+      present([]);
+      $('.results').innerHTML = '<div class="sempty c3">Recherche indisponible. Réessayez.</div>';
     });
   }
 
@@ -185,7 +213,7 @@ KP.screens.search = function () {
 
   function paint() {
     rail.paint(el, zone === 'rail');
-    A.focus(keys, zone === 'keys' ? kIdx : -1);
+    A.focus(keys, zone === 'keys' || zone === 'waiting' ? kIdx : -1);
     var groups = el.querySelectorAll('.hits');
     for (var g = 0; g < groups.length; g++) {
       var on = zone === 'results' && g === sec;
@@ -202,14 +230,12 @@ KP.screens.search = function () {
   }
 
   function type(k) {
+    var before = query;
     if (k === 'Effacer') query = query.slice(0, -1);
     else if (k === 'Tout effacer') query = '';
     else if (k === 'Espace') { if (query && query.slice(-1) !== ' ') query += ' '; }
     else if (query.length < 40) query += k;
-    gen++;
-    $('.q').textContent = query || ' ';
-    clearTimeout(timer);
-    timer = setTimeout(run, DEBOUNCE_MS);
+    if (query !== before) refresh(false);
   }
 
   function openProg(h) {
@@ -223,7 +249,7 @@ KP.screens.search = function () {
   function open() {
     var r = found[sec], it = r && r.list[pos];
     if (!it) return;
-    if (r.type === 'recent') { query = it; zone = 'keys'; run(); return; }
+    if (r.type === 'recent') { query = it; zone = 'keys'; refresh(true); return; }
     remember(query);
     if (expandable(r) && pos === PREVIEW) {
       picker = KP.synopsis.pick(el, 'Recherche', r.title + ' · ' + query.trim(), r.list, function (x, i) {
@@ -247,8 +273,10 @@ KP.screens.search = function () {
     var row = wide ? rows : Math.floor(kIdx / COLS), col = wide ? (kIdx - letters) * span : kIdx % COLS;
     if (act === 'left') { if (col === 0) zone = 'rail'; else kIdx--; }
     else if (act === 'right') {
-      if (wide ? kIdx === KEYS.length - 1 : col === COLS - 1) { if (found.length) { zone = 'results'; sec = 0; pos = 0; } }
-      else kIdx++;
+      if (wide ? kIdx === KEYS.length - 1 : col === COLS - 1) {
+        if (pending) zone = 'waiting';
+        else if (found.length) { zone = 'results'; sec = 0; pos = 0; }
+      } else kIdx++;
     } else if (act === 'up') { if (wide) kIdx = (rows - 1) * COLS + col; else if (row > 0) kIdx -= COLS; }
     else if (act === 'down') { if (!wide) kIdx = row + 1 < rows ? kIdx + COLS : letters + Math.floor(col / span); }
   }
@@ -256,6 +284,12 @@ KP.screens.search = function () {
   function key(act) {
     if (picker) { if (!picker.key(act)) picker = null; return true; }
     if (/^\d$/.test(act)) { type(act); return true; }
+    // Right asked for results, so OK must neither type another letter nor open a title sight unseen.
+    if (zone === 'waiting') {
+      if (act === 'enter' || act === 'right') return true;
+      zone = 'keys';
+      if (act === 'left' || act === 'back') return true;
+    }
     if (zone === 'rail') {
       if (rail.key(act) === 'leave') zone = 'keys';
       if (act === 'back') zone = 'keys';
@@ -280,8 +314,20 @@ KP.screens.search = function () {
 
   return {
     el: el,
-    enter: function () { stopClock = A.clock(el); if (S.normalize(query).length < 2) found = recentGroup(); render(); },
-    leave: function () { if (picker) { picker.close(); picker = null; } if (stopClock) stopClock(); clearTimeout(timer); },
+    enter: function () {
+      stopClock = A.clock(el);
+      if (pending) { refresh(true); return; }
+      if (S.normalize(query).length < 2) found = recentGroup();
+      render();
+    },
+    leave: function () {
+      if (picker) { picker.close(); picker = null; }
+      if (stopClock) stopClock();
+      clearTimeout(timer);
+      if (pending) gen++;
+      saved.query = recent().indexOf(query.trim()) >= 0 ? query.trim() : '';
+      saved.kIdx = kIdx;
+    },
     key: key
   };
 };

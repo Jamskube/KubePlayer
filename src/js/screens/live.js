@@ -10,6 +10,7 @@ KP.screens.live = function () {
   var PREVIEW = { x: 864, y: 208, w: 960, h: 540 };
   var FAV = { id: '__fav', name: 'Favoris' };
   var rail = A.rail('live');
+  var place = A.position('live'), loadedCat = null;
 
   var el = document.createElement('div');
   el.className = 'scr live';
@@ -245,25 +246,29 @@ KP.screens.live = function () {
     return KP.db.getItems('live', c.id);
   }
 
-  function openCat(i, focusId) {
+  function openCat(i, focusId, restoring) {
     clearTimeout(catTimer);
     catIdx = i;
     var my = ++catGen;
     var c = cats[i];
     return chansOf(c).then(function (list) {
-      if (my !== catGen) return;
+      if (my !== catGen || !el.isConnected) return;
+      loadedCat = c;
       chans = C.view(list || [], cust, { showHidden: showHidden, pinTop: isCat(c) });
       // A child profile also loses the channels listed in a locked category (profiles.js).
       if (KP.profiles) chans = KP.profiles.filter('live', chans);
       idx = 0;
       chans.forEach(function (ch, k) { if (same(ch.id, focusId)) idx = k; });
+      if (!chans.length && zone === 'list') zone = 'chips';
       $('.sub').textContent = c.name;
       $('.none').hidden = chans.length > 0;
       $('.none').textContent = c === FAV ? 'Aucune chaîne favorite : OK maintenu sur une chaîne l’ajoute aux favoris.' :
         isGroup(c) ? 'Ce groupe est vide : OK maintenu sur une chaîne l’y ajoute.' : 'Rien dans cette catégorie pour l’instant. Choisissez-en une autre au-dessus.';
       if (isCat(c)) A.setSetting('liveCat', c.id);
+      if (restoring) scroll.snap();
       guide();
       paint();
+      return my;
     });
   }
 
@@ -316,9 +321,10 @@ KP.screens.live = function () {
   }
   // Opens the first channel that matches, from this list or else from the first category that holds it.
   function seek(match, missing) {
-    var here = posOf(chans, match);
+    var here = posOf(chans, match), request = ++catGen;
     if (here >= 0) { zone = 'list'; idx = here; enterChannel(); guide(); paint(); return; }
     Promise.all(cats.map(function (c) { return isCat(c) ? KP.db.getItems('live', c.id) : []; })).then(function (all) {
+      if (request !== catGen || !el.isConnected) return;
       for (var i = 0; i < all.length; i++) {
         var v = C.view(all[i], cust, {}), k;
         if (KP.profiles) v = KP.profiles.filter('live', v);
@@ -326,7 +332,9 @@ KP.screens.live = function () {
         if (k < 0) continue;
         zone = 'list';
         chipIdx = i;
-        return openCat(i, v[k].id).then(enterChannel);
+        return openCat(i, v[k].id).then(function (opened) {
+          if (opened === catGen && el.isConnected && chans[idx] && match(chans[idx])) enterChannel();
+        });
       }
       A.toast(missing);
     });
@@ -525,20 +533,30 @@ KP.screens.live = function () {
       }
       KP.db.favs.list('live').then(function (l) { favIds = {}; l.forEach(function (f) { favIds[f.id] = true; }); renderRows(); });
       KP.db.getCats('live').then(function (list) {
+        if (!el.isConnected) return;
         dbCats = list || [];
-        var s = A.settings(), keep = cats[catIdx];
+        var s = A.settings(), keep = loadedCat || place.cat;
         buildChips();
-        // A first entry opens the first chip after Favoris (a group or the owner's first category); coming back keeps
-        // the open one. liveCat stays for the boot's last-channel resume (sys-boot.js), not for this choice.
+        // Only restore a group or category that is still available. Never start its stream.
         var start = cats.length > 1 ? 1 : 0;
+        var focusId = s.lastLive;
         if (keep) cats.forEach(function (c, i) {
-          if (isGroup(keep) ? isGroup(c) && c.name === keep.name : keep === FAV ? c === FAV : isCat(c) && c.id === keep.id) start = i;
+          if (isGroup(keep) ? isGroup(c) && c.name === keep.name : keep.id === c.id) {
+            start = i;
+            focusId = chans[idx] ? chans[idx].id : place.id;
+          }
         });
         chipIdx = start;
-        return openCat(start, chans[idx] ? chans[idx].id : s.lastLive);
+        return openCat(start, focusId, !!keep);
       });
     },
     leave: function () {
+      catGen++;
+      gen++;
+      if (loadedCat) {
+        place.cat = isGroup(loadedCat) ? { group: loadedCat.group, name: loadedCat.name } : { id: loadedCat.id };
+        place.id = chans[idx] && chans[idx].id;
+      }
       if (stopClock) stopClock();
       if (offErr) offErr();
       clearTimeout(epgTimer);

@@ -78,6 +78,9 @@ KP.app = (function () {
   function push(name, arg) {
     unmountTop();
     var s = KP.screens[name](arg);
+    if (stack.length && (name === 'film' || name === 'serie')) {
+      KP.catlib.carryArt(stack[stack.length - 1].el, s.el, name === 'film' ? 'vod' : 'series', arg);
+    }
     s.name = name;
     stack.push(s);
     mount(s);
@@ -128,8 +131,14 @@ KP.app = (function () {
   }
 
   // Plot, genre, duration, cast and backdrop are not in the synced lists: one API call per title shown, kept in memory.
-  var infoCache = new Map(), INFO_LIMIT = 24;
+  var infoCache = new Map(), INFO_LIMIT = 24, positions = {};
+  // Keep only small navigation markers, never a screen or its catalogue. Capture the profile on entry.
+  function position(section) {
+    var key = (KP.profiles ? KP.profiles.active().id : 1) + ':' + section;
+    return positions[key] || (positions[key] = {});
+  }
   function resetCatalog() {
+    positions = {};
     infoCache.clear();
     KP.liveEpg.clear();
   }
@@ -379,7 +388,7 @@ KP.app = (function () {
 
   return {
     load: load, save: save, esc: esc, account: account, settings: settings, liveCountries: liveCountries, setSetting: setSetting, api: api,
-    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, info: info, resetCatalog: resetCatalog, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, hideToast: hideToast, start: start
+    ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, position: position, info: info, resetCatalog: resetCatalog, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, hideToast: hideToast, start: start
   };
 })();
 KP.screens = KP.screens || {};

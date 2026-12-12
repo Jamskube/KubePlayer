@@ -70,6 +70,52 @@ test('a failed small backdrop starts HD immediately and a late small image canno
   assert.equal(shown(), requests[3].url);
 });
 
+test('opening a sheet carries the matching layer and projection before paint, then only sharpens it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { kp, C, art, requests } = harness();
+  kp.app = { info: async () => ({ info: { backdrop_path: 'https://image.tmdb.org/t/p/original/x.jpg' } }) };
+  const from = { querySelector: () => art.parentNode }, it = { id: 21 };
+  const target = harness().art, to = { querySelector: s => s === '.backdrop' ? target.parentNode : target };
+  C.titleArt(art, 'vod', it, '', () => true);
+  await Promise.resolve();
+  requests[0].onload();
+  C.cancelArt(art);
+  C.carryArt(from, to, 'series', it);
+  C.carryArt(from, to, 'vod', { id: 22 });
+  assert.equal(target.parentNode.kpSlots, undefined, 'no neighbour or cross-type flash');
+  C.carryArt(from, to, 'vod', { id: '21' });
+  assert.match(target.style.backgroundImage, /w1280/);
+  assert.match(target.parentNode.kpSlots[0].amb.className, /wide shown/);
+  C.titleArt(target, 'vod', it, '', () => true);
+  await Promise.resolve();
+  assert.equal(requests.length, 1, 'no new preview');
+  t.mock.timers.tick(220);
+  assert.equal(requests.length, 2);
+  requests[1].onload();
+  assert.match(target.parentNode.kpSlots[1].url, /w1920/);
+  const next = harness().art;
+  C.carryArt(to, { querySelector: () => next }, 'vod', it);
+  C.titleArt(next, 'vod', it, '', () => true);
+  await Promise.resolve();
+  t.mock.timers.tick(300);
+  assert.match(next.style.backgroundImage, /w1920/);
+  assert.equal(requests.length, 2, 'no extra Image for a fully resolved background');
+});
+
+test('ongoing preview never transfers the previous title to a newly opened sheet', async () => {
+  const { kp, C, art, requests } = harness();
+  kp.app = { info: async (_, id) => ({ info: { backdrop_path: id + '.jpg' } }) };
+  C.titleArt(art, 'series', { id: 1 }, '', () => true);
+  await Promise.resolve();
+  requests[0].onload();
+  C.titleArt(art, 'series', { id: 2 }, '', () => true);
+  await Promise.resolve();
+  C.cancelArt(art);
+  const to = harness().art;
+  C.carryArt({ querySelector: () => art.parentNode }, { querySelector: () => to }, 'series', { id: 2 });
+  assert.equal(to.parentNode.kpSlots, undefined);
+});
+
 test('the panel backdrop is available before a slow TMDB match, sharing the same request', async () => {
   let calls = 0, match;
   const kp = load(['app.js'], {

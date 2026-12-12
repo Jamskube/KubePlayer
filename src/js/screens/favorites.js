@@ -16,11 +16,13 @@ KP.screens.favorites = function () {
     '<div class="drows"><div class="dstack"></div></div><div class="none" hidden></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
-  var art = $('.art'), rows = [KP.posterRow('Films'), KP.posterRow('Séries')], TYPES = ['vod', 'series'];
+  var place = A.position('favorites'), seen = {}, TYPES = ['vod', 'series'];
+  var art = $('.art'), rows = [KP.posterRow('Films', card), KP.posterRow('Séries', card)];
   rows.forEach(function (r) { $('.dstack').appendChild(r.el); });
   var mIdx = 0, zone = 'rows', peeked = null, infoTimer = null, gen = 0, stopClock = null;
 
-  function card(type, it, seen) {
+  function card(it) {
+    var type = it.type;
     var n = F.title(it.name), sub = (type === 'vod' ? 'Film' : 'Série') + (n.year ? ' · ' + n.year : '');
     return { type: type, id: it.id, item: it, title: n.title, lang: C.langTag(it.name), sub: sub, img: it.icon, rate: it.rating,
       tick: type === 'vod' && !!seen['vod:' + it.id], meta: [sub, it.rating ? I.star + F.rating(it.rating) : ''].filter(Boolean).join(' · '),
@@ -30,13 +32,19 @@ KP.screens.favorites = function () {
 
   function load() {
     Promise.all([KP.db.favs.list('vod'), KP.db.favs.list('series')]).then(function (r) {
-      var seen = C.watched();
+      if (!el.isConnected) return;
+      seen = C.watched();
+      var selected = shown()[mIdx], keep = selected && selected.focused() || place;
       rows.forEach(function (row, i) {
         // A child profile also loses the favourites listed in a locked category (profiles.js).
         var list = KP.profiles ? KP.profiles.filter(TYPES[i], r[i]) : r[i];
-        row.set(list.slice().reverse().map(function (it) { return card(TYPES[i], it, seen); }));
+        row.set(list.slice().reverse(), null, row.focused() || (keep.type === TYPES[i] ? keep : null));
       });
       var s = shown();
+      if (keep.type) {
+        mIdx = Math.max(0, s.indexOf(rows[TYPES.indexOf(keep.type)]));
+        if (!selected) scroll.snap();
+      }
       $('.none').hidden = s.length > 0;
       if (!s.length) {
         $('.none').innerHTML = KP.glassCat.empty(I.heart, 'Aucun favori pour l’instant', 'Le cœur d’une fiche de film ou de série en ajoute un.');
@@ -119,7 +127,13 @@ KP.screens.favorites = function () {
     el: el, scroll: scroll,
     // Every entry re-reads the favourites: a fiche opened from here may have removed its title.
     enter: function () { stopClock = A.clock(el); paint(); load(); },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); C.cancelArt(art); peeked = null; gen++; if (menu) { menu.close(); menu = null; } },
+    leave: function () {
+      var row = shown()[mIdx], x = row && row.focused();
+      if (x) { place.type = x.type; place.id = x.id; }
+      if (stopClock) stopClock();
+      clearTimeout(infoTimer); C.cancelArt(art); peeked = null; gen++;
+      if (menu) { menu.close(); menu = null; }
+    },
     key: key,
     release: function (act) { if (act === 'enter') hold.release(); }
   };

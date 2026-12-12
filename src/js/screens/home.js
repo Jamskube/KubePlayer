@@ -25,7 +25,7 @@ KP.screens.home = function (arg) {
   var RESUME_VISIBLE = 4, RESUME_STEP = 429, resumeOffset = -1;
   KP.glassCat.skel(el);
   var cat = null, type = 'vod', items = [], slots = [], resumes = [], cards = [];
-  var zone = 'acts', idx = { acts: 0, row: 0, resume: 0 }, featured = 0;
+  var zone = 'acts', beforeRail = 'acts', idx = { acts: 0, row: 0, resume: 0 }, featured = 0;
   var rotate = true, timer = null, stopClock = null, heroGen = 0, F = KP.fmt, C = KP.catlib, menu = null;
   // Rows under the fold, built from local data: recent channels (`recentLive`, written by the player), then the
   // top-rated titles and the decades (precomputed once per sync, catalog-lib.js homeRows).
@@ -193,11 +193,18 @@ KP.screens.home = function (arg) {
     if (!el.isConnected) return;
     loadFavourites(visit);
     var recent = allowed('live', (A.load('recentLive') || []).filter(function (c) { return c && c.id != null; })).slice(0, ROW_N);
+    var active = zone === 'more' && moreShown()[mIdx];
     var now = Date.now(), off = KP.liveEpg.offsetMs();
     chRow.set(recent.map(function (c, i) {
       var e = KP.liveEpg.onAir(c.id, now, off);
       return { title: c.name || '', sub: e ? e.title : '', img: c.icon, logo: true, run: function () { A.push('watch', { kind: 'live', list: recent, index: i, id: c.id, name: c.name, icon: c.icon }); } };
     }));
+    if (active && moreShown().indexOf(active) !== mIdx) {
+      mIdx = Math.max(0, moreShown().indexOf(active));
+      if (!moreShown().length) zone = items.length ? 'row' : 'rail';
+      scroll.snap();
+      paint();
+    }
     // The scan runs once per sync; it waits for the home screen to be drawn and idle.
     clearTimeout(moreTimer);
     moreTimer = setTimeout(function () {
@@ -363,8 +370,9 @@ KP.screens.home = function (arg) {
       return false;
     }
     var hasResume = resumes.length > 0;
+    if (zone !== 'rail') beforeRail = zone;
     if (zone === 'rail') {
-      if (rail.key(act) === 'leave' && items.length) zone = 'acts';
+      if (rail.key(act) === 'leave' && items.length) zone = beforeRail;
     } else if (zone === 'acts') {
       if (act === 'left') { if (idx.acts === 0) zone = 'rail'; else idx.acts--; }
       else if (act === 'right') idx.acts = Math.min(2, idx.acts + 1);
@@ -422,7 +430,16 @@ KP.screens.home = function (arg) {
         if (my !== visit) return;
         // First visit, or the home category, rotation or hidden titles changed since.
         var s = A.settings(), sig = JSON.stringify([s.home, s.rotate, s.hiddenCats]);
-        if (sig !== loadedFor) { loadedFor = sig; return load(); }
+        if (sig !== loadedFor) {
+          loadedFor = sig;
+          zone = beforeRail = 'acts';
+          return load();
+        }
+        if (zone === 'rail' && items.length) {
+          zone = beforeRail;
+          if (zone === 'more') scroll.snap();
+        }
+        if (zone === 'more' && !moreShown().length) zone = 'acts';
         if (zone === 'resume' && !resumes.length) zone = 'row';
         idx.resume = Math.min(idx.resume, Math.max(0, resumes.length - 1));
         paint();

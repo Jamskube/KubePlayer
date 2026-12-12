@@ -26,14 +26,18 @@ Never run a bare `node --test` at the root: its default glob also matches the th
 | `omdb.test.mjs` | OMDb parsing ("N/A", Ratings, Metascore), French labels, IMDb id order (panel, then TMDB's when the panel's has no rating), memory and stored caches (7 days, 300 ids, corrupt entries ignored), "not found" and "Incorrect IMDb ID" cached, key check outcomes (ok, refused, quota, network), quota stop until the next UTC day even with full storage, no call without a key |
 | `catalog-lib.test.mjs` | Sort and letter jump, watched rules (up to here skips specials), hidden titles and categories, best rated and decade rows, versions by TMDB id, similar and saga kept to the catalogue, age rating BE then FR then US |
 | `catalog-watched.test.mjs` | A resume saved at 95 % or more marks the film or episode watched (in-memory IndexedDB) |
-| `synopsis.test.mjs` | Episode summaries: the panel's first, else TMDB's season by episode number; no key asks nothing, one request per season, a failure asked again. The remote picker keeps at most nine rows for 5,000 channels and preserves selection across repeated keys. |
+| `synopsis.test.mjs` | Episode summaries and the standard remote picker, with up to nine buttons and selection preserved across repeated keys |
+| `mini-guide.test.mjs` | Live picker with nine visible channels, cache limits, guide rollover, profile locks and late responses during scrolling and after dismissal |
+| `poster-navigation.test.mjs` | A 5,000-item row, bounded rendering, selection by id and session positions scoped by profile and reset on sync |
+| `quick-actions.test.mjs` | Rapid OK on a film, late actions, search edits and stale results |
+| `serie-navigation.test.mjs` | Series playback while loading, cancellation, episode window, jump ranges, spoilers and held keys |
 | `live-epg.test.mjs` | Guide offset, cache-only current programme, memoised requests and late failures, programme search ranking, grid slicing, replay arguments |
 | `live-custom.test.mjs` | Channel order with groups, pinned, hidden and renamed channels |
 | `live-reminders.test.mjs` | Reminder scheduling, toast and OK, 50-reminder limit, failed save |
 | `player-logic.test.mjs` | End time, sleep timer, `recentLive`, subtitle offset storage, replay URL and seek, previous/next episode, versions, intro segments, audio track choice |
 | `profiles.test.mjs` | SHA-256 against node:crypto, migration, per-profile favourites, series notifications and resume, PIN hash and lockout, leaving a child profile needs the PIN, `allowed()` on the exact watch arguments, backups with and without secrets |
 | `svc-os.test.mjs` | OpenSubtitles query building, search, download, French errors, SRT to VTT, saving on Tizen |
-| `backdrop.test.mjs` | Backdrop load order, HD failure and stale decode protection, shared panel response before the TMDB match |
+| `backdrop.test.mjs` | Backdrop load order, HD failure, stale decode protection, transfer to the matching sheet and shared panel response before the TMDB match |
 | `scroll.test.mjs` | Held-arrow paint coalescing, backdrop scheduling, focus at release or OK, direction changes, missing keyup, screen exit and the session-only frame meter |
 | `ui.test.mjs` | `KP.ui`: segments on a detached element, slider positions and fill from zero, marquee overflow decision, hold armed by the full fill and run on the OK release, never on a lost release, busy until the OK release, cancel; `app.js` on fakes: OK repeats of a hold never reach the screen, a hold dies with its screen, toast escaping, display time and clock hand-over |
 | `catalog-glass.test.mjs` | Poster tint maths (`tintOf`), memoised `posterTint` (CORS, no CORS, tainted canvas), `.kp-prog` markup, sort list behind the segmented control, rating chips from the real OMDb and TMDB labels |

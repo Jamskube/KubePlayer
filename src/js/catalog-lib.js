@@ -152,9 +152,8 @@ KP.catlib = (function () {
     });
     box.kpPending = null;
   }
-  function setArt(art, url, wide) {
-    cancelArt(art);
-    var box = art.parentNode, tok = box.kpTok, slots = box.kpSlots;
+  function artSlots(art) {
+    var box = art.parentNode, slots = box.kpSlots;
     if (!slots) {
       var twin = art.cloneNode(false);
       twin.style.backgroundImage = '';
@@ -169,6 +168,25 @@ KP.catlib = (function () {
       });
       box.kpLive = 0;
     }
+    return slots;
+  }
+  // Seed the fiche before its first paint. The visible layer owns the identity, not the latest request:
+  // OK during a fast scroll can open a title whose neighbour is still on screen.
+  function carryArt(from, to, type, it) {
+    var box = from.querySelector('.backdrop');
+    var src = box && box.kpSlots && box.kpSlots[box.kpLive];
+    if (!src || !src.url || it.id == null || src.key !== type + ':' + it.id) return;
+    var dst = artSlots(to.querySelector('.art'))[0];
+    dst.url = src.url;
+    dst.key = src.key;
+    dst.art.style.backgroundImage = src.art.style.backgroundImage;
+    dst.art.className = src.art.className;
+    dst.amb.getContext('2d').drawImage(src.amb, 0, 0);
+    dst.amb.className = src.amb.className;
+  }
+  function setArt(art, url, wide, key) {
+    cancelArt(art);
+    var box = art.parentNode, tok = box.kpTok, slots = artSlots(art);
     if (!url) {
       var cur = slots[box.kpLive];
       cur.art.classList.remove('shown');
@@ -176,7 +194,12 @@ KP.catlib = (function () {
       cur.url = '';
       return;
     }
-    function on(u) { var l = slots[box.kpLive]; return l.url === u && l.art.classList.contains('shown'); }
+    function on(u) {
+      var l = slots[box.kpLive];
+      if (l.url !== u || !l.art.classList.contains('shown')) return false;
+      l.key = key;
+      return true;
+    }
     // Give the smaller backdrop a head start. Never hide a valid layer on a failed load.
     var steps = wide && TMDB_SIZE.test(url) ? [thumb(url, QUICK), thumb(url, BACKDROP)] : [url], best = -1;
     if (on(steps[steps.length - 1])) return;
@@ -205,6 +228,7 @@ KP.catlib = (function () {
         x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
         next.amb.classList.add('shown');
         next.url = u;
+        next.key = key;
         live.art.classList.remove('shown');
         live.amb.classList.remove('shown');
         box.kpLive = 1 - box.kpLive;
@@ -235,10 +259,10 @@ KP.catlib = (function () {
   // A title's picture once its info is in (app.info resolves {} on failure): its backdrop, else its poster. Never the
   // poster first then the backdrop: on the TV the info and the 1920 px backdrop come after any wait worth setting,
   // and the poster, cut by its projection, gave way to the backdrop seconds later on every title (2026-11-27).
-  function infoArt(art, inf, poster) {
+  function infoArt(art, inf, poster, key) {
     var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-    if (bd) setArt(art, bd, true);
-    else if (poster) setArt(art, poster, false);
+    if (bd) setArt(art, bd, true, key);
+    else if (poster) setArt(art, poster, false, key);
   }
   // The picture behind title `it` ({ id, tmdb }), asked as soon as the title is known: its backdrop's address comes
   // from TMDB while the panel's info is still on its way; without a TMDB key, id or backdrop, the panel's info
@@ -247,13 +271,13 @@ KP.catlib = (function () {
   function titleArt(art, type, it, poster, live) {
     if (!live()) return;
     cancelArt(art);
-    var box = art.parentNode, tok = box.kpTok;
+    var box = art.parentNode, tok = box.kpTok, key = type + ':' + it.id;
     function current() { return box.kpTok === tok && live(); }
-    function panel() { app().info(type, it.id, true).then(function (r) { if (current()) infoArt(art, (r && r.info) || {}, poster); }); }
+    function panel() { app().info(type, it.id, true).then(function (r) { if (current()) infoArt(art, (r && r.info) || {}, poster, key); }); }
     if (!it.tmdb || !KP.tmdb || !KP.tmdb.enabled()) { panel(); return; }
     KP.tmdb.backdrop(type, it.tmdb).then(function (u) {
       if (!current()) return;
-      if (u) setArt(art, u, true); else panel();
+      if (u) setArt(art, u, true, key); else panel();
     }, function () { if (current()) panel(); });
   }
 
@@ -640,6 +664,6 @@ KP.catlib = (function () {
     hiddenCats: hiddenCats, ADULT: ADULT, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
     buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, itemById: itemById, index: index, inCatalog: inCatalog, item: item,
-    langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, carryArt: carryArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
   };
 })();
