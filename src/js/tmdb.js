@@ -140,6 +140,24 @@ KP.tmdb = (function () {
     return backdrops[k];
   }
 
+  // A title's lettering as a picture with no background: the French one, else the English one when `title` is also the
+  // English name (« Dune », not « Le Parrain »); '' without either.
+  function logo(kind, id, title) {
+    var path = '/' + kindPath(kind) + '/' + encodeURIComponent(id);
+    return fresh(path + '/images', 'include_image_language=fr,en').then(function (j) {
+      function best(lang) {
+        return ((j && j.logos) || []).filter(function (l) { return l.iso_639_1 === lang && !/\.svg$/i.test(l.file_path); })
+          .sort(function (a, b) { return (b.vote_average || 0) - (a.vote_average || 0); })[0];
+      }
+      var fr = best('fr'), en = !fr && best('en');
+      if (!en) return img(fr && fr.file_path, 'w500');
+      return fresh(path, 'language=en-US').then(function (t) {
+        var same = KP.search.normalize((t && (t.title || t.name)) || '') === KP.search.normalize(title || '');
+        return same ? img(en.file_path, 'w500') : '';
+      });
+    });
+  }
+
   // The titles at least minVotes people rated, best average first, over `pages` pages of TMDB's discover:
   // { tmdbId: { vote, votes } }. Rejects when a page fails, so a half list never ranks.
   // A discover result's names: catalogues without TMDB ids in their lists are matched on them (catalog-lib tmdbFor).
@@ -181,5 +199,5 @@ KP.tmdb = (function () {
   }
 
   return { enabled: enabled, testKey: testKey, find: find, videos: videos, cast: cast, person: person, people: people, img: img,
-    details: details, backdrop: backdrop, wellRated: wellRated, byGenre: byGenre, collection: collection, certification: certification, certLabel: certLabel };
+    details: details, backdrop: backdrop, logo: logo, wellRated: wellRated, byGenre: byGenre, collection: collection, certification: certification, certLabel: certLabel };
 })();

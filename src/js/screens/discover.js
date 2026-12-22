@@ -6,7 +6,7 @@ KP.screens.discover = function () {
   'use strict';
   var A = KP.app, F = KP.fmt, I = KP.icons, C = KP.catlib, D = KP.discover, esc = A.esc;
   // SEEDS: titles asked to TMDB (one cached request each); BECAUSE: rows « Parce que… »; CAT_ROWS: category rows.
-  var SEEDS = 8, BECAUSE = 2, CAT_ROWS = 2, ROW_N = 20, MIN_ROW = 4, ROW_H = 360, INFO_MS = 400;
+  var SEEDS = 8, BECAUSE = 2, CAT_ROWS = 2, ROW_N = 20, MIN_ROW = 4, ROW_H = 436, INFO_MS = 400;
   var rail = A.rail('discover');
 
   var el = document.createElement('div');

@@ -91,29 +91,32 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 
 /* Accueil */
 .home{background:#0d0e12}
-.backdrop{position:absolute;top:0;left:0;width:1920px;height:820px;overflow:hidden}
-/* The left edge melts into the projection (.proj.wide) instead of stopping at 560px. */
-.art{position:absolute;top:0;left:560px;width:1360px;height:820px;background-size:cover;background-position:50% 30%;opacity:0;visibility:hidden;transition:opacity .22s cubic-bezier(.2,0,0,1),visibility 0s linear .22s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 16%);will-change:opacity}
-/* No backdrop: the 2:3 poster whole on the right, its left edge melting into the projection (.amb). */
-.art.poster-art{left:1373px;width:547px;height:820px;background-position:50% 20%;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 36%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 36%)}
-/* Ambilight: the poster's left strip (catlib.setArt, an 8x48 canvas) stretched towards the text, fading out. */
-/* Shown layers (catlib.setArt cross-fades two of each). */
-/* A layer out of view leaves the render once its fade is over (visibility). */
-.art.shown,.proj.shown{visibility:visible;transition:opacity .22s cubic-bezier(.2,0,0,1)}
+/* The title's light: its picture melts into the dark on every side (one radial mask, no frame), and the same picture,
+   reduced to a few soft dots (catlib.setArt, .proj), bathes the whole screen in its colours. */
+.backdrop{position:absolute;top:0;left:0;width:1920px;height:1080px;overflow:hidden}
+.art{position:absolute;top:0;left:320px;width:1600px;height:900px;background-size:cover;background-position:50% 30%;opacity:0;visibility:hidden;transition:opacity .4s cubic-bezier(.2,0,0,1),visibility 0s linear .4s;-webkit-mask-image:radial-gradient(ellipse 1160px 640px at 1160px 200px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%);mask-image:radial-gradient(ellipse 1160px 640px at 1160px 200px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%);will-change:opacity}
+/* No backdrop: the 2:3 poster whole on the right. */
+.art.poster-art{left:1320px;width:600px;height:900px;background-position:50% 20%;-webkit-mask-image:radial-gradient(ellipse 440px 640px at 440px 240px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%);mask-image:radial-gradient(ellipse 440px 640px at 440px 240px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%)}
+/* Shown layers (catlib.setArt cross-fades two of each). A layer out of view leaves the render once its fade is over. */
+.art.shown,.proj.shown{visibility:visible;transition:opacity .4s cubic-bezier(.2,0,0,1)}
 .art.shown{opacity:1}
-.art.poster-art.shown{opacity:.8}
-/* Its right end fades under the poster (1373 to 1800 px), slower than the poster appears: cut short, it drew a vertical line. */
-.proj{position:absolute;top:0;left:560px;width:1240px;height:820px;opacity:0;visibility:hidden;transition:opacity .22s cubic-bezier(.2,0,0,1),visibility 0s linear .22s;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 54%,#000 66%,rgba(0,0,0,0) 100%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 54%,#000 66%,rgba(0,0,0,0) 100%);will-change:opacity}
-.proj.shown{opacity:.55}
-.proj.wide{left:0;width:820px;-webkit-mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%);mask-image:linear-gradient(90deg,rgba(0,0,0,0) 0%,#000 75%)}
-.shade-l{position:absolute;top:0;left:0;width:1920px;height:820px;background:linear-gradient(90deg,rgba(13,14,18,.96) 0%,rgba(13,14,18,.86) 30%,rgba(13,14,18,.42) 55%,rgba(13,14,18,0) 75%)}
-.shade-b{position:absolute;top:470px;left:0;width:1920px;height:350px;background:linear-gradient(180deg,rgba(13,14,18,0) 0%,#0d0e12 100%)}
+.art.poster-art.shown{opacity:.85}
+.proj{position:absolute;top:0;left:0;width:1920px;height:1080px;opacity:0;visibility:hidden;transition:opacity .4s cubic-bezier(.2,0,0,1),visibility 0s linear .4s;will-change:opacity}
+.proj.shown{opacity:.66}
+/* Eased stops: a straight ramp shows its two ends as lines on a bright picture. Sized so that text keeps 4.5:1 on a white one. */
+.shade-l{position:absolute;top:0;left:0;width:1920px;height:1080px;background:linear-gradient(90deg,rgba(11,12,16,.82) 0%,rgba(11,12,16,.78) 30%,rgba(11,12,16,.72) 49%,rgba(11,12,16,.48) 60%,rgba(11,12,16,.2) 72%,rgba(11,12,16,.05) 84%,rgba(11,12,16,0) 95%)}
+.shade-b{position:absolute;top:280px;left:0;width:1920px;height:800px;background:linear-gradient(180deg,rgba(11,12,16,0) 0%,rgba(11,12,16,.05) 10%,rgba(11,12,16,.22) 22%,rgba(11,12,16,.46) 36%,rgba(11,12,16,.58) 48%,rgba(11,12,16,.6) 100%)}
 .clock{position:absolute;top:40px;right:40px;height:56px;box-sizing:border-box;padding:0 26px;border-radius:28px;display:flex;align-items:center;font-size:28px;font-weight:500;font-variant-numeric:tabular-nums;color:#f1f1f6}
 /* Anchored by its bottom: the buttons never move (y 462-534), a short summary or title lets the text sit lower. */
-.hero{position:absolute;bottom:546px;left:192px;width:940px;display:flex;flex-direction:column;transition:opacity .4s cubic-bezier(.2,0,0,1)}
+.hero{position:absolute;bottom:528px;left:192px;width:940px;display:flex;flex-direction:column;transition:opacity .4s cubic-bezier(.2,0,0,1)}
 .hero.fading{opacity:0}
 .hero .plot.two{max-height:80px;-webkit-line-clamp:2}
 .kicker{display:flex;align-items:center;gap:12px;font-size:24px;line-height:32px;font-weight:500;letter-spacing:.02em}
+/* A title's own lettering (catlib.titleLogo), sized there by its proportions. */
+.hero h1,.sheet h1{transition:opacity .25s cubic-bezier(.2,0,0,1)}
+.title-logo{display:block;object-fit:contain;object-position:0 100%}
+/* The seasons sit right under a series' buttons. */
+.serie .title-logo{max-height:96px}
 /* The clip box takes 12px more below the second line, so descenders (g, p, q) are not cut; the margin gives it back. */
 .hero h1{margin-top:12px;font-size:84px;line-height:92px;font-weight:300;letter-spacing:-.03em;color:#f6f6fa;max-height:184px;overflow:hidden;padding-bottom:12px;margin-bottom:-12px}
 .meta{margin-top:14px;display:flex;align-items:center;gap:10px;font-size:24px;line-height:32px;font-weight:500;min-height:32px}
@@ -121,12 +124,13 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .acts{margin-top:30px;display:flex;align-items:center;gap:20px}
 .acts>.btn{flex-shrink:0}
 /* The clip box starts 24px left of the row and runs 40px under it, so a focused poster's lift, ring and shadow are never cut. */
-.latest{position:absolute;top:560px;left:168px;width:1752px;height:340px;box-sizing:border-box;padding-left:24px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
-.h2{font-size:28px;line-height:40px;font-weight:500}
-.h2 .c3{font-weight:400}
-.strip{display:flex;gap:22px;padding-left:4px;transition:transform .25s cubic-bezier(.2,0,0,1);will-change:transform}
+.latest{position:absolute;top:584px;left:168px;width:1752px;height:400px;box-sizing:border-box;padding-left:24px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+.h2{font-size:32px;line-height:40px;font-weight:600;letter-spacing:-.01em;color:#f6f6fa}
+.h2 .c3{font-size:26px;font-weight:400;letter-spacing:0}
+.strip{display:flex;gap:24px;transition:transform .25s cubic-bezier(.2,0,0,1);will-change:transform}
 .slot{flex-shrink:0;display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:6px}
 .poster{position:relative;display:block;width:150px;height:225px;border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 30% 18%,#6f8a96 0%,#2c3c46 52%,#0f161b 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);transition:transform var(--t-mid) var(--spring)}
+.slot .poster{width:184px;height:276px;border-radius:16px}
 .poster img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover}
 /* The title of a missing poster, above the language chip. */
 .pt{position:absolute;left:12px;right:12px;bottom:50px;font-size:24px;line-height:28px;font-weight:600;overflow-wrap:break-word;color:rgba(255,255,255,.94)}
@@ -135,18 +139,24 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .slot.now .poster{box-shadow:0 0 0 3px rgba(244,244,248,.55),0 16px 36px rgba(0,0,0,.5)}
 /* Focus: the poster lifts on a soft shadow (swapped, never transitioned) and the sheen crosses it once. */
 .slot.focus .poster,.item.focus .poster{transform:translateY(-6px) scale(1.06);box-shadow:0 0 0 4px #f4f4f8}
-.resume{position:absolute;top:888px;left:192px;width:1728px;display:flex;flex-direction:column;gap:16px}
-.resume-window{overflow:hidden;margin:-10px -10px;width:1692px;padding:10px;box-sizing:content-box}
-.cards{display:flex;gap:24px;will-change:transform;transition:transform .18s cubic-bezier(.2,0,0,1)}
-.resume-first .resume{top:560px}
-.resume-first .latest{top:744px}
-.ct{width:405px;height:104px;flex-shrink:0;box-sizing:border-box;padding:8px 20px 8px 8px;border-radius:24px;display:flex;align-items:center;gap:18px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);transition:transform .15s cubic-bezier(.2,0,0,1)}
-.ct.focus{transform:scale(1.03);background:rgba(255,255,255,.14);box-shadow:0 0 0 3px #f4f4f8}
-.thumb{position:relative;width:156px;height:88px;flex-shrink:0;border-radius:16px;overflow:hidden;background:#2c3c46}
-.thumb img{width:156px;height:88px;object-fit:cover}
-.ctx{min-width:0;flex:1;display:flex;flex-direction:column}
-.ctt{font-size:28px;line-height:32px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cts{font-size:24px;line-height:30px;color:#9a9ca8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.resume{position:absolute;top:584px;left:192px;width:1728px;display:flex;flex-direction:column;gap:16px}
+.resume-window{overflow:hidden;margin:-18px;width:1692px;padding:18px;box-sizing:content-box}
+.cards{display:flex;gap:24px;will-change:transform;transition:transform .25s cubic-bezier(.2,0,0,1)}
+/* Reprendre first: the new arrivals peek under it, and take its place under the title once the focus reaches them. */
+.resume-first .latest{top:896px}
+.home .resume{transition:opacity .25s cubic-bezier(.2,0,0,1),transform .3s cubic-bezier(.2,0,0,1)}
+.resume-first.on-row .resume{opacity:0;transform:translateY(-72px)}
+.resume-first.on-row .latest,.resume-first.on-row .more{transform:translateY(-312px)}
+.ct{position:relative;width:405px;height:228px;flex-shrink:0;border-radius:18px;transition:transform var(--t-mid) var(--spring)}
+.ct.focus{transform:scale(1.04);box-shadow:0 0 0 4px #f4f4f8,0 24px 48px rgba(0,0,0,.5)}
+.ct .thumb{position:absolute;top:0;left:0;width:405px;height:228px;border-radius:18px;background:radial-gradient(130% 130% at 28% 18%,#6f8a96 0%,#2c3c46 50%,#0f161b 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.ct .thumb img{display:block;width:405px;height:228px;object-fit:cover;object-position:50% 28%}
+.ct .thumb::after{content:'';position:absolute;top:60px;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(8,9,12,0) 0%,rgba(8,9,12,.62) 52%,rgba(8,9,12,.9) 100%)}
+.thumb{position:relative;flex-shrink:0;overflow:hidden}
+.thumb img{object-fit:cover}
+.ctx{position:absolute;left:20px;right:20px;bottom:18px;display:flex;flex-direction:column}
+.ctt{font-size:28px;line-height:34px;font-weight:600;color:#f6f6fa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cts{font-size:24px;line-height:30px;color:#d2d4dc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ct .kp-prog{margin-top:10px}
 .rail{position:absolute;top:244px;left:40px;width:88px;box-sizing:border-box;padding:12px 0;border-radius:44px;display:flex;flex-direction:column;align-items:center;gap:8px}
 .ri{position:relative;width:64px;height:64px;border-radius:32px;display:flex;align-items:center;justify-content:center;color:#c9cbd5}
@@ -211,12 +221,12 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .pbar{position:absolute;left:14px;right:14px;bottom:12px}
 .none{position:absolute;top:640px;left:192px;font-size:28px}
 /* Distribution (cast.js): below the fold; the fiche lifts while the row has the focus. */
-.castrow{position:absolute;top:1100px;left:168px;width:1752px;height:400px;box-sizing:border-box;padding-left:24px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
+.castrow{position:absolute;top:1100px;left:168px;width:1752px;height:436px;box-sizing:border-box;padding-left:24px;display:flex;flex-direction:column;gap:16px;overflow:hidden}
 .film .sheet,.serie .sheet,.serie .seasons,.serie .eps,.serie .none,.castrow{transition:transform .3s cubic-bezier(.2,0,0,1)}
 /* Stable layers for what the fiche lifts (see .below in catalog.css); not .castrow, one per row. */
 .film .sheet,.serie .sheet,.serie .seasons,.serie .eps,.serie .none{will-change:transform}
 .low .sheet,.low .seasons,.low .eps,.low .none,.low .castrow{transform:translateY(-440px)}
-.pn,.pr{display:block;width:150px;font-size:24px;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.pn,.pr{display:block;width:184px;font-size:24px;line-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .castrow .slot,.works .slot{gap:6px}
 .pt.initials{top:0;bottom:0;display:flex;align-items:center;justify-content:center;font-size:44px;line-height:56px;font-weight:300;color:rgba(255,255,255,.7)}
 .who-head{position:absolute;top:120px;left:192px;display:flex;align-items:center;gap:48px}
@@ -240,8 +250,10 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .chip .ico{width:24px;height:24px}
 .page{position:absolute;top:40px;left:192px;height:56px;display:flex;align-items:center;gap:14px;font-size:28px;line-height:40px;font-weight:500}
 .page .sub{font-weight:400}
-.catalog .art{height:840px}
-.shade-c{position:absolute;top:260px;left:0;width:1920px;height:580px;background:linear-gradient(180deg,rgba(13,14,18,0) 0%,rgba(13,14,18,.8) 40%,#0d0e12 75%)}
+/* Over a grid or rows the picture stops higher, under the chips. */
+.catalog .art,.discover .art{-webkit-mask-image:radial-gradient(ellipse 1160px 470px at 1160px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%);mask-image:radial-gradient(ellipse 1160px 470px at 1160px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%)}
+.catalog .art.poster-art,.discover .art.poster-art{-webkit-mask-image:radial-gradient(ellipse 440px 470px at 440px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%);mask-image:radial-gradient(ellipse 440px 470px at 440px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%)}
+.shade-c{position:absolute;top:150px;left:0;width:1920px;height:930px;background:linear-gradient(180deg,rgba(11,12,16,0) 0%,rgba(11,12,16,.08) 8%,rgba(11,12,16,.38) 18%,rgba(11,12,16,.66) 28%,rgba(11,12,16,.74) 36%,rgba(11,12,16,.62) 100%)}
 .peek{position:absolute;top:132px;left:192px;width:900px;display:flex;flex-direction:column}
 .peek .meta{margin:0;display:block}
 .peek .meta svg{vertical-align:-3px}

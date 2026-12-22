@@ -7,13 +7,12 @@ KP.screens.film = function (it) {
   el.className = 'scr film';
   el.innerHTML =
     '<div class="backdrop" aria-hidden="true"><div class="art poster-art"></div></div>' +
-    '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer tint" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
+    '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer vignette" aria-hidden="true"></div>' +
     '<section class="sheet"><span class="c2 kicker">Film</span><h1>' + esc(n.title) + '</h1><div class="c2 meta"></div>' +
     '<p class="c2 plot"></p><div class="who"></div><div class="acts"></div><p class="c3 ahint"></p>' +
     '<div class="progress" hidden><span class="kp-prog"><i></i></span><span class="c3 left"></span></div></section><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>';
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
-  KP.glassCat.tint(el, it.icon);
   var acts = [], cur = 0, resume = null, trailer = '', tmdbId = '', inf = {}, fav = null, stopClock = null, zone = 'acts', reader = null;
   var visit = 0, ready = false, pending = false, ext = it.ext;
   var extras = KP.sheetExtras('vod', el), tm = null, versions = [], seen = C.isWatched('vod', it.id), later = C.inWatchlist('vod', it.id);
@@ -130,6 +129,7 @@ KP.screens.film = function (it) {
       stopClock = A.clock(el);
       // One picture, not the poster then the backdrop, and asked before the info is in (KP.catlib.titleArt).
       C.titleArt($('.art'), 'vod', it, it.icon, function () { return my === visit && el.isConnected; });
+      C.titleLogo($('h1'), 'vod', it, n.title, function () { return my === visit && el.isConnected; }, function () { KP.fiche.peek(el); });
       // Watching to the end marks the film watched (db.js): back from the player the button must say so.
       seen = C.isWatched('vod', it.id);
       // Favourites store just id, name and icon. Recover the format and TMDB id from the local bucket.

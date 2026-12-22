@@ -2,7 +2,7 @@
 KP.screens.home = function (arg) {
   'use strict';
   var A = KP.app, esc = A.esc, I = KP.icons;
-  var ROTATE_MS = 8000, ROW_N = 12, POSTER_W = 172;
+  var ROTATE_MS = 8000, ROW_N = 12, POSTER_W = 208;
   var rail = A.rail('home');
 
   var el = document.createElement('div');
@@ -29,7 +29,7 @@ KP.screens.home = function (arg) {
   var rotate = true, timer = null, stopClock = null, heroGen = 0, F = KP.fmt, C = KP.catlib, menu = null;
   // Rows under the fold, built from local data: recent channels (`recentLive`, written by the player), then the
   // top-rated titles and the decades (precomputed once per sync, catalog-lib.js homeRows).
-  var MORE_TOP = 1080, MORE_H = 360, MORE_AT = 560, MOVED = '.hero,.latest,.resume,.more';
+  var MORE_H = 436, MORE_AT = 560, MOVED = '.hero,.latest,.resume,.more';
   var chRow = KP.posterRow('Chaînes récentes'), topVod = KP.posterRow('Films les mieux notés'), topSeries = KP.posterRow('Séries les mieux notées');
   var newEpisodes = KP.posterRow('Nouveaux épisodes · séries favorites');
   var seriesCheck = null, seriesTimer = null, checkPending = !!(arg && arg.checkSeries), visit = 0;
@@ -60,17 +60,21 @@ KP.screens.home = function (arg) {
     setTimeout(function () {
       if (my !== heroGen) return;
       $('.kicker').textContent = 'À la une' + (it.added ? ' · ' + F.arrived(it.added) : '');
-      hero.querySelector('h1').textContent = n.title;
-      // A two-line title takes one line from the summary, so the block stays inside the safe area.
-      $('.plot').classList.toggle('two', hero.querySelector('h1').offsetHeight > 104);
+      var h1 = hero.querySelector('h1');
+      // A two-line title or a tall logo takes one line from the summary, so the block stays inside the safe area.
+      function fit() { $('.plot').classList.toggle('two', h1.offsetHeight > 104); }
+      C.titleLogo(h1, type, it, n.title, function () { return my === heroGen && el.isConnected; }, fit);
+      fit();
       $('.plot').textContent = '';
       metaLine(it, n, {});
       hero.classList.remove('fading');
+      [$('.kicker'), h1, $('.meta')].forEach(function (e, k) { KP.ui.rise(e, k * 60); });
       KP.db.favs.has(type, it.id).then(function (f) { if (my === heroGen) acts[2].classList.toggle('fav', f); });
       A.info(type, it.id, false, function () { return my === heroGen && el.isConnected; }, true).then(function (r) {
         var inf = r.info || {};
         if (my !== heroGen) return;
         $('.plot').textContent = inf.plot || inf.description || '';
+        KP.ui.rise($('.plot'), 120);
         metaLine(it, n, inf);
       });
     }, fade ? 400 : 0);
@@ -109,8 +113,7 @@ KP.screens.home = function (arg) {
       cardsBox.style.transform = 'translateX(' + -offset * RESUME_STEP + 'px)';
       resumeOffset = offset;
       for (var c = offset; c < Math.min(offset + RESUME_VISIBLE, cards.length); c++) {
-        var img = cards[c].querySelector('img[data-src]');
-        if (img) { img.src = img.getAttribute('data-src'); img.removeAttribute('data-src'); }
+        if (!cards[c].kpArt) { cards[c].kpArt = true; resumeArt(resumes[c], cards[c].querySelector('img')); }
       }
     }
     if (resumes.length > RESUME_VISIBLE) {
@@ -119,7 +122,7 @@ KP.screens.home = function (arg) {
     }
     rail.paint(el, zone === 'rail');
     // The strip slides by whole posters so the focused one stays in view.
-    var shift = Math.max(0, Math.min(idx.row - 6, items.length - 10)) * POSTER_W;
+    var shift = Math.max(0, Math.min(idx.row - 4, items.length - 8)) * POSTER_W;
     strip.style.transform = 'translateX(' + -shift + 'px)';
     var shown = moreShown();
     mIdx = Math.min(mIdx, Math.max(0, shown.length - 1));
@@ -128,10 +131,13 @@ KP.screens.home = function (arg) {
     if (focusedRow && focusedRow !== active) focusedRow.paint(false);
     if (active) active.paint(true, scroll.held());
     focusedRow = active;
-    var y = zone === 'more' ? 'translateY(' + -(MORE_TOP + mIdx * MORE_H - MORE_AT) + 'px)' : '';
+    var y = zone === 'more' ? 'translateY(' + -(moreTop() + mIdx * MORE_H - MORE_AT) + 'px)' : '';
     Array.prototype.forEach.call(el.querySelectorAll(MOVED), function (e) { e.style.transform = y; });
     el.classList.toggle('scrolled', zone === 'more');
+    el.classList.toggle('on-row', zone === 'row' || (zone === 'rail' && beforeRail === 'row'));
   }
+  // Where .more rests (catalog.css): under the new arrivals, lower when Reprendre comes first.
+  function moreTop() { return resumes.length ? 1308 : 996; }
   function moreShown() { return more.filter(function (r) { return r.has(); }); }
 
   function card(type, it, w) {
@@ -249,6 +255,16 @@ KP.screens.home = function (arg) {
     slots = Array.prototype.slice.call(strip.children);
   }
 
+  // A Reprendre card wears its title's landscape picture (TMDB), else its poster, cropped.
+  function resumeArt(r, img) {
+    function poster() { if (r.icon) img.src = C.thumb(r.icon, 'w500'); }
+    if (!KP.tmdb.enabled()) { poster(); return; }
+    var film = r.type === 'vod';
+    (film ? Promise.resolve(r) : C.itemById('series', r.seriesId)).then(function (it) {
+      return it && it.tmdb ? KP.tmdb.backdrop(film ? 'vod' : 'series', it.tmdb) : '';
+    }).then(function (u) { if (u) img.src = C.thumb(u, 'w780'); else poster(); }, poster);
+  }
+
   function buildResume() {
     return KP.db.resume.recent(100).then(function (all) {
       // One card per series: its newest entry, an episode in progress or the next one to watch.
@@ -271,7 +287,7 @@ KP.screens.home = function (arg) {
         var title = r.type === 'vod' ? F.title(r.name).title : parts[0], ep = parts.slice(1).join(' · ');
         var left = r.dur ? 'reste ' + F.duration((r.dur - r.pos) / 1000) : '';
         var sub = r.type === 'vod' ? 'Film' + (left ? ' · ' + left : '') : ep + (next ? ' · à suivre' : left ? ' · ' + left : '');
-        return '<button class="ct"><span class="thumb">' + (r.icon ? '<img data-src="' + esc(C.thumb(r.icon, 'w185')) + '" alt="">' : '') + '</span>' +
+        return '<button class="ct"><span class="thumb"><img alt=""></span>' +
           '<span class="ctx"><span class="ctt">' + esc(title) + '</span><span class="cts">' + esc(sub) + '</span>' +
           (next ? '' : C.prog(r.pos, r.dur)) + '</span></button>';
       }).join('');

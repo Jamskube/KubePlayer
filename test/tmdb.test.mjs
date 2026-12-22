@@ -140,6 +140,22 @@ test('byGenre: the most voted and the most popular pages of a discover query, ea
   await assert.rejects(KP.tmdb.byGenre('movie', 'with_genres=18', 3), /TMDB 404/);
 });
 
+test('logo: French first, never an SVG; the English one only under the same English title', async () => {
+  const logo = (l, p, v) => ({ iso_639_1: l, file_path: p, vote_average: v });
+  const { KP, asked } = withAnswers({
+    '/movie/1/images': { logos: [logo('en', '/en.png', 9), logo('fr', '/fr.svg', 8), logo('fr', '/fr1.png', 1), logo('fr', '/fr2.png', 5)] },
+    '/movie/2/images': { logos: [logo('en', '/dune.png', 5)] }, '/movie/2?': { title: 'Dune' },
+    '/movie/3/images': { logos: [logo('en', '/godfather.png', 5)] }, '/movie/3?': { title: 'The Godfather' },
+    '/tv/4/images': { logos: [logo('fr', '/x.svg', 5)] }
+  });
+  KP.search = { normalize: (s) => s.toLowerCase() };
+  assert.equal(await KP.tmdb.logo('vod', 1, 'Un'), 'https://image.tmdb.org/t/p/w500/fr2.png');
+  assert.equal(asked.length, 1, 'no second question when a French logo exists');
+  assert.equal(await KP.tmdb.logo('vod', 2, 'DUNE'), 'https://image.tmdb.org/t/p/w500/dune.png');
+  assert.equal(await KP.tmdb.logo('vod', 3, 'Le Parrain'), '');
+  assert.equal(await KP.tmdb.logo('series', 4, 'Quatre'), '');
+});
+
 test('backdrop: the address of a title\'s backdrop at w1280, asked once; none gives an empty address; a failure is asked again', async () => {
   const { KP, asked } = withAnswers({ '/movie/7?': { backdrop_path: '/b.jpg' }, '/tv/9?': { backdrop_path: null } });
   assert.equal(await KP.tmdb.backdrop('vod', 7), 'https://image.tmdb.org/t/p/w1280/b.jpg');

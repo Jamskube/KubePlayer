@@ -12,7 +12,7 @@ KP.screens.serie = function (it) {
   el.className = 'scr serie';
   el.innerHTML =
     '<div class="backdrop" aria-hidden="true"><div class="art poster-art"></div></div>' +
-    '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div><div class="layer tint" aria-hidden="true"></div>' +
+    '<div class="shade-l" aria-hidden="true"></div><div class="shade-b" aria-hidden="true"></div>' +
     '<section class="sheet"><span class="c2 kicker">Série</span><h1>' + esc(n.title) + '</h1><div class="c2 meta"></div>' +
     '<p class="c2 plot"></p><div class="acts"></div></section>' +
     '<div class="seasons"><div class="sclip"><div class="chiprow"></div></div><span class="c2 ep-position" hidden></span><span class="c3 shint"></span></div>' +
@@ -21,7 +21,6 @@ KP.screens.serie = function (it) {
     '<p class="c2 none" hidden></p><div class="kp-edge" aria-hidden="true"></div><div class="clock glass"></div>';
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
-  KP.glassCat.tint(el, it.icon);
   var inf = {}, seasons = [], byS = {}, sIdx = 0, sFocus = 0, epIdx = 0, eps = [], resumes = {}, last = null, trailer = '', tmdbId = '', fav = false;
   var zone = 'acts', actIdx = 0, acts = [], stopClock = null, menu = null, reader = null;
   var loaded = false, reading = false, pendingPlay = false, generation = 0, canJump = false;
@@ -367,6 +366,7 @@ KP.screens.serie = function (it) {
       stopClock = A.clock(el);
       // One picture, not the poster then the backdrop, and asked before the info is in (KP.catlib.titleArt).
       KP.catlib.titleArt($('.art'), 'series', it, it.icon, function () { return el.isConnected; });
+      C.titleLogo($('h1'), 'series', it, n.title, function () { return el.isConnected; });
       // One line, so the buttons never reach the season row: smaller type for a long title, then an ellipsis.
       var h1 = $('.sheet h1');
       h1.classList.toggle('long', h1.scrollWidth > h1.clientWidth);

@@ -10,7 +10,7 @@ function harness() {
     removeAttribute(k) { if (k === 'src') this.aborted = true; }
   }
   function layer() {
-    const node = { style: {}, className: '', cloneNode: layer, getContext: () => ({ clearRect() {}, drawImage() {} }) };
+    const node = { style: {}, className: '', cloneNode: layer, getContext: () => ({ clearRect() {}, drawImage() {}, fillRect() {} }) };
     node.classList = {
       contains: key => node.className.split(' ').includes(key),
       add: key => { node.className += ' ' + key; },
@@ -107,7 +107,7 @@ test('opening a sheet carries the matching layer and projection before paint, th
   assert.equal(target.parentNode.kpSlots, undefined, 'no neighbour or cross-type flash');
   C.carryArt(from, to, 'vod', { id: '21' });
   assert.match(target.style.backgroundImage, /w1280/);
-  assert.match(target.parentNode.kpSlots[0].amb.className, /wide shown/);
+  assert.match(target.parentNode.kpSlots[0].amb.className, /proj shown/);
   C.titleArt(target, 'vod', it, '', () => true);
   await Promise.resolve();
   assert.equal(requests.length, 1, 'no new preview');

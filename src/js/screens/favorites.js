@@ -3,7 +3,7 @@
 KP.screens.favorites = function () {
   'use strict';
   var A = KP.app, F = KP.fmt, I = KP.icons, C = KP.catlib;
-  var ROW_H = 360, INFO_MS = 400;
+  var ROW_H = 436, INFO_MS = 400;
   var rail = A.rail('favorites');
 
   var el = document.createElement('div');

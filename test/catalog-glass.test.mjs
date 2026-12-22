@@ -1,4 +1,4 @@
-// Liquid Glass catalog helpers: poster tint maths, resume bar markup, the sort list behind the segmented control.
+// Liquid Glass catalog helpers: title logos, resume bar markup, the sort list behind the segmented control.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load, plain } from './load.mjs';
@@ -8,41 +8,6 @@ const C = KP.catlib;
 
 // n pixels of one RGBA colour.
 const fill = (rgba, n = 216) => { const a = []; for (let i = 0; i < n; i++) a.push(...rgba); return a; };
-const hue = ([r, g, b]) => {
-  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
-  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return h * 60;
-};
-const light = ([r, g, b]) => (Math.max(r, g, b) + Math.min(r, g, b)) / 510;
-
-test('tintOf: a saturated poster gives its hue at a fixed lightness', () => {
-  const red = plain(C.tintOf(fill([200, 30, 60, 255])));
-  assert.ok(hue(red) > 340 || hue(red) < 5, 'crimson stays crimson: ' + red);
-  assert.ok(Math.abs(light(red) - 0.5) < 0.01);
-  const navy = plain(C.tintOf(fill([20, 30, 90, 255])));
-  assert.ok(hue(navy) > 220 && hue(navy) < 240, 'navy stays blue: ' + navy);
-  assert.ok(Math.abs(light(navy) - 0.5) < 0.01, 'a dark poster still gives a visible tint');
-});
-
-test('tintOf: saturation is capped, so a neon poster stays discreet', () => {
-  const t = plain(C.tintOf(fill([0, 255, 0, 255])));
-  const s = (Math.max(...t) - Math.min(...t)) / 255;
-  assert.ok(s <= 0.71, 'capped at 0.7: ' + s);
-});
-
-test('tintOf: grey, black, blank or transparent posters give null (the fiche keeps its halos)', () => {
-  assert.equal(C.tintOf(fill([128, 128, 128, 255])), null);
-  assert.equal(C.tintOf(fill([5, 0, 10, 255])), null, 'near-black is ignored');
-  assert.equal(C.tintOf(fill([200, 30, 60, 0])), null, 'transparent pixels are skipped');
-  assert.equal(C.tintOf([]), null);
-});
-
-test('tintOf: colour wins over a large grey area', () => {
-  const px = fill([120, 120, 120, 255], 200).concat(fill([30, 160, 60, 255], 16));
-  const t = plain(C.tintOf(px));
-  assert.ok(hue(t) > 120 && hue(t) < 150, 'green patch gives the tint: ' + t);
-});
-
 test('prog: the bar is pre-filled and clamped', () => {
   assert.match(C.prog(30, 120), /class="kp-prog"><i style="transform:scaleX\(0\.25\)"><\/i>/);
   assert.match(C.prog(500, 100), /scaleX\(1\)/);
@@ -52,10 +17,6 @@ test('prog: the bar is pre-filled and clamped', () => {
 
 test('sorts: four choices, one segmented control', () => {
   assert.deepEqual(plain(C.sorts).map((s) => s[0]), ['recent', 'az', 'year', 'rating']);
-});
-
-test('posterTint: no URL resolves null without touching the DOM', async () => {
-  assert.equal(await C.posterTint(''), null);
 });
 
 test('rating chips: source dimmed, whole score bright, for every label omdb.js and the fiches emit', () => {
@@ -72,26 +33,41 @@ test('rating chips: source dimmed, whole score bright, for every label omdb.js a
 });
 
 // A fake Image that loads (or fails) on a later macrotask, and a canvas whose read may throw like a tainted one.
-function fakeDom({ fails = false, tainted = false } = {}) {
-  const made = [];
-  class Image { constructor() { made.push(this); } set src(u) { this.u = u; setTimeout(() => (fails ? this.onerror() : this.onload()), 5); } }
+function logoDom({ fails = false, tainted = false, rgba = [240, 240, 240, 255], url = 'http://h/l.png' } = {}) {
+  const timers = [];
+  class Image { constructor() { this.width = 900; this.height = 300; } set src(u) { queueMicrotask(() => (fails ? this.onerror() : this.onload())); } }
   const document = { createElement: () => ({ getContext: () => ({
-    drawImage() {}, getImageData() { if (tainted) throw new Error('SecurityError'); return { data: fill([200, 30, 60, 255]) }; } }) }) };
-  return { made, KP: load(['fmt.js', 'search.js', 'lang.js', 'catalog-lib.js'], { Image, document }) };
+    drawImage() {}, getImageData() { if (tainted) throw new Error('SecurityError'); return { data: fill(rgba) }; } }) }) };
+  const K = load(['fmt.js', 'search.js', 'lang.js', 'catalog-lib.js'], { Image, document, setTimeout: (f) => timers.push(f), clearTimeout() {} });
+  let calls = 0;
+  K.app = { esc: String };
+  K.tmdb = { enabled: () => true, logo: async () => { calls++; return url; } };
+  const h1 = { style: {}, textContent: '', innerHTML: '' };
+  return { h1, timers, calls: () => calls, show: async (id = 1, live = () => true) => { h1.innerHTML = ''; K.catlib.titleLogo(h1, 'vod', { tmdb: id }, 'Dune', live); await new Promise((r) => setImmediate(r)); return h1.innerHTML; } };
 }
 
-test('posterTint: one sample per URL, the promise is shared while it flies', async () => {
-  const { made, KP } = fakeDom();
-  const a = KP.catlib.posterTint('http://h/p.jpg'), b = KP.catlib.posterTint('http://h/p.jpg');
-  assert.equal(a, b);
-  assert.equal(made.length, 1);
-  assert.equal(made[0].crossOrigin, 'anonymous');
-  assert.ok(plain(await a), 'a CORS poster gives a tint');
-  await KP.catlib.posterTint('http://h/p.jpg');
-  assert.equal(made.length, 1, 'no second load once resolved');
+test('title logo: a light one replaces the name, sized by its proportions and asked once', async () => {
+  const d = logoDom();
+  assert.match(await d.show(), /alt="Dune" style="width:465px;height:155px"/);
+  assert.equal(d.h1.style.opacity, '');
+  await d.show();
+  assert.equal(d.calls(), 1);
 });
 
-test('posterTint: a host without CORS or a tainted canvas resolves null, never rejects', async () => {
-  assert.equal(await fakeDom({ fails: true }).KP.catlib.posterTint('http://nocors/p.jpg'), null);
-  assert.equal(await fakeDom({ tainted: true }).KP.catlib.posterTint('http://h/p.jpg'), null);
+test('title logo: dark, broken, tainted or absent, the name stays and shows', async () => {
+  for (const o of [{ rgba: [10, 10, 10, 255] }, { rgba: [0, 0, 0, 0] }, { fails: true }, { tainted: true }, { url: '' }]) {
+    const d = logoDom(o);
+    assert.equal(await d.show(), '', JSON.stringify(o));
+    assert.equal(d.h1.textContent, 'Dune');
+    assert.equal(d.h1.style.opacity, '', 'never left invisible');
+  }
+});
+
+test('title logo: past the wait the name is there to stay, and a title left behind changes nothing', async () => {
+  const d = logoDom();
+  const p = d.show();
+  d.timers[0]();
+  assert.equal(await p, '', 'too late: no swap under the eyes');
+  assert.match(await d.show(), /title-logo/, 'ready for the next visit');
+  assert.equal(await d.show(2, () => false), '');
 });

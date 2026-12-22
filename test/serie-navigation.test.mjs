@@ -49,8 +49,8 @@ function setup({ resume = [], hideSpoilers = false } = {}) {
   };
   K.db = { favs: { has: async () => false, toggle: async x => changes.push(x) }, resume: { recent: async () => resume } };
   K.trailer = { available: () => false };
-  Object.assign(K.catlib, { titleArt() {}, cancelArt() {}, versions: async () => [] });
-  Object.assign(K.glassCat, { skel() {}, tint() {} });
+  Object.assign(K.catlib, { titleArt() {}, titleLogo() {}, cancelArt() {}, versions: async () => [] });
+  Object.assign(K.glassCat, { skel() {} });
   K.sheetExtras = () => ({ load() {}, has: () => false });
   K.synopsis.open = (root, label, title, text) => { reads.push(text); return { key: () => false }; };
   const view = K.screens.serie({ id: 7, name: 'Série' }), node = sel => view.el.querySelector(sel);

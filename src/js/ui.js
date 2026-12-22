@@ -70,6 +70,12 @@ KP.ui = (function () {
     el.classList.add('run');
   }
 
+  // A line of text coming up into place, `delay` ms after the one above it.
+  function rise(el, delay) {
+    if (el.animate) el.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 420, delay: delay || 0, easing: 'cubic-bezier(.2,0,0,1)', fill: 'backwards' });
+  }
+
   // .kp-hold > i + span: the fill is a CSS transition of `ms`, so it costs no JS per frame. OK held on Tizen
   // repeats keydown; busy() stays true from the press to the OK keyup, even after done(), and app.js swallows
   // those repeats, so a screen never sees them (nor restarts the hold on markup it rebuilt).
@@ -105,7 +111,7 @@ KP.ui = (function () {
 
   return {
     waitMessage: waitMessage,
-    seg: seg, prog: prog, slider: slider, sliderGeom: sliderGeom, marquee: marquee, marqueeTime: marqueeTime,
+    seg: seg, prog: prog, slider: slider, sliderGeom: sliderGeom, marquee: marquee, marqueeTime: marqueeTime, rise: rise,
     hold: hold, release: release, cancel: stop, busy: function () { return busy; }
   };
 })();

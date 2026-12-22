@@ -27,16 +27,6 @@ KP.glassCat = {
       if (el) KP.ui.marquee(el, true);
     };
   },
-  // Ambient tint of a fiche: its .tint layer takes the poster's colour once sampled (catalog-lib.js
-  // posterTint); without one the fiche keeps its usual look. Never waited for.
-  tint: function (root, url) {
-    KP.catlib.posterTint(url).then(function (c) {
-      if (!c) return;
-      var t = root.querySelector('.tint'), rgb = c.join(',');
-      t.style.background = 'radial-gradient(70% 80% at 20% 30%,rgba(' + rgb + ',.30) 0%,rgba(' + rgb + ',.10) 55%,rgba(' + rgb + ',0) 100%)';
-      t.classList.add('on');
-    });
-  },
   // A rating label ("IMDb 9,3/10", omdb.js labels) as a small glass chip: source dimmed, score bright.
   rating: function (label) {
     // The score starts at the first digit after a space: "Rotten Tomatoes" | "93 %".
@@ -53,7 +43,7 @@ KP.glassCat = {
 // key(act) returns false when the focus leaves upwards, 'down' downwards, 'left' past the first poster, else true.
 KP.posterRow = function (title, makeCard) {
   'use strict';
-  var A = KP.app, esc = A.esc, CARD_W = 172, LOGO_W = 246;
+  var A = KP.app, esc = A.esc, CARD_W = 208, LOGO_W = 248;
   var el = document.createElement('section');
   el.className = 'castrow prow';
   el.hidden = true;
@@ -141,7 +131,7 @@ KP.posterRow = function (title, makeCard) {
 KP.sheetRows = function (root, rows) {
   'use strict';
   // ROW_TOP: where the focused row sits once lifted, whatever the box's resting top (it peeks on a film).
-  var ROW_TOP = 660, ROW_H = 400, MOVED = '.sheet,.seasons,.eps,.none,.below';
+  var ROW_TOP = 636, ROW_H = 436, MOVED = '.sheet,.seasons,.eps,.none,.below';
   var box = document.createElement('div');
   box.className = 'below';
   rows.forEach(function (r) { box.appendChild(r.el); });

@@ -4,7 +4,7 @@
 var KP = self.KP || (self.KP = {});
 KP.cast = function (kind, tmdbId) {
   'use strict';
-  var A = KP.app, esc = A.esc, CARD_W = 172;
+  var A = KP.app, esc = A.esc, CARD_W = 208;
   var el = document.createElement('section');
   el.className = 'castrow';
   el.hidden = true;
@@ -31,7 +31,7 @@ KP.cast = function (kind, tmdbId) {
   function paint(on) {
     A.focus(cards, on ? idx : -1);
     mq(on && cards[idx] ? cards[idx].querySelector('.kp-marquee') : null);
-    var shift = Math.max(0, Math.min(idx - 5, people.length - 10)) * CARD_W;
+    var shift = Math.max(0, Math.min(idx - 4, people.length - 8)) * CARD_W;
     strip.style.transform = 'translateX(' + -shift + 'px)';
   }
 
