@@ -65,6 +65,23 @@ test('rolling minute reserves starts for OK and transfers the same budget to syn
   assert.equal(app.serverStats().queued,0);
 });
 
+test('guide lookups follow the focus: background budget, dropped once left; Replay, opened by hand, uses the reserve', async () => {
+  const d=fixture(), k=d.boot();
+  const src=load(['live-epg.js']);
+  assert.ok(src.liveEpg);
+  const E=Object.assign(src,{app:k.app,xtream:k.xtream}).liveEpg;
+  await E.short({id:900},()=>false);
+  await assert.rejects(E.full({id:901},()=>false));
+  assert.equal(d.calls.length,0,'the channel was left before its turn');
+  for(let i=0;i<50;i++) await E.short({id:i},()=>true);
+  assert.equal(d.calls.length,36);
+  await assert.rejects(E.full({id:60},()=>true));
+  assert.equal(d.calls.length,36);
+  await E.archive({id:61,arch:true});
+  assert.ok(d.calls.length>36);
+  assert.equal(k.app.serverStats().misses,0,'not a sheet');
+});
+
 test('one queue promotes OK ahead of a preview, with background checks last', async () => {
   const d=fixture(), k=d.boot();
   delete k.db;

@@ -153,7 +153,7 @@ Une palette retenue à l'extrême : des noirs, une gamme de blancs gris, et une 
 ### Named Rules
 **The Single Light Rule.** L'accent bleu ne sert qu'à la progression, sur moins de 2 % de l'écran. Sa rareté est le système : s'il apparaît sur un bouton, c'est une erreur.
 
-**The Images Bring the Color Rule.** Aucune surface de l'interface n'est teintée. Les halos d'ambiance (bleu `rgba(150,170,230,.16)`, ambre `rgba(200,150,120,.1)`) sont des lumières diffuses derrière le contenu, jamais des aplats. La lumière de l'écran vient de l'image du titre, réduite à quelques points flous et étirée derrière le contenu ; elle est plafonnée (`#969696`) pour que le texte garde 4,5:1 même sur une image blanche.
+**The Images Bring the Color Rule.** Aucune surface de l'interface n'est teintée. Les halos d'ambiance (bleu `rgba(150,170,230,.16)`, ambre `rgba(200,150,120,.1)`) sont des lumières diffuses derrière le contenu, jamais des aplats. La lumière de l'écran vient de l'image du titre, réduite à quelques points flous et étirée derrière le contenu ; elle est plafonnée (`#969696`). Ce plafond ne couvre ni l'image nette ni les rangées soulevées : elles ont leurs voiles (`.shade-l`, `.shade-b`, `.backdrop::after`). Vérifier tout changement en mesurant les pixels derrière chaque texte avec des images toutes blanches : 4,5:1 au moins.
 
 ## 3. Typography
 

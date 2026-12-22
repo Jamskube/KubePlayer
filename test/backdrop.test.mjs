@@ -143,7 +143,7 @@ test('the panel backdrop is available before a slow TMDB match, sharing the same
   const kp = load(['xtream.js', 'app.js'], {
     localStorage: { getItem: () => JSON.stringify({ user: true, resolved: true }) },
     document: { addEventListener() {} },
-    fetch: async () => { calls++; return { ok: true, json: async () => ({ info: { name: 'Film', backdrop_path: 'test.jpg' } }) }; }
+    fetch: async () => { calls++; return Response.json({ info: { name: 'Film', backdrop_path: 'test.jpg' } }); }
   });
   kp.fmt = { title: title => ({ title }) };
   kp.tmdb = { enabled: () => true, find: () => new Promise(ok => { match = ok; }) };

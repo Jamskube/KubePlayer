@@ -29,8 +29,10 @@ KP.liveEpg = (function () {
   // `max` bounds the cache: past it, the least recently used channel goes. `used` is a counter, not a time: looks
   // in the same millisecond tied, and the tie fell to the lowest id.
   var useTick = 0;
-  function memo(cache, ch, load, max, current) {
+  function memo(cache, ch, load, max, current, byHand) {
     var off = offsetMs(), c = cache[ch.id];
+    // Opened by hand: not behind a background lookup still waiting its turn, which then drops itself.
+    if (byHand && c && !c.list) c = null;
     if (c && Date.now() - c.at < TTL && c.off === off) {
       // The user can reopen this channel in the player during the first import.
       if (!c.list && c.current && !c.current()) c.current = current;
@@ -62,10 +64,11 @@ KP.liveEpg = (function () {
   // Some panels return HTTP 500 for every stream on one of the two guide
   // endpoints. Stop a missing XMLTV match from causing a request per row.
   var failures = {};
-  function request(action, params, tries) {
+  // byHand: a guide the viewer opened (Replay). Every other lookup follows the focus, so it counts as background.
+  function request(action, params, tries, wanted, byHand) {
     var scope = failures, f = scope[action];
     if (f && f.until > Date.now()) return Promise.reject(new Error('Guide temporairement indisponible'));
-    return KP.app.api(action, params, tries).then(function (r) {
+    return KP.app.api(action, params, tries, null, wanted, function () { return byHand ? 0 : 2; }).then(function (r) {
       delete scope[action];
       return r;
     }, function (e) {
@@ -88,13 +91,13 @@ KP.liveEpg = (function () {
       return memo(cache, ch, function () { return Promise.resolve(upcoming(list)); }, SHORT_MAX);
     }).catch(function () {});
   }
-  function shortP(ch, once, current) {
+  function shortP(ch, once, current, byHand) {
     if (exhausted(shortC[ch.id], Date.now())) delete shortC[ch.id];
     return memo(shortC, ch, function (off, wanted) {
       var cache = shortC;
       function remote() {
         // Speculative loads must not start delayed retries after the picker is closed.
-        return request('get_short_epg', { stream_id: ch.id, limit: 6 }, once ? Infinity : 0).then(function (r) {
+        return request('get_short_epg', { stream_id: ch.id, limit: 6 }, once ? Infinity : 0, wanted, byHand).then(function (r) {
           return upcoming(entries(r, off));
         });
       }
@@ -104,7 +107,7 @@ KP.liveEpg = (function () {
         if (cache !== shortC || !wanted()) throw new Error('Demande annulée');
         return remote();
       });
-    }, SHORT_MAX, current);
+    }, SHORT_MAX, current, byHand);
   }
 
   // On air and next (get_short_epg), from now on; [] when the request fails.
@@ -117,14 +120,14 @@ KP.liveEpg = (function () {
 
   // Every programme the panel has for the channel: the archive days back and as far ahead as it goes; the short
   // guide when the table is empty. Rejects on a failed request (the guide grid shows it and asks again later).
-  function table(ch, off) {
-    return request('get_simple_data_table', { stream_id: ch.id }).then(function (r) { return entries(r, off); });
+  function table(ch, off, wanted, byHand) {
+    return request('get_simple_data_table', { stream_id: ch.id }, 0, wanted, byHand).then(function (r) { return entries(r, off); });
   }
-  function full(ch, current) {
+  function full(ch, current, byHand) {
     return memo(fullC, ch, function (off, wanted) {
       var cache = fullC;
       function remote() {
-        return table(ch, off).then(function (list) { return list.length ? list : shortP(ch, false, wanted); });
+        return table(ch, off, wanted, byHand).then(function (list) { return list.length ? list : shortP(ch, false, wanted, byHand); });
       }
       if (!KP.xmltv) return remote();
       return KP.xmltv.get(ch, off, wanted).then(function (list) {
@@ -132,16 +135,16 @@ KP.liveEpg = (function () {
         if (cache !== fullC || !wanted()) throw new Error('Demande annulée');
         return remote();
       });
-    }, FULL_MAX, current);
+    }, FULL_MAX, current, byHand);
   }
 
   // The explicit replay view can have more days than the compact TV guide.
   function archive(ch) {
-    if (!KP.xmltv || !ch.arch) return full(ch);
+    if (!KP.xmltv || !ch.arch) return full(ch, null, true);
     var off = offsetMs();
     return KP.xmltv.get(ch, off).then(function (local) {
-      if (!local.length) return full(ch);
-      return table(ch, off).then(function (list) { return list.length ? list : local; }, function () { return local; });
+      if (!local.length) return full(ch, null, true);
+      return table(ch, off, null, true).then(function (list) { return list.length ? list : local; }, function () { return local; });
     });
   }
 

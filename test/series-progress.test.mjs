@@ -40,10 +40,7 @@ test('post-sync checks are sequential, capped, filtered, resilient to missing ti
     await Promise.resolve();
     active--;
     if (id === 4) return { status: 404 };
-    return { ok: true, json: async () => {
-      if (id === 5) throw SyntaxError('bad json');
-      return { episodes: { 2: [ep(10, 4)] } };
-    } };
+    return id === 5 ? new Response('bad json') : Response.json({ episodes: { 2: [ep(10, 4)] } });
   });
   const favs = Array.from({ length: 19 }, (_, i) => ({ id: i + 1, status: { season: 1, number: 2, checked: i + 1 } }));
   K.catlib = { hiddenCats: () => ({ hidden: true }), ADULT: 'adult', index: async () =>

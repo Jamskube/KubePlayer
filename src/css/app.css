@@ -112,8 +112,11 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .hero.fading{opacity:0}
 .hero .plot.two{max-height:80px;-webkit-line-clamp:2}
 .kicker{display:flex;align-items:center;gap:12px;font-size:24px;line-height:32px;font-weight:500;letter-spacing:.02em}
+/* Rows lifted over the picture: a dark band under their names, wherever they are on the screen. */
+.backdrop::after{content:'';position:absolute;top:330px;left:0;width:1920px;height:750px;opacity:0;transition:opacity .3s cubic-bezier(.2,0,0,1);background:linear-gradient(180deg,rgba(11,12,16,0) 0%,rgba(11,12,16,.3) 6%,rgba(11,12,16,.68) 12%,rgba(11,12,16,.86) 17%,rgba(11,12,16,.82) 100%)}
+.serie .backdrop::after{opacity:.8}
+.scrolled>.backdrop::after{opacity:1}
 /* A title's own lettering (catlib.titleLogo), sized there by its proportions. */
-.hero h1,.sheet h1{transition:opacity .25s cubic-bezier(.2,0,0,1)}
 .title-logo{display:block;object-fit:contain;object-position:0 100%}
 /* The seasons sit right under a series' buttons. */
 .serie .title-logo{max-height:96px}
@@ -151,7 +154,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .ct.focus{transform:scale(1.04);box-shadow:0 0 0 4px #f4f4f8,0 24px 48px rgba(0,0,0,.5)}
 .ct .thumb{position:absolute;top:0;left:0;width:405px;height:228px;border-radius:18px;background:radial-gradient(130% 130% at 28% 18%,#6f8a96 0%,#2c3c46 50%,#0f161b 100%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
 .ct .thumb img{display:block;width:405px;height:228px;object-fit:cover;object-position:50% 28%}
-.ct .thumb::after{content:'';position:absolute;top:60px;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(8,9,12,0) 0%,rgba(8,9,12,.62) 52%,rgba(8,9,12,.9) 100%)}
+.ct .thumb::after{content:'';position:absolute;top:60px;left:0;right:0;bottom:0;background:linear-gradient(180deg,rgba(8,9,12,0) 0%,rgba(8,9,12,.74) 42%,rgba(8,9,12,.9) 100%)}
 .thumb{position:relative;flex-shrink:0;overflow:hidden}
 .thumb img{object-fit:cover}
 .ctx{position:absolute;left:20px;right:20px;bottom:18px;display:flex;flex-direction:column}
@@ -191,7 +194,8 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .film,.serie,.catalog{background:#0d0e12}
 .sheet{position:absolute;top:168px;left:192px;width:1000px;display:flex;flex-direction:column}
 .serie .sheet{top:112px}
-.sheet h1{margin-top:16px;font-size:84px;line-height:92px;font-weight:300;letter-spacing:-.03em;color:#f6f6fa;max-height:184px;overflow:hidden;padding-bottom:12px;margin-bottom:-12px}
+/* Narrower than the block: past it the picture is too bright for a heading. */
+.sheet h1{max-width:940px;margin-top:16px;font-size:84px;line-height:92px;font-weight:300;letter-spacing:-.03em;color:#f6f6fa;max-height:184px;overflow:hidden;padding-bottom:12px;margin-bottom:-12px}
 .sheet .plot{margin-top:20px;width:800px;max-height:160px;font-size:28px;line-height:40px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 .serie .sheet .plot{-webkit-line-clamp:2;max-height:80px}
 .who{margin-top:20px;display:grid;grid-template-columns:auto 1fr;column-gap:16px;row-gap:4px;font-size:24px;line-height:32px;width:900px}
@@ -250,9 +254,11 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .chip .ico{width:24px;height:24px}
 .page{position:absolute;top:40px;left:192px;height:56px;display:flex;align-items:center;gap:14px;font-size:28px;line-height:40px;font-weight:500}
 .page .sub{font-weight:400}
+/* Past the shade of the page name: its own dark base, as the sort chips. */
+.discover .sub:not(:empty){padding:6px 18px;border-radius:24px;background:rgba(22,23,28,.8)}
 /* Over a grid or rows the picture stops higher, under the chips. */
-.catalog .art,.discover .art{-webkit-mask-image:radial-gradient(ellipse 1160px 470px at 1160px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%);mask-image:radial-gradient(ellipse 1160px 470px at 1160px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%)}
-.catalog .art.poster-art,.discover .art.poster-art{-webkit-mask-image:radial-gradient(ellipse 440px 470px at 440px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%);mask-image:radial-gradient(ellipse 440px 470px at 440px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%)}
+.catalog .art,.discover .art{-webkit-mask-image:radial-gradient(ellipse 1160px 430px at 1160px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%);mask-image:radial-gradient(ellipse 1160px 430px at 1160px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%)}
+.catalog .art.poster-art,.discover .art.poster-art{-webkit-mask-image:radial-gradient(ellipse 440px 430px at 440px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%);mask-image:radial-gradient(ellipse 440px 430px at 440px 130px,#000 46%,rgba(0,0,0,.8) 62%,rgba(0,0,0,.36) 80%,rgba(0,0,0,.1) 92%,rgba(0,0,0,0) 100%)}
 .shade-c{position:absolute;top:150px;left:0;width:1920px;height:930px;background:linear-gradient(180deg,rgba(11,12,16,0) 0%,rgba(11,12,16,.08) 8%,rgba(11,12,16,.38) 18%,rgba(11,12,16,.66) 28%,rgba(11,12,16,.74) 36%,rgba(11,12,16,.62) 100%)}
 .peek{position:absolute;top:132px;left:192px;width:900px;display:flex;flex-direction:column}
 .peek .meta{margin:0;display:block}
@@ -299,7 +305,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .ch.focus .fkey{display:flex}
 .gdot{width:16px;height:16px;border-radius:8px;background:#2fb457}
 .chnum{position:absolute;top:232px;left:888px;min-width:120px;box-sizing:border-box;padding:12px 32px;border-radius:28px;text-align:center;font-size:64px;line-height:80px;font-weight:300;font-variant-numeric:tabular-nums;color:#f6f6fa}
-.live .none{top:260px;left:192px}
+.live .none{top:260px;left:192px;width:620px;line-height:40px}
 .onair{position:absolute;top:780px;left:864px;width:960px;display:flex;flex-direction:column}
 .onair h2{font-size:28px;line-height:40px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .when{display:block;margin-top:4px;font-size:24px;line-height:32px;font-variant-numeric:tabular-nums;min-height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -441,7 +447,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 .trailer{background:#000}
 .trailer.native{background:transparent}
 .yt{position:absolute;top:0;left:0;width:1920px;height:1080px;border:0;pointer-events:none}
-.tr-osd{position:absolute;top:0;left:0;width:1920px;height:280px;box-sizing:border-box;padding:44px 96px;background:linear-gradient(180deg,rgba(0,0,0,.7) 0%,rgba(0,0,0,0) 100%);opacity:0;transition:opacity .25s cubic-bezier(.2,0,0,1)}
+.tr-osd{position:absolute;top:0;left:0;width:1920px;height:340px;box-sizing:border-box;padding:44px 96px;background:linear-gradient(180deg,rgba(0,0,0,.84) 0%,rgba(0,0,0,.8) 58%,rgba(0,0,0,0) 100%);opacity:0;transition:opacity .25s cubic-bezier(.2,0,0,1)}
 .tr-osd.on{opacity:1}
 .tr-hint{margin-top:12px;font-size:24px}
 .tr-fail{position:absolute;top:380px;left:360px;width:1200px;box-sizing:border-box;padding:48px 56px;border-radius:36px}

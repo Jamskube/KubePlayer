@@ -575,7 +575,7 @@ function setupHeld(extra = {}) {
   av.seekTo = (ms) => seeks.push(ms);
   KP.player.use(av);
   ['error', 'reconnect', 'suspend'].forEach((e) => KP.player.on(e, (d) => events.push([e, d])));
-  return { player: KP.player, av, events, seeks, clock, net, lines };
+  return { KP, player: KP.player, av, events, seeks, clock, net, lines };
 }
 const count = (events, name) => events.filter((e) => e[0] === name).length;
 const copy = (v) => JSON.parse(JSON.stringify(v));
@@ -583,10 +583,12 @@ const copy = (v) => JSON.parse(JSON.stringify(v));
 test('persist: a stream that never holds is asked for 5 min more, then only on retry(); back in the preview it is dropped', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   // One second at a time: a single long tick() runs a chain of timeouts only once.
-  const wait = (s) => { for (let i = 0; i < s; i++) t.mock.timers.tick(1000); };
+  let clock;
+  const wait = (s) => { for (let i = 0; i < s; i++) { clock.t += 1000; t.mock.timers.tick(1000); } };
   // Refused at once, or cut after 12 s of picture (the account in use elsewhere): 950 and 2000 opens in 8 h before.
   for (const seconds of [0, 12]) {
-    const { player, av, events } = setupHeld();
+    const { player, av, events, ...held } = setupHeld();
+    clock = held.clock;
     let answered = 0;
     const night = (s) => {
       for (let i = 0; i < s; i++) {
@@ -621,7 +623,7 @@ test('persist: a stream that never holds is asked for 5 min more, then only on r
 
 test('persist: the tries spent, the stream is asked again every 30 s and at once on retry()', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
-  const { player, av, events } = setupHeld();
+  const { player, av, events, clock } = setupHeld();
   const ko = () => av.prepares.at(-1).ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
   player.open('L', { retries: 1, persist: true });
   ko();
@@ -634,6 +636,9 @@ test('persist: the tries spent, the stream is asked again every 30 s and at once
   t.mock.timers.tick(1);
   assert.equal(av.opened.length, 3);
   ko();
+  for (let i = 0; i < 10; i++) player.retry();
+  assert.equal(av.opened.length, 3, 'not twice within 5 s of the last start');
+  clock.t += 5000;
   player.retry();
   assert.equal(av.opened.length, 4, 'OK asks again now');
   av.prepares.at(-1).ok();
@@ -678,6 +683,14 @@ test('persist: off the network no try is spent, the stream opens when the link i
   av.prepares[2].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
   assert.equal(copy(events.at(-1)[1]).n, 0, 'still no try spent');
   assert.equal(count(events, 'error'), 0);
+  for (let i = 0; i < 1800; i++) {
+    wait(1);
+    if (av.prepares.length === av.opened.length && av.live) av.prepares.at(-1).ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  }
+  assert.equal(av.opened.length, 12, 'ten blind openings in all, then only the link is watched');
+  net.up = true;
+  wait(2);
+  assert.equal(av.opened.length, 13, 'the link back still opens');
   player.stop();
   // Witness: the Direct preview (no persist) does not wait for the network, it counts its tries.
   const w = setupHeld();
@@ -1130,11 +1143,192 @@ for (const status of [403, 511, 513]) test('explicit '+status+' on a media probe
   assert.equal(player.state(), 'idle');
   assert.equal(reqs.length, 1);
   assert.equal(av.opened.length, 0);
-  player.open(url, opts);
+  for (let i = 0; i < 10; i++) player.open(url, opts);
+  assert.equal(reqs.length, 1, 'OK held on a refusal sends nothing at once');
+  t.mock.timers.tick(5000);
+  assert.equal(reqs.length, 2, 'then one request');
   player.stop();
   assert.ok(reqs[1].aborted);
   t.mock.timers.tick(5000);
   assert.equal(av.opened.length, 0);
+});
+
+// Plays `s` seconds of picture on the stream now open.
+function roll(t, h, s) { for (let i = 0; i < s; i++) { h.av.pos += 1000; h.clock.t += 1000; t.mock.timers.tick(1000); } }
+
+for (const seekable of [true, false]) test('a refusal after a picture gets the three quick tries, no more, then the account rests: ' + (seekable ? 'film' : 'live'), t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const h = setupHeld(), rests = [];
+  const { player, av, events } = h;
+  h.KP.app = { refused: () => false, streamRefused: s => rests.push(s) };
+  player.open('V', { seekable, persist: true });
+  av.prepares[0].ok();
+  roll(t, h, 5);
+  const refuse = () => { av.listener.onevent('PLAYER_MSG_HTTP_ERROR_CODE', '403'); av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED'); };
+  refuse();
+  const at = [];
+  for (let s = 1; s <= 600; s++) {
+    const n = av.opened.length;
+    t.mock.timers.tick(1000);
+    if (av.opened.length > n) { at.push(s); refuse(); }
+  }
+  assert.deepEqual(at, [2, 7, 17], '2, 5 then 10 s');
+  assert.equal(player.state(), 'idle');
+  assert.equal(count(events, 'error'), 1);
+  assert.match(events.at(-1)[1].message, /HTTP 403/);
+  assert.deepEqual(rests, [403]);
+});
+
+test('a refusal seen in passing is forgotten after a minute of picture: a cut later neither names it nor rests the account', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const h = setupHeld(), { player, av, events } = h, rests = [];
+  h.KP.app = { refused: () => false, streamRefused: s => rests.push(s) };
+  player.open('V', { seekable: true, retries: 0 });
+  av.prepares[0].ok();
+  roll(t, h, 5);
+  av.listener.onevent('PLAYER_MSG_HTTP_ERROR_CODE', '403');
+  roll(t, h, 61);
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.equal(count(events, 'error'), 1);
+  assert.match(events.at(-1)[1].message, /ne répond pas/);
+  assert.deepEqual(rests, []);
+});
+
+test('an account refused by the API reopens nothing by itself after a cut; OK still asks', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const h = setupHeld(), { player, av, events, clock, net } = h;
+  h.KP.app = { refused: () => true };
+  player.open('V', { seekable: true, persist: true });
+  av.prepares[0].ok();
+  roll(t, h, 20);
+  net.up = false;
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.equal(copy(events.at(-1)[1]).stopped, true);
+  for (let i = 0; i < 600; i++) t.mock.timers.tick(1000);
+  assert.equal(av.opened.length, 1);
+  clock.t += 600000;
+  player.retry();
+  assert.equal(av.opened.length, 2);
+  player.stop();
+});
+
+test('refused after a picture on a TV that says it is off the network: still three tries', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const h = setupHeld(), { player, av, net } = h;
+  player.open('V', { seekable: true, persist: true });
+  av.prepares[0].ok();
+  roll(t, h, 5);
+  net.up = false;
+  const refuse = () => { av.listener.onevent('PLAYER_MSG_HTTP_ERROR_CODE', '403'); av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED'); };
+  refuse();
+  for (let s = 0, n = 1; s < 900; s++) { t.mock.timers.tick(1000); if (av.opened.length > n) { n++; refuse(); } }
+  assert.equal(av.opened.length, 4);
+});
+
+test('the account refused while a try waits: it does not open; the preview gives up; a trailer goes on', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  for (const [opts, opened, last] of [[{ seekable: true, persist: true }, 1, 'reconnect'], [{}, 1, 'error'], [{ seekable: true, trailer: true }, 2, 'reconnect']]) {
+    const h = setupHeld(), { player, av, events } = h;
+    let refused = false;
+    h.KP.app = { refused: () => refused };
+    player.open('V', opts);
+    av.prepares[0].ok();
+    roll(t, h, 20);
+    av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+    refused = true;
+    t.mock.timers.tick(2000);
+    assert.equal(av.opened.length, opened, JSON.stringify(opts));
+    assert.equal(events.at(-1)[0], last);
+    if (opts.persist) assert.equal(copy(events.at(-1)[1]).stopped, true);
+    player.stop();
+  }
+  // Already refused when the preview is cut: an error, not a wait nobody ends.
+  const h = setupHeld(), { player, av, events } = h;
+  h.KP.app = { refused: () => true };
+  player.open('L', {});
+  av.prepares[0].ok();
+  roll(t, h, 20);
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.equal(events.at(-1)[0], 'error');
+});
+
+test('nothing opens behind another app: a zap, a start asked by hand, a late open; restore() opens the last one', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av } = setupHeld();
+  player.open('A', {});
+  av.prepares[0].ok();
+  player.zap('B', {});
+  player.suspend();
+  t.mock.timers.tick(60000);
+  assert.deepEqual(av.opened, ['A']);
+  player.open('C', {});
+  assert.deepEqual(av.opened, ['A']);
+  assert.equal(av.live, 0);
+  player.restore();
+  assert.deepEqual(av.opened, ['A', 'C']);
+  av.prepares[1].ko({ name: 'PLAYER_ERROR_NOT_SUPPORTED_FILE' });
+  player.open('C', {});
+  player.suspend();
+  t.mock.timers.tick(60000);
+  assert.equal(av.opened.length, 2, 'the 5 s wait of a start by hand');
+  player.stop();
+  player.restore();
+  t.mock.timers.tick(60000);
+  assert.equal(av.opened.length, 2, 'closed meanwhile: nothing comes back');
+  assert.equal(av.maxOpen, 1);
+});
+
+test('cut behind another app on a refused account: the way back opens nothing', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const h = setupHeld(), { player, av } = h;
+  h.KP.app = { refused: () => true };
+  player.open('V', { seekable: true, persist: true });
+  av.prepares[0].ok();
+  roll(t, h, 20);
+  player.suspend();
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  av.restore = () => { throw new Error('InvalidStateError'); };
+  player.restore();
+  assert.equal(av.opened.length, 1);
+});
+
+test('resolve: a server that answers 404 to the probe is asked again next time', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { X, reqs } = fakeXhr(), { player } = setupHeld({ XMLHttpRequest: X });
+  for (const [n, status] of [[1, 404], [2, 200], [2, 200]]) {
+    player.open('http://panel:8080/movie/u/p/' + status + '.mkv', { seekable: true, resolve: true });
+    assert.equal(reqs.length, n);
+    if (reqs[n - 1].readyState < 2) { reqs[n - 1].status = status; reqs[n - 1].answer(reqs[n - 1].url); }
+  }
+  player.stop();
+});
+
+test('suspend: a stream opening or waiting for its next try is dropped, and asked again on the way back', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const { player, av } = setupHeld();
+  player.open('L', { retries: 3, persist: true });
+  player.suspend();
+  assert.equal(av.live, 0, 'the opening is closed');
+  t.mock.timers.tick(60000);
+  assert.equal(av.opened.length, 1);
+  player.restore();
+  assert.equal(av.opened.length, 2);
+  av.prepares[1].ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+  player.suspend();
+  t.mock.timers.tick(60000);
+  assert.equal(av.opened.length, 2, 'no try behind another app');
+  player.restore();
+  assert.equal(av.opened.length, 3);
+  // Cut while hidden: nothing either until the way back.
+  av.prepares[2].ok();
+  player.suspend();
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  t.mock.timers.tick(60000);
+  assert.equal(av.opened.length, 3);
+  player.restore();
+  assert.equal(av.opened.length, 4);
+  assert.equal(av.maxOpen, 1);
+  player.stop();
 });
 
 for (const status of ['403', '513']) test('an AVPlay '+status+' alone leaves the picture up and prevents an endless reconnect on failure', t => {

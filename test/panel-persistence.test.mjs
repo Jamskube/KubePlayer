@@ -23,6 +23,37 @@ test('XMLTV counts a single background GET, shares Retry-After and never starts 
   assert.equal(d.calls.length,0);
 });
 
+test('the queue does not wait for a guide the panel is slow to build', async () => {
+  const d = setup(), app = d.boot();
+  let answer;
+  assert.equal(await app.scheduleGuide(app.guideKey(),()=>true,()=>new Promise(ok=>{answer=ok;})),true);
+  await app.api('get_vod_info');
+  assert.equal(d.calls.length,1,'OK went through meanwhile');
+  answer({status:403,delay:0});
+  await tick();
+  await assert.rejects(app.api('get_vod_info'),/403/);
+});
+
+test('silence after the headers is a failure; a refusal of the guide outlives an answer still being read', async () => {
+  const d = setup();
+  const stalled = d.boot(async () => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => { throw new Error('aborted'); } }));
+  assert.equal(await stalled.scheduleGuide(stalled.guideKey(), () => true, async () => ({ status: 200 })), true);
+  for (let i = 0; i < 6; i++) await stalled.info('vod', i, true, () => true);
+  assert.equal(d.calls.length, 3, 'then the previews rest');
+  assert.equal(await stalled.scheduleGuide(stalled.guideKey(), () => true, () => assert.fail('the guide too')), false);
+
+  let body, refuse;
+  const app = d.boot(async () => ({ ok: true, status: 200, headers: { get: () => null }, text: () => new Promise(ok => { body = ok; }) }));
+  assert.equal(await app.scheduleGuide(app.guideKey(), () => true, () => new Promise(ok => { refuse = ok; })), true);
+  const sheet = app.api('get_vod_info');
+  while (!body) await tick();
+  refuse({ status: 403, delay: 0 });
+  await tick();
+  body('{}');
+  await assert.rejects(sheet);
+  assert.equal(app.refused(), true);
+});
+
 function setup() {
   const values = { 'kp.account': JSON.stringify(saved) }, workers = [], calls = [], writes = [];
   let now = 1000000, full = false;

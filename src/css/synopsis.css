@@ -4,7 +4,7 @@
 .sheet .plot.focus,.ep.sum .epp{border-radius:8px;color:#f6f6fa;background-color:rgba(255,255,255,.1);box-shadow:0 0 0 14px rgba(255,255,255,.1);outline:3px solid #f4f4f8;outline-offset:14px}
 /* Three lines under the focused card, an ellipsis when it says more; its ring stays inside the row's clip. */
 .ep .epp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
-.ep.sum .epp{box-shadow:0 0 0 10px rgba(255,255,255,.1);outline-offset:10px}
+.ep.sum .epp{box-shadow:0 0 0 7px rgba(255,255,255,.1);outline-offset:7px}
 .ep.focus.sum .thumb{box-shadow:none}
 
 .sread{position:absolute;top:0;left:0;width:1920px;height:1080px;z-index:9;display:flex;align-items:center;justify-content:center;background:rgba(8,9,12,.84);animation:kp-in var(--t-mid) var(--ease)}

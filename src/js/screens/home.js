@@ -68,7 +68,8 @@ KP.screens.home = function (arg) {
       $('.plot').textContent = '';
       metaLine(it, n, {});
       hero.classList.remove('fading');
-      [$('.kicker'), h1, $('.meta')].forEach(function (e, k) { KP.ui.rise(e, k * 60); });
+      // A heading that waits for its logo comes up by itself (titleLogo).
+      [$('.kicker'), h1.style.opacity ? null : h1, $('.meta')].forEach(function (e, k) { if (e) KP.ui.rise(e, k * 60); });
       KP.db.favs.has(type, it.id).then(function (f) { if (my === heroGen) acts[2].classList.toggle('fav', f); });
       A.info(type, it.id, false, function () { return my === heroGen && el.isConnected; }, true).then(function (r) {
         var inf = r.info || {};
@@ -131,14 +132,18 @@ KP.screens.home = function (arg) {
     if (focusedRow && focusedRow !== active) focusedRow.paint(false);
     if (active) active.paint(true, scroll.held());
     focusedRow = active;
-    var y = zone === 'more' ? 'translateY(' + -(moreTop() + mIdx * MORE_H - MORE_AT) + 'px)' : '';
+    // The rail opened from the rows leaves the page where it is.
+    var low = zone === 'more' || (zone === 'rail' && beforeRail === 'more' && shown.length > 0);
+    var y = low ? 'translateY(' + -(moreTop() + mIdx * MORE_H - MORE_AT) + 'px)' : '';
     Array.prototype.forEach.call(el.querySelectorAll(MOVED), function (e) { e.style.transform = y; });
-    el.classList.toggle('scrolled', zone === 'more');
+    el.classList.toggle('scrolled', low);
     el.classList.toggle('on-row', zone === 'row' || (zone === 'rail' && beforeRail === 'row'));
   }
   // Where .more rests (catalog.css): under the new arrivals, lower when Reprendre comes first.
   function moreTop() { return resumes.length ? 1308 : 996; }
   function moreShown() { return more.filter(function (r) { return r.has(); }); }
+  // Where the focus goes when its own rows are gone. The home category may be empty while the others are not.
+  function land() { return items.length ? 'row' : resumes.length ? 'resume' : moreShown().length ? 'more' : 'rail'; }
 
   function card(type, it, w) {
     var y = C.year(it);
@@ -181,7 +186,7 @@ KP.screens.home = function (arg) {
         }));
         if (active) {
           mIdx = Math.max(0, moreShown().indexOf(active));
-          if (!moreShown().length) zone = items.length ? 'row' : 'rail';
+          if (!moreShown().length) zone = land();
         }
         if (updates.length || zone === 'more' || active) paint();
       }
@@ -207,7 +212,7 @@ KP.screens.home = function (arg) {
     }));
     if (active && moreShown().indexOf(active) !== mIdx) {
       mIdx = Math.max(0, moreShown().indexOf(active));
-      if (!moreShown().length) zone = items.length ? 'row' : 'rail';
+      if (!moreShown().length) zone = land();
       scroll.snap();
       paint();
     }
@@ -237,7 +242,7 @@ KP.screens.home = function (arg) {
       return Promise.all(all.filter(function (x) { return String(x.seriesId) === String(r.seriesId); }).map(function (x) { return KP.db.resume.remove(x.type, x.id); }));
     });
     return p.then(buildResume).then(function () {
-      if (!resumes.length) zone = 'acts';
+      if (!resumes.length) zone = items.length ? 'acts' : land();
       idx.resume = Math.min(idx.resume, Math.max(0, resumes.length - 1));
       paint();
       A.toast('Retiré de Reprendre');
@@ -260,8 +265,8 @@ KP.screens.home = function (arg) {
     function poster() { if (r.icon) img.src = C.thumb(r.icon, 'w500'); }
     if (!KP.tmdb.enabled()) { poster(); return; }
     var film = r.type === 'vod';
-    (film ? Promise.resolve(r) : C.itemById('series', r.seriesId)).then(function (it) {
-      return it && it.tmdb ? KP.tmdb.backdrop(film ? 'vod' : 'series', it.tmdb) : '';
+    (film ? Promise.resolve(r.tmdb) : C.tmdbOf('series', r.seriesId)).then(function (id) {
+      return id ? KP.tmdb.backdrop(film ? 'vod' : 'series', id) : '';
     }).then(function (u) { if (u) img.src = C.thumb(u, 'w780'); else poster(); }, poster);
   }
 
@@ -390,7 +395,7 @@ KP.screens.home = function (arg) {
     var hasResume = resumes.length > 0;
     if (zone !== 'rail') beforeRail = zone;
     if (zone === 'rail') {
-      if (rail.key(act) === 'leave' && items.length) zone = beforeRail;
+      if (rail.key(act) === 'leave') zone = items.length ? beforeRail : land();
     } else if (zone === 'acts') {
       if (act === 'left') { if (idx.acts === 0) zone = 'rail'; else idx.acts--; }
       else if (act === 'right') idx.acts = Math.min(2, idx.acts + 1);
@@ -418,14 +423,15 @@ KP.screens.home = function (arg) {
     } else if (zone === 'resume') {
       if (act === 'left') { if (idx.resume === 0) zone = 'rail'; else idx.resume--; }
       else if (act === 'right') idx.resume = Math.min(resumes.length - 1, idx.resume + 1);
-      else if (act === 'up') zone = 'acts';
+      else if (act === 'up') { if (items.length) zone = 'acts'; }
       else if (act === 'down' && items.length) { zone = 'row'; idx.row = featured; }
+      else if (act === 'down' && moreShown().length) { zone = 'more'; mIdx = 0; }
       else if (act === 'enter' && resumes[idx.resume]) { resumeHold.press(); return true; }
     } else if (zone === 'more') {
       var shown = moreShown(), mr = shown[mIdx], fx = act === 'enter' && mr && mr.focused();
       if (fx && fx.item) return holdPoster(fx.type, fx.item, function () { mr.key('enter'); });
       var res = mr ? mr.key(act, true) : false;
-      if (res === false) { if (mIdx > 0) mIdx--; else { zone = items.length ? 'row' : 'acts'; idx.row = featured; artGen++; paintHero(featured, false); } }
+      if (res === false) { if (mIdx > 0) mIdx--; else { zone = land(); idx.row = featured; artGen++; paintHero(featured, false); } }
       else if (res === 'down') mIdx = Math.min(shown.length - 1, mIdx + 1);
       else if (res === 'left') zone = 'rail';
     }
@@ -457,13 +463,13 @@ KP.screens.home = function (arg) {
           zone = beforeRail;
           if (zone === 'more') scroll.snap();
         }
-        if (zone === 'more' && !moreShown().length) zone = 'acts';
-        if (zone === 'resume' && !resumes.length) zone = 'row';
+        if (zone === 'more' && !moreShown().length) zone = items.length ? 'acts' : land();
+        if (zone === 'resume' && !resumes.length) zone = land();
         idx.resume = Math.min(idx.resume, Math.max(0, resumes.length - 1));
         paint();
         if (zone === 'more') moreArt();
-        else if (zone === 'row' && idx.row !== featured) paintHero(idx.row, false);
-        else if (items[featured]) C.titleArt(art, type, items[featured], items[featured].icon, function () { return my === visit && zone !== 'more'; });
+        // Painted again: leaving during its fade, or before its plot came, left it hidden or unfinished.
+        else paintHero(zone === 'row' ? idx.row : featured, false);
         schedule();
       }).then(function () { if (my === visit) buildMore(); });
     },

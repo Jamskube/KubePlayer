@@ -41,9 +41,11 @@ function logoDom({ fails = false, tainted = false, rgba = [240, 240, 240, 255], 
   const K = load(['fmt.js', 'search.js', 'lang.js', 'catalog-lib.js'], { Image, document, setTimeout: (f) => timers.push(f), clearTimeout() {} });
   let calls = 0;
   K.app = { esc: String };
+  const rises = [], img = {};
+  K.ui = { rise: (el) => rises.push(el) };
   K.tmdb = { enabled: () => true, logo: async () => { calls++; return url; } };
-  const h1 = { style: {}, textContent: '', innerHTML: '' };
-  return { h1, timers, calls: () => calls, show: async (id = 1, live = () => true) => { h1.innerHTML = ''; K.catlib.titleLogo(h1, 'vod', { tmdb: id }, 'Dune', live); await new Promise((r) => setImmediate(r)); return h1.innerHTML; } };
+  const h1 = { style: {}, textContent: '', innerHTML: '', querySelector: () => img };
+  return { h1, img, rises, K, timers, calls: () => calls, show: async (id = 1, live = () => true) => { h1.innerHTML = ''; K.catlib.titleLogo(h1, 'vod', { tmdb: id }, 'Dune', live); await new Promise((r) => setImmediate(r)); return h1.innerHTML; } };
 }
 
 test('title logo: a light one replaces the name, sized by its proportions and asked once', async () => {
@@ -52,6 +54,23 @@ test('title logo: a light one replaces the name, sized by its proportions and as
   assert.equal(d.h1.style.opacity, '');
   await d.show();
   assert.equal(d.calls(), 1);
+});
+
+test('title logo: gone wrong once in place, the name comes back; two titles under one id each ask', async () => {
+  const d = logoDom();
+  await d.show();
+  assert.equal(d.rises.length, 1, 'the held heading comes up when it shows');
+  d.h1.textContent = '';
+  d.img.onerror();
+  assert.equal(d.h1.textContent, 'Dune');
+  const stale = d.img.onerror;
+  await d.show(2);
+  d.h1.textContent = 'Autre';
+  stale();
+  assert.equal(d.h1.textContent, 'Autre', 'never on a newer title');
+  assert.equal(d.calls(), 2);
+  d.K.catlib.titleLogo(d.h1, 'vod', { tmdb: 1 }, 'Dune : première partie', () => true);
+  assert.equal(d.calls(), 3);
 });
 
 test('title logo: dark, broken, tainted or absent, the name stays and shows', async () => {

@@ -205,7 +205,7 @@ test('colour shortcuts open a section unless the screen uses that colour', () =>
 
 test('app.api asks a busy panel again after a short pause, twice at most', async () => {
   const store = { 'kp.account': JSON.stringify({ server: 'http://s', user: 'u', pass: 'p' }) }, statuses = [503, 429, 200], waits = [];
-  const fetch = async () => { const s = statuses.shift(); return { ok: s === 200, status: s, headers: { get: () => null }, json: async () => ({ ok: 1 }) }; };
+  const fetch = async () => { const s = statuses.shift(); return Response.json({ ok: 1 }, { status: s }); };
   let now = 10000;
   const setTimeout = (fn, ms) => { if (ms !== 15000) { waits.push(ms); now += ms; fn(); } };
   const { app } = load(['xtream.js', 'app.js'], {

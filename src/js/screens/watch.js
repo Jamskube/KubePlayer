@@ -1000,7 +1000,9 @@ KP.screens.watch = function (arg) {
     for (var i = 0; i < list.length; i++) list[i].classList.toggle('picked', !!rows[i].on);
   }
 
-  function key(act) {
+  function key(act, e, again) {
+    // Held, OK and the media keys would reopen the stream at each repeat (« Depuis le début », pause and resume of live).
+    if ((again || (e && e.repeat)) && /^(enter|play|pause|playPause)$/.test(act)) return true;
     if (recovering) { if (act === 'back' || act === 'stop') A.back(); return true; }
     if (chanPick) { if (!chanPick.key(act)) chanPick = null; return true; }
     if (!ask.hidden) { stillHere(); return true; }
@@ -1014,7 +1016,11 @@ KP.screens.watch = function (arg) {
       switchVersion(versions[0], cutPosition);
       return true;
     }
-    if (lost && act === 'enter') { say('Nouvel essai'); P.retry(); return true; }
+    if (lost && act === 'enter') {
+      say('Nouvel essai');
+      if (P.state() === 'idle') liveAgain(); else P.retry();
+      return true;
+    }
     // The card answers OK; any other key dismisses it and, while the episode still plays, acts as usual.
     if (upState === 'on') {
       if (act === 'enter') { playEpisode(nextEp); return true; }
@@ -1218,8 +1224,11 @@ KP.screens.watch = function (arg) {
       }));
       offs.push(P.on('error', function (e) {
         if (!live && !replay) { recover(e.message, e.position || 0); return; }
-        A.toast(e.message);
-        if (!live) A.back();
+        if (!live) { A.toast(e.message); A.back(); return; }
+        lost = true;
+        canSwitch = false;
+        say('Lecture interrompue', e.message + ' · OK : réessayer · Retour : quitter', true);
+        wait.hidden = false;
       }));
       left = false;
       livePaused = 0;

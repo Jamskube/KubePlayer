@@ -278,7 +278,8 @@ KP.catlib = (function () {
     return alpha > 0 && light / alpha > 100;
   }
   function logoOf(type, id, title) {
-    var k = type + ':' + id;
+    // The title counts: a French and an English copy of one film do not take the same logo.
+    var k = type + ':' + id + ':' + title;
     return logos[k] || (logos[k] = KP.tmdb.logo(type, id, title).then(function (url) {
       return url ? new Promise(function (done) {
         var img = new Image();
@@ -303,7 +304,12 @@ KP.catlib = (function () {
     h1.style.opacity = '';
     if (!it.tmdb || !KP.tmdb || !KP.tmdb.enabled()) return;
     h1.style.opacity = '0';
-    function show() { late = true; if (h1.kpLogo === my) h1.style.opacity = ''; }
+    function show() {
+      late = true;
+      if (h1.kpLogo !== my) return;
+      h1.style.opacity = '';
+      KP.ui.rise(h1);
+    }
     var timer = setTimeout(show, LOGO_MS);
     logoOf(type, it.tmdb, title).then(function (l) {
       if (late || h1.kpLogo !== my) return;
@@ -312,6 +318,12 @@ KP.catlib = (function () {
         // Equal areas: a long line of letters and a squat emblem weigh the same.
         var w = Math.min(LOGO_W, Math.sqrt(LOGO_AREA * l.ratio), LOGO_H * l.ratio);
         h1.innerHTML = '<img class="title-logo" crossorigin="anonymous" src="' + app().esc(l.url) + '" alt="' + app().esc(title) + '" style="width:' + Math.round(w) + 'px;height:' + Math.round(w / l.ratio) + 'px">';
+        // app.js drops a picture that fails: without this the heading would stay empty.
+        h1.querySelector('img').onerror = function () {
+          if (h1.kpLogo !== my) return;
+          h1.textContent = title;
+          if (changed) changed();
+        };
         if (changed) changed();
       }
       show();
@@ -631,6 +643,13 @@ KP.catlib = (function () {
       return r ? item(type, { id: r[1], cat: r[2] }) : null;
     });
   }
+  // The TMDB id alone, read in the index: no bucket of titles to load.
+  function tmdbOf(type, id) {
+    return index(type).then(function (rows) {
+      var r = rows.filter(function (x) { return String(x[1]) === String(id); })[0];
+      return r && r[3];
+    });
+  }
   // Replaces the fiche on top with the same title's other version.
   function switchVersion(type, x) {
     return item(type, x.v).then(function (it) {
@@ -700,7 +719,7 @@ KP.catlib = (function () {
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, ADULT: ADULT, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
-    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, itemById: itemById, index: index, inCatalog: inCatalog, item: item,
+    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, itemById: itemById, tmdbOf: tmdbOf, index: index, inCatalog: inCatalog, item: item,
     langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, carryArt: carryArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, titleLogo: titleLogo
   };
 })();

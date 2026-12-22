@@ -66,6 +66,7 @@ KP.app = (function () {
     return p;
   }
   function remaining(p) { return Math.max(0, Math.max(p.rule ? p.rule.until : 0, p.waitUntil) - Date.now()); }
+  function refused() { var a = account(); return !!(a && blocked(panel(a))); }
   function blocked(p) { return p.rule && (p.rule.status !== 429 || remaining(p) > 0); }
   function hold(p, status, until) {
     // Keep an earlier manual-only restriction if a recovery attempt is rate-limited.
@@ -84,7 +85,7 @@ KP.app = (function () {
   var FAILS_MAX = 3, FAIL_REST_MS = [60000, 300000, 900000];
   var LABELS = { get_vod_info: 'Fiche film', get_series_info: 'Fiche série', get_short_epg: 'Mini-guide', get_simple_data_table: 'Guide' };
   function resting(p, action) {
-    return ['', action].reduce(function (ms, k) { return Math.max(ms, p.fails[k] ? p.fails[k].until - Date.now() : 0); }, 0);
+    return ['', 'flux', action].reduce(function (ms, k) { return Math.max(ms, p.fails[k] ? p.fails[k].until - Date.now() : 0); }, 0);
   }
   function failed(p, key, why) {
     var f = p.fails[key] || (p.fails[key] = { n: 0, until: 0 });
@@ -96,6 +97,16 @@ KP.app = (function () {
     if (f.n === FAILS_MAX && KP.errlog) KP.errlog.record('Accès fournisseur · ' + (key ? (LABELS[key] || key) + ' · ' : '') + why +
       ' · ' + FAILS_MAX + ' échecs de suite, demandes automatiques en pause');
   }
+  // A refused stream may only mean that the connection is taken: what is automatic rests a minute, OK still asks.
+  function streamRefused(status) {
+    var a = account();
+    if (!a) return;
+    var p = panel(a), until = Date.now() + FAIL_REST_MS[0];
+    p.fails.flux = { n: 0, until: until };
+    if (KP.errlog) KP.errlog.record('Accès fournisseur · Lecture · HTTP ' + status + ' · demandes automatiques en pause une minute');
+  }
+  // Back on the network: the failures of a dead link say nothing of the server.
+  function linkBack() { panels.forEach(function (p) { delete p.fails['']; }); }
   // One start per actual fetch, including worker attempts. The queue is serial, so
   // the newest timestamp is the request refused, excluded from both prior counts.
   function countStart(p, at) {
@@ -149,13 +160,13 @@ KP.app = (function () {
   function api(action, params, tries, signal, relevant, priority) {
     var a = account(), ticket = generation;
     if (!a) return Promise.reject(new Error('aucun compte'));
-    // Only a sheet says when it was opened with OK (priority 0).
-    var p = panel(a), sheet = priority;
+    // Only what OK opened says so (priority 0): it goes through the rests.
+    var p = panel(a), asked = priority;
     priority = priority || function () { return tries === Infinity ? 2 : 0; };
     function valid() {
       if (blocked(p)) throw new Error('HTTP ' + p.rule.status);
       if (p.waitUntil > Date.now()) throw new Error('Serveur en pause');
-      if (resting(p, action) && !(sheet && sheet() === 0)) { p.skipped++; throw new Error('Pause après plusieurs échecs'); }
+      if (resting(p, action) && !(asked && asked() === 0)) { p.skipped++; throw new Error('Pause après plusieurs échecs'); }
       if (ticket !== generation || syncing || !same(a, account()) || (signal && signal.aborted) || (relevant && !relevant())) {
         throw new Error('Demande annulée');
       }
@@ -186,17 +197,35 @@ KP.app = (function () {
         if (pendingRequest === ctl) pendingRequest = null;
       }
       countStart(p, Date.now());
-      if (relevant && !tries) p.misses++;
+      if (relevant && !tries && /_info$/.test(action)) p.misses++;
+      // No answer, or 15 s of silence before or after the headers, unless the app dropped the request itself.
+      function silent(e) {
+        if (ticket === generation && !(signal && signal.aborted)) failed(p, '', 'serveur injoignable');
+        throw e;
+      }
       return fetch(KP.xtream.apiUrl(a, action, params), KP.xtream.apiOptions(ctl.signal)).then(function (r) {
         if (ticket !== generation || !same(a, account())) throw new Error('Demande annulée');
-        if (r.ok) { p.lastOK = Date.now(); recovered(p); delete p.fails['']; delete p.fails[action]; return r.json(); }
+        if (r.ok) return r.text().then(function (text) {
+          // The guide runs beside the queue: the account may have been refused while this answer was being read.
+          if (ticket !== generation || !same(a, account())) throw new Error('Demande annulée');
+          var data = null;
+          try { data = JSON.parse(text); } catch (e) {
+            // An empty body is a panel with nothing to say; a page of HTML is one that does not answer.
+            if (text.trim()) failed(p, action, 'réponse illisible');
+            throw e;
+          }
+          p.lastOK = Date.now(); recovered(p); delete p.fails['']; delete p.fails[action];
+          return data;
+        }, silent);
         release();
         var status = r.status, after = KP.xtream.retryAfter(r);
-        // 404 and 410 speak of one title.
-        if (!stops(status) && status !== 404 && status !== 410) failed(p, action, 'HTTP ' + status);
-        if (KP.xtream.refused(status) || (status === 429 && (tries >= BUSY_WAIT.length || after > 10000))) {
+        // The wait holds the queue: only a 429, which speaks to everyone, or a request made with OK is worth it.
+        var again = BUSY[status] && tries < BUSY_WAIT.length && after <= 10000 && (status === 429 || priority() === 0);
+        // 404 and 410 speak of one title. One request is one failure, whatever its tries.
+        if (!again && !stops(status) && status !== 404 && status !== 410) failed(p, action, 'HTTP ' + status);
+        if (KP.xtream.refused(status) || (status === 429 && !again)) {
           pause(p, status, action, after, KP.xtream.refusalRef(r));
-        } else if (BUSY[status] && tries < BUSY_WAIT.length && after <= 10000) {
+        } else if (again) {
           var ms = after || BUSY_WAIT[tries];
           if (status === 429) hold(p, status, Date.now() + ms);
           tries++;
@@ -205,11 +234,7 @@ KP.app = (function () {
         var error = new Error('HTTP ' + status);
         error.status = status;
         throw error;
-      }, function (e) {
-        // No answer or 15 s of silence, unless the app dropped the request itself.
-        if (ticket === generation && !(signal && signal.aborted)) failed(p, '', 'serveur injoignable');
-        throw e;
-      }).then(function (result) { release(); return result; }, function (e) { release(); throw e; });
+      }, silent).then(function (result) { release(); return result; }, function (e) { release(); throw e; });
     }
     tries = tries || 0;
     return enqueue(p, priority, function () {
@@ -223,8 +248,7 @@ KP.app = (function () {
     var a = account();
     return a && panel(a).key;
   }
-  // Serialize the GET up to its response headers. Parsing and storage must not
-  // hold the API queue while the user moves to another screen.
+  // Only the start goes through the queue: a panel can take long to build the file, and OK must not wait for it.
   function scheduleGuide(owner, current, send) {
     var a = account(), ticket = generation;
     if (!a || !owner) return Promise.resolve(false);
@@ -232,12 +256,11 @@ KP.app = (function () {
     return enqueue(p, function () { return 2; }, async function () {
       if (nextStart > Date.now()) await wait(nextStart - Date.now());
       if (!current() || syncing || generation !== ticket || blocked(p) || remaining(p) ||
-          owner !== p.key || !same(a, account())) return false;
+          resting(p, 'xmltv.php') || owner !== p.key || !same(a, account())) return false;
       if (KP.xtream.requestDelay(p.starts, Date.now(), true)) { p.skipped++; return false; }
       countStart(p, Date.now());
       nextStart = Date.now() + GAP_MS;
-      var r = await send(a);
-      if (stops(r.status)) pause(p, r.status, 'Guide XMLTV', r.delay, r.ref);
+      send(a).then(function (r) { if (stops(r.status)) pause(p, r.status, 'Guide XMLTV', r.delay, r.ref); });
       return true;
     });
   }
@@ -479,7 +502,8 @@ KP.app = (function () {
     var infoCache = sheets[type], limit = type === 'series' ? 24 : 48;
     var k = String(id), entry = infoCache.get(k);
     var p = a && panel(a);
-    if (entry && entry.retryAt && Date.now() >= entry.retryAt) entry = null;
+    // OK asks again for a title whose preview failed; its own failure then holds for the whole opening.
+    if (entry && entry.retryAt && (Date.now() >= entry.retryAt || (entry.previewed && !current))) entry = null;
     if (entry && entry.partial && ((!current && !blocked(p)) || Date.now() >= entry.expires)) entry = null;
     infoCache.delete(k);
     if (!entry) {
@@ -493,6 +517,7 @@ KP.app = (function () {
           return r || {};
         }, function (e) {
           // A fast failure must not trigger the same request again for the plot.
+          entry.previewed = !!entry.current;
           entry.current = null;
           if (e.status) entry.retryAt = Date.now() + 30000;
           else if (infoCache.get(k) === entry) infoCache.delete(k);
@@ -667,6 +692,13 @@ KP.app = (function () {
     return true;
   }
 
+  // OK held repeats keydown. Some remotes never set KeyboardEvent.repeat, others lose the keyup.
+  var OK_REPEAT_MS = 700, okAt = 0;
+  function okHeld(act, e) {
+    var now = Date.now(), again = act === 'enter' && (e.repeat || now - okAt < OK_REPEAT_MS);
+    okAt = act === 'enter' ? now : 0;
+    return again;
+  }
   function onKey(e) {
     var top = stack[stack.length - 1];
     if (KP.sys) KP.sys.touch();
@@ -684,19 +716,22 @@ KP.app = (function () {
     var act = KP.keys.action(e);
     if (!act || !top) return;
     e.preventDefault();
+    var again = okHeld(act, e);
     if (act === 'enter' && KP.ui && KP.ui.busy()) return;    // OK repeats of a hold (ui.js)
-    if (quit) { quitKey(act); return; }
+    // A question answered by a held OK could come back at once and be answered again, a request each time.
+    if (quit) { if (!again) quitKey(act); return; }
     if (colorShortcut(top, act)) return;
     var timing = top.scroll && KP.scroll.enabled() && KP.scroll.arrows(act);
     var start = timing ? performance.now() : 0;
     if (top.scroll) top.scroll.press(act, e);
-    if (top.key(act, e) === false && act === 'back') back();
+    if (top.key(act, e, again) === false && act === 'back') back();
     if (timing && top === stack[stack.length - 1]) KP.scroll.sample(start);
   }
   // A held key repeats keydown and ends with one keyup: KP.ui.hold, then the top screen's optional release().
   // A release may come with no matching press (its keydown went to another screen or a question).
   function onKeyUp(e) {
     var top = stack[stack.length - 1], act = KP.keys.action(e);
+    if (act === 'enter') okAt = 0;
     if (!act || (document.activeElement && document.activeElement.tagName === 'INPUT')) return;
     if (top && top.scroll) top.scroll.release(act);
     if (KP.ui) KP.ui.release(act);
@@ -715,8 +750,9 @@ KP.app = (function () {
     document.addEventListener('keyup', onKeyUp);
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) KP.player.suspend();
-      else KP.player.restore();
+      else { linkBack(); KP.player.restore(); }
     });
+    if (self.addEventListener) self.addEventListener('online', linkBack);
     var a = load('account');
     // The hooks run even when the first screen throws; that error still reaches the error log.
     function hooks(meta) {
@@ -742,7 +778,7 @@ KP.app = (function () {
 
   return {
     load: load, save: save, esc: esc, account: account, settings: settings, liveCountries: liveCountries, setSetting: setSetting, api: api, panelJob: panelJob, serverStats: serverStats,
-    guideKey: guideKey, scheduleGuide: scheduleGuide,
+    guideKey: guideKey, scheduleGuide: scheduleGuide, refused: refused, streamRefused: streamRefused, linkBack: linkBack,
     ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, position: position, info: info, resetCatalog: resetCatalog, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, hideToast: hideToast, start: start
   };
 })();

@@ -53,6 +53,77 @@ test('VOD saves the time event, limits AVPlay reads during credits and waits for
   assert.equal(watched['vod:1'], 1);
 });
 
+test('live: a refused channel keeps its screen, and OK opens it again; the repeats of a held OK do not', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const node = () => ({
+    hidden: true, style: { setProperty() {} }, querySelector: node, querySelectorAll: () => [],
+    getAttribute: () => null, setAttribute() {}, removeAttribute() {}, appendChild() {}, remove() {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }
+  });
+  const KP = load(['db.js', 'fmt.js', 'player-logic.js', 'sub-style.js', 'ui.js', 'screens/watch.js'], {
+    Date, KP: { icons: {}, screens: {} },
+    document: { body: node(), createElement: node, addEventListener() {}, removeEventListener() {} }
+  });
+  const events = {}, opened = [];
+  let backs = 0;
+  KP.player = {
+    on: (name, fn) => { events[name] = fn; return () => {}; }, state: () => 'idle', open(url) { opened.push(url); }, stop() {}, setFit() {},
+    retry() { assert.fail('nothing is waiting'); }, position: () => 0, duration: () => 0
+  };
+  KP.app = {
+    settings: () => ({}), esc: String, clock: () => () => {}, account() {}, focus() {}, back() { backs++; }, toast() {}, load() {}, save() {}
+  };
+  KP.xtream = { streamUrl: (account, kind, id) => 'mock-' + id };
+  KP.liveEpg = { short: async () => [], at: () => -1 };
+  const page = KP.screens.watch({ kind: 'live', list: [{ id: 1, name: 'Une' }], index: 0 });
+  page.enter();
+  t.after(() => page.leave());
+  await new Promise(setImmediate);
+  const before = opened.length;
+  events.error({ message: 'Lecture refusée par le serveur (HTTP 403).' });
+  assert.equal(backs, 0);
+  page.key('enter', { repeat: true });
+  assert.equal(opened.length, before);
+  page.key('enter', {});
+  assert.equal(opened.length, before + 1);
+});
+
+test('OK and the media keys held do nothing more: neither pause and resume of live, nor a new opening', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1e12 });
+  const node = () => ({
+    hidden: true, style: { setProperty() {} }, querySelector: node, querySelectorAll: () => [],
+    getAttribute: () => null, setAttribute() {}, removeAttribute() {}, appendChild() {}, remove() {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }
+  });
+  const KP = load(['db.js', 'fmt.js', 'player-logic.js', 'sub-style.js', 'ui.js', 'screens/watch.js'], {
+    Date, KP: { icons: {}, screens: {} },
+    document: { body: node(), createElement: node, addEventListener() {}, removeEventListener() {} }
+  });
+  let opens = 0;
+  KP.player = {
+    on: () => () => {}, state: () => 'playing', open() { opens++; }, stop() {}, setFit() {}, pause() {}, resume() {},
+    position: () => 0, duration: () => 0
+  };
+  KP.app = {
+    settings: () => ({}), esc: String, clock: () => () => {}, account() {}, focus() {}, back() {}, toast() {}, load() {}, save() {}
+  };
+  KP.xtream = { streamUrl: (account, kind, id) => 'mock-' + id };
+  KP.liveEpg = { short: async () => [], at: () => -1 };
+  const page = KP.screens.watch({ kind: 'live', list: [{ id: 1, name: 'Une' }], index: 0 });
+  page.enter();
+  t.after(() => page.leave());
+  await new Promise(setImmediate);
+  const before = opens;
+  page.key('playPause', {});
+  page.key('playPause', {});
+  assert.equal(opens, before + 1, 'paused, then opened again: two presses');
+  page.key('playPause', {});
+  for (let i = 0; i < 20; i++) page.key('playPause', { repeat: true });
+  for (let i = 0; i < 20; i++) page.key('enter', { repeat: true });
+  for (let i = 0; i < 20; i++) page.key('enter', {}, true);
+  assert.equal(opens, before + 1, 'held');
+});
+
 test('live: ▲ ▼ do nothing in a list of one channel, unless its stream is closed; a longer list still zaps', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
   const node = () => ({

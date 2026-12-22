@@ -42,7 +42,8 @@ KP.xmltv = (function () {
         KP.app.save('xmlAttempt.' + s.owner, Date.now(), true);
         s.due = Date.now() + PERIOD;
         clearTimeout(deadline);
-        deadline = setTimeout(active.stop, 15000);
+        // Until the headers: some panels build the whole file first. The queue does not wait for it.
+        deadline = setTimeout(active.stop, 60000);
         w.postMessage({ account: a });
       });
     }

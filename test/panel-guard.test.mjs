@@ -160,6 +160,60 @@ test('repeated failures rest what failed, longer each time; the guide, OK on a t
   assert.equal(calls.length, 19);
 });
 
+test('OK asks again for a title whose preview failed, once; a page of HTML is a failure, an empty body is not', async () => {
+  let answer = () => reply(500);
+  const {app, calls} = client(async () => answer());
+  await app.info('series', 1, true, () => true);
+  await app.info('series', 1, true, () => true);
+  assert.equal(calls.length, 1, 'the preview is not asked again');
+  await Promise.all([app.info('series', 1), app.info('series', 1, true, () => true)]);
+  assert.equal(calls.length, 2, 'OK is');
+  await app.info('series', 1);
+  assert.equal(calls.length, 2, 'once per opening');
+  answer = () => reply(200, {info:{plot:'ok'}});
+  await app.info('series', 2);
+  for (const [body, rests] of [['', false], ['<html>', true]]) {
+    answer = () => new Response(body);
+    for (let i = 0; i < 3; i++) await assert.rejects(app.api('get_short_epg', {}));
+    assert.equal(app.serverStats().rest > 0, rests, JSON.stringify(body));
+  }
+});
+
+test('a busy answer: one title is one failure, a preview does not hold the queue, OK waits and asks again', async () => {
+  const {app, calls, clock} = client(async () => reply(503));
+  const t0 = clock.now;
+  await app.info('vod', 1, true, () => true);
+  assert.equal(calls.length, 1);
+  assert.equal(clock.now, t0);
+  await app.info('vod', 2);
+  assert.equal(calls.length, 4, 'asked, then twice more');
+  assert.equal(app.serverStats().rest, 0, 'two titles, two failures');
+  await app.info('vod', 3);
+  assert.ok(app.serverStats().rest > 0);
+});
+
+test('a dead link rests everything until the network is back; a refused stream rests the previews for a minute, not OK', async () => {
+  let dead = true;
+  const {app, calls, clock} = client(async () => { if (dead) throw new TypeError('Failed to fetch'); return reply(200, {info:{plot:'ok'}}); });
+  for (let i = 0; i < 4; i++) await app.info('vod', i, true, () => true);
+  assert.equal(calls.length, 3);
+  dead = false;
+  app.linkBack();
+  await app.info('vod', 10, true, () => true);
+  assert.equal(calls.length, 4);
+  app.streamRefused(403);
+  app.linkBack();
+  assert.equal(app.refused(), false, 'the account itself is not blocked');
+  await app.info('vod', 11, true, () => true);
+  assert.equal(calls.length, 4);
+  await app.info('vod', 11);
+  assert.equal(calls.length, 5);
+  app.streamRefused(403);
+  clock.now += 60000;
+  await app.info('vod', 12, true, () => true);
+  assert.equal(calls.length, 6);
+});
+
 test('a refusal ends authentication without an HTTP fallback, preserves the failing step and never writes', async () => {
   for (const [at,phase,status] of [[1,'Connexion',403],[1,'Connexion',511],[1,'Connexion',513],[2,'Catégories des chaînes',403],[3,'Chaînes',513]]) {
     const K=load(modules);

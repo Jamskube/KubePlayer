@@ -164,6 +164,20 @@ test('two HTTP 500s pause only the failing JSON guide endpoint for one minute', 
   assert.equal(calls,4);
 });
 
+test('replay does not wait behind the background lookup of the same channel', async () => {
+  const f = local(snapshot()), e = f.k.liveEpg, prio = [], wanted = [];
+  f.k.app.api = (action, params, tries, signal, relevant, priority) => {
+    prio.push(priority());
+    wanted.push(relevant);
+    return prio.length === 1 ? new Promise(() => {}) : Promise.resolve({ epg_listings: [{ start_timestamp: 123, stop_timestamp: 456, title: 'Archive' }] });
+  };
+  e.full({ id: 77, name: 'Unlisted' }, () => true);
+  while (!prio.length) await new Promise(setImmediate);
+  assert.equal((await e.archive({ id: 77, name: 'Unlisted', arch: true }))[0].title, 'Archive');
+  assert.deepEqual(prio, [2, 0]);
+  assert.equal(wanted[0](), false, 'the first one drops itself');
+});
+
 test('replay keeps the panel archive and falls back to local listings on failure', async () => {
   const f = local(snapshot()), e = f.k.liveEpg;
   const ch = { ...live[0], arch:true, archDays:7 };

@@ -13,7 +13,7 @@ function setup(t) {
       const q = new URL(url).searchParams;
       const id = q.get('vod_id') || q.get('series_id') || q.get('action');
       calls.push(id);
-      return { ok: true, json: async () => ({ info: { plot: id } }) };
+      return Response.json({ info: { plot: id } });
     }
   });
   K.tmdb = { enabled: () => false };

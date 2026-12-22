@@ -26,6 +26,8 @@ KP.player = (function () {
   // times (about 5 min), then only when the viewer asks (retry): a TV left on overnight sent 950 requests to a server
   // that refused them. Off the network no try is spent at all: NET_POLL_MS until the link is back.
   var SLOW_MS = 30000, SLOW_MAX = 10, NET_POLL_MS = 2000, LOG_REFILL_MS = 3000;
+  // Between two starts asked by hand: OK held on a server that refuses at once sent a request per key repeat.
+  var MANUAL_GAP_MS = 5000, startedAt = 0, failedUrl = '';
   var SURFACE_ID = 'kp-avplay';
   // The only three modes avplay offers a TV app (no zoom or crop). Its own default is full screen, which
   // stretches films that are not 16:9: that is the "squashed film" seen in other apps, hence auto here.
@@ -92,7 +94,7 @@ KP.player = (function () {
   function setState(s) { if (s !== state) { state = s; emit('state', s); } }
 
   // Shown as is to the viewer: a sentence, never the code.
-  var refusal = 0, cancelResolve = null;
+  var refusal = 0, refusedMs = 0, asleep = false, parked = false, cancelResolve = null;
   function messageFor(code) {
     if (refusal) return 'Lecture refusée par le serveur (HTTP ' + refusal + '). Réessayez plus tard.';
     if (/NOT_SUPPORTED|UNSUPPORTED|NotSupported|CODEC|FORMAT/i.test(code)) return 'Ce téléviseur ne sait pas lire ce format.';
@@ -231,6 +233,7 @@ KP.player = (function () {
   function closeCurrent() {
     if (cancelResolve) cancelResolve();
     clearTimeout(openTimer);
+    suspended = false;
     if (!av) return;
     try { if (av.getState() !== 'NONE') { av.stop(); av.close(); } } catch (e) { try { av.close(); } catch (e2) { /* nothing open */ } }
     if (av === clip) { clip.dispose(); av = clip = null; }
@@ -273,9 +276,9 @@ KP.player = (function () {
   function reconnect(my) {
     stopWatch();
     gen++;
-    var offline = !!opts.persist && !netUp(), slow = !offline && tries >= maxTries();
+    var held = accountHeld(), offline = !held && !refusal && !!opts.persist && !netUp(), slow = !offline && (held || tries >= maxTries());
     if (!offline && !slow) tries++;
-    stopped = slow && ++slows > SLOW_MAX;
+    stopped = slow && (held || ++slows > SLOW_MAX);
     stats.reconnects++;
     var status = { n: tries, max: maxTries(), slow: slow, offline: offline };
     if (opts.seekable) status.position = lastGood;
@@ -287,17 +290,33 @@ KP.player = (function () {
     setState('opening');
     if (opts.seekable && lastGood > 0) opts.start = lastGood;
     if (!repair || repair.soft) repair = { soft: false, at: Date.now() };
-    if (offline) waitNet(0);
+    if (asleep) parked = !stopped;
+    else if (offline) waitNet(0);
     else if (stopped) note('essais arrêtés, OK pour réessayer');
-    else retryTimer = setTimeout(function () { retryTimer = null; start(); }, slow ? SLOW_MS : RETRY_MS[Math.min(tries, RETRY_MS.length) - 1]);
+    else retryTimer = setTimeout(startAlone, slow ? SLOW_MS : RETRY_MS[Math.min(tries, RETRY_MS.length) - 1]);
   }
   // Opens as soon as the link is back, and after SLOW_MS anyway: a TV that misreports its link must not hold
-  // the stream back for ever.
+  // the stream back for ever. Those openings count as slow tries: past SLOW_MAX only the link is watched.
   function waitNet(waited) {
     retryTimer = setTimeout(function () {
       retryTimer = null;
-      if (netUp() || waited + NET_POLL_MS >= SLOW_MS) start(); else waitNet(waited + NET_POLL_MS);
+      if (netUp()) { slows = 0; startAlone(); }
+      else if (waited + NET_POLL_MS >= SLOW_MS && slows < SLOW_MAX) { slows++; startAlone(); }
+      else waitNet(waited + NET_POLL_MS);
     }, NET_POLL_MS);
+  }
+  // The provider refused the account (app.js): nothing is reopened without the viewer.
+  function accountHeld() { return !opts.trailer && !!(KP.app && KP.app.refused && KP.app.refused()); }
+  // A try nobody asked for: the account may have been refused since it was armed.
+  function startAlone() {
+    retryTimer = null;
+    if (accountHeld()) fail(gen, 'CONNECTION (compte refusé)'); else start();
+  }
+  function startByHand() {
+    var ms = startedAt + MANUAL_GAP_MS - Date.now();
+    if (!(ms > 0 && ms <= MANUAL_GAP_MS)) { start(); return; }
+    setState('opening');
+    retryTimer = setTimeout(function () { retryTimer = null; start(); }, ms);
   }
   // The viewer asks again now, instead of waiting for the next try or after the last one.
   function retry() {
@@ -305,7 +324,7 @@ KP.player = (function () {
     slows = 0;
     clearTimeout(retryTimer);
     retryTimer = null;
-    start();
+    startByHand();
   }
 
   // Asks avplay for the same place again: a new request on a new connection, the picture staying on screen.
@@ -332,7 +351,11 @@ KP.player = (function () {
     saidTry = tries;
     // A stream that has shown pictures is one this TV can read: whatever avplay says afterwards is a cut.
     var cut = /CONNECTION|NETWORK|TIMEOUT|STALL/i.test(said) || played;
-    if (!refusal && cut && maxTries() > 0 && (tries < maxTries() || opts.persist)) { reconnect(my); return; }
+    // Refused after a picture: a one-connection provider often still counts the stream just cut. The quick tries, no more.
+    var again = refusal ? played && tries < Math.min(maxTries(), RETRY_MS.length) : cut && maxTries() > 0 && (tries < maxTries() || opts.persist);
+    if (again && (opts.persist || !accountHeld())) { reconnect(my); return; }
+    if (refusal && !opts.trailer && KP.app && KP.app.streamRefused) KP.app.streamRefused(refusal);
+    failedUrl = url;
     stopWatch();
     gen++;
     closeCurrent();
@@ -371,6 +394,8 @@ KP.player = (function () {
             repair = null;
           }
           if (goodMs >= GOOD_MS) softDone = false;
+          // Refused in passing while the picture goes on: an ordinary cut later is not that refusal.
+          if (refusal && (refusedMs += TICK_MS) >= STEADY_MS) refusal = 0;
           if (shown >= STEADY_MS) { tries = slows = 0; lastSaid = ''; saidTry = -1; }
         }
         if (pos > 0 && pos !== lastPos) lastGood = pos;
@@ -415,7 +440,7 @@ KP.player = (function () {
       if (over || x.readyState < 2) return;
       if (x.status === 429 || KP.xtream.refused(x.status)) { end(u, x.status); return; }
       var f = x.responseURL || u;
-      if (f === u) direct[h] = true;
+      if (f === u) { if (!(x.status >= 400)) direct[h] = true; }
       else note('redirigé ' + (hostOf(f) === h ? 'sur le même serveur' : 'vers un autre serveur'));
       end(f);
     };
@@ -430,12 +455,16 @@ KP.player = (function () {
   function start() {
     var my = ++gen;
     refusal = 0;
-    stopped = false;
+    stopped = parked = false;
     // A try still waiting (restore() after a cut while the TV slept) must not reopen over this one.
     clearTimeout(retryTimer);
     retryTimer = null;
     stopWatch();
     closeCurrent();
+    // Nothing opens behind another app, whatever asked for it (a zap, a wait, a late open): restore() does.
+    if (asleep) { parked = true; setState('opening'); return; }
+    startedAt = Date.now();
+    failedUrl = '';
     // Close the previous surface before creating a temporary one. The next open uses AVPlay again.
     if (opts.trailer && url.indexOf('blob:') === 0) av = clip = videoBackend(self.document, opts.trailerHeight === 720 ? 720 : 1080, opts.videoHost);
     var p = backend();
@@ -499,7 +528,7 @@ KP.player = (function () {
         onevent: function (type, data) {
           if (my !== gen || !/HTTP_ERROR/i.test(String(type))) return;
           var match = /^\s*(?:HTTP(?:\/\d\.\d)?\s+)?(\d{3})\b/i.exec(String(data)), code = match ? Number(match[1]) : 0;
-          if ((code === 429 || KP.xtream.refused(code)) && !opts.trailer) refusal = code;
+          if ((code === 429 || KP.xtream.refused(code)) && !opts.trailer) { refusal = code; refusedMs = 0; }
           note('HTTP ' + data);
         },
         onerrormsg: function (id, msg) { if (my === gen) note(String(id) + ' ' + String(msg || '')); },
@@ -549,7 +578,7 @@ KP.player = (function () {
     // opts.paused: the stream is reopened under a paused picture (a subtitle file added) and waits paused too.
     holdPaused = !!opts.paused;
     lastGood = opts.start || 0;
-    start();
+    if (failedUrl === u) startByHand(); else start();
   }
 
   // Channel keys: only the last request inside ZAP_MS opens; the current stream plays until then.
@@ -570,7 +599,7 @@ KP.player = (function () {
   }
 
   function stop() {
-    suspended = false;
+    suspended = parked = false;
     stopped = false;
     clearTimeout(zapTimer);
     zapTimer = null;
@@ -619,15 +648,25 @@ KP.player = (function () {
   function duration() { try { return av ? av.getDuration() : 0; } catch (e) { return 0; } }
 
   function suspend() {
+    asleep = true;
     if (!av) return;
     // Before the stream is frozen: the TV going off is the last moment the position can still be read.
     emit('suspend');
     try {
       var s = av.getState();
-      if (s === 'READY' || s === 'PLAYING' || s === 'PAUSED') { av.suspend(); flaps = []; suspended = true; }
+      if (s === 'READY' || s === 'PLAYING' || s === 'PAUSED') { av.suspend(); flaps = []; suspended = true; return; }
     } catch (e) { /* nothing to suspend */ }
+    // Opening, or waiting for its next try: nothing may open behind another app, restore() asks again.
+    if (state !== 'opening' || stopped) return;
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    gen++;
+    closeCurrent();
+    parked = true;
   }
   function restore() {
+    asleep = false;
+    if (parked) { parked = false; if (opts.seekable) opts.start = lastGood; startAlone(); return; }
     if (!suspended) return;
     suspended = false;
     try {
