@@ -135,7 +135,7 @@ function screen(t, {fetch = service(media), tmdb, tv = true, canPlay = true} = {
     return node;
   }
   const av = {getState: () => 'NONE', open: url => opens.push(url)};
-  const KP = load(['lang.js', 'ui.js', 'player-logic.js', 'player.js', 'trailer-hd.js', 'trailer.js', 'screens/trailer.js'], {
+  const KP = load(['lang.js', 'ui.js', 'player-logic.js', 'xtream.js', 'player.js', 'trailer-hd.js', 'trailer.js', 'screens/trailer.js'], {
     KP: {screens: {}}, Date, fetch, MediaSource, webapis: tv ? {avplay: av} : undefined,
     document: {createElement: element, body: element('body'), getElementById: () => null},
     addEventListener: (type, listener) => { if (type === 'message') messages.add(listener); },

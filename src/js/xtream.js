@@ -178,9 +178,13 @@ KP.xtream = (function () {
   // Panels insert fake channels like "##### GENERAL #####" as section headers; they never play.
   function isSeparator(name) { return /#{3,}|={3,}|-{4,}|\*{3,}/.test(str(name)); }
 
+  // The provider refuses this account or this address: asking again cannot help. The one list for sheets, guide, sync
+  // and streams. 511 and 513 are what the owner's provider answered on the home line, beside 403 (December 2026).
+  function refused(status) { return status === 401 || status === 403 || status === 511 || status === 513; }
+
   // Keep the provider support reference only. The request URL contains the account.
   function refusalRef(response) {
-    if (response.status !== 403 || !response.headers || !response.headers.get) return '';
+    if (!refused(response.status) || !response.headers || !response.headers.get) return '';
     var id = response.headers.get('cf-ray') || '';
     return /^[a-f0-9]{16,24}-[A-Z]{3}$/.test(id) ? id : '';
   }
@@ -202,6 +206,7 @@ KP.xtream = (function () {
   }
 
   return {
+    refused: refused,
     refusalRef: refusalRef,
     requestDelay: requestDelay,
     requestLimit: REQUEST_LIMIT,

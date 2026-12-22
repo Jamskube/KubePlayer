@@ -96,8 +96,9 @@ KP.screens.settings = function () {
     var state = d.status ? 'Pause HTTP ' + d.status : d.wait ? 'Limite locale' :
       d.recent >= d.background ? 'Aperçus limités' : 'Aucune pause';
     if (d.wait) state += ' · ' + d.wait + ' s';
+    else if (d.rest && !d.status) state = 'Pause après échecs · ' + d.rest + ' s';
     var count = d.hits + d.misses;
-    list.push({ label: 'Demandes API', value: state, sub: d.status === 401 || d.status === 403 ? 'Reprise par synchronisation manuelle' : 'Hors vidéo et images' });
+    list.push({ label: 'Demandes API', value: state, sub: d.status && d.status !== 429 ? 'Reprise par synchronisation manuelle' : 'Hors vidéo et images' });
     list.push({ label: 'Dernières 60 secondes', value: d.recent + ' / ' + d.limit + ' · ' + d.queued + ' en attente' });
     list.push({ label: 'Depuis le démarrage', value: d.total + (d.total > 1 ? ' envois' : ' envoi') + ' · ' + d.skipped + (d.skipped > 1 ? ' évités' : ' évité') });
     list.push({ label: 'Fiches en cache', sub: 'Mémoire et stockage local', value: count ? Math.round(100 * d.hits / count) + ' % · ' + d.hits + ' sur ' + count : 'Aucune consultation' });

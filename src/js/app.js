@@ -36,10 +36,11 @@ KP.app = (function () {
   }
 
   // A single queue for the guide, title sheets and post-sync checks. A refusal cancels
-  // pending work. Only a successful manual connection/sync releases a 401 or 403.
+  // pending work. Only a successful manual connection/sync releases it (429 expires alone).
   var GAP_MS = 250, BUSY = { 429: 1, 502: 1, 503: 1, 504: 1 }, BUSY_WAIT = [2000, 5000];
   var tail = Promise.resolve(), nextStart = 0, generation = 0, syncing = false;
   var pendingRequest = null, jobs = [];
+  function stops(status) { return status === 429 || KP.xtream.refused(status); }
   function same(a, b) {
     return !!a && !!b && a.user === b.user && a.pass === b.pass &&
       (a.resolved || a.server) === (b.resolved || b.server);
@@ -59,8 +60,8 @@ KP.app = (function () {
     if (panels.has(id)) return panels.get(id);
     var key = KP.profiles && KP.profiles.sha256 ? 'panelPause.' + KP.profiles.sha256(id) : '';
     var rule = key && load(key, true);
-    if (!rule || [401, 403, 429].indexOf(rule.status) < 0 || !Number.isFinite(rule.until) || rule.until < 0) rule = null;
-    var p = { key: key, rule: rule, starts: [], total: 0, waitUntil: 0, queued: 0, skipped: 0, warnedUntil: 0, hits: 0, misses: 0, lastOK: 0 };
+    if (!rule || !stops(rule.status) || !Number.isFinite(rule.until) || rule.until < 0) rule = null;
+    var p = { key: key, rule: rule, fails: {}, starts: [], total: 0, waitUntil: 0, queued: 0, skipped: 0, warnedUntil: 0, hits: 0, misses: 0, lastOK: 0 };
     panels.set(id, p);
     return p;
   }
@@ -77,6 +78,24 @@ KP.app = (function () {
     p.rule = null;
     if (p.key) save(p.key, null, true);
   }
+  // Any other failure says nothing of the account: it rests what failed, longer each time, and lifts by itself.
+  // HTTP errors count per action (some panels answer 500 to every guide request while the sheets work); a dead link
+  // counts once for all, under ''. OK on a title goes through the rest, and its success ends it.
+  var FAILS_MAX = 3, FAIL_REST_MS = [60000, 300000, 900000];
+  var LABELS = { get_vod_info: 'Fiche film', get_series_info: 'Fiche série', get_short_epg: 'Mini-guide', get_simple_data_table: 'Guide' };
+  function resting(p, action) {
+    return ['', action].reduce(function (ms, k) { return Math.max(ms, p.fails[k] ? p.fails[k].until - Date.now() : 0); }, 0);
+  }
+  function failed(p, key, why) {
+    var f = p.fails[key] || (p.fails[key] = { n: 0, until: 0 });
+    // Tries made by hand during a rest do not lengthen it.
+    if (f.until > Date.now() || ++f.n < FAILS_MAX) return;
+    var ms = FAIL_REST_MS[Math.min(f.n - FAILS_MAX, FAIL_REST_MS.length - 1)];
+    f.until = Date.now() + ms;
+    // Written once per run of failures: the journal only keeps 30 lines.
+    if (f.n === FAILS_MAX && KP.errlog) KP.errlog.record('Accès fournisseur · ' + (key ? (LABELS[key] || key) + ' · ' : '') + why +
+      ' · ' + FAILS_MAX + ' échecs de suite, demandes automatiques en pause');
+  }
   // One start per actual fetch, including worker attempts. The queue is serial, so
   // the newest timestamp is the request refused, excluded from both prior counts.
   function countStart(p, at) {
@@ -92,6 +111,7 @@ KP.app = (function () {
       status: blocked(p) ? p.rule.status : 0, wait: Math.ceil(Math.max(remaining(p), delay) / 1000),
       recent: p.starts.length, total: p.total, queued: p.queued, skipped: p.skipped,
       hits: p.hits, misses: p.misses, lastOK: p.lastOK,
+      rest: Math.ceil(Object.keys(p.fails).reduce(function (ms, k) { return Math.max(ms, resting(p, k)); }, 0) / 1000),
       limit: KP.xtream.requestLimit, background: KP.xtream.backgroundLimit,
       incident: p.key && (load('errors') || []).find(function (e) { return e.panel === p.key; }) || null
     };
@@ -105,9 +125,8 @@ KP.app = (function () {
   function pause(p, status, action, delay, ref) {
     hold(p, status, Date.now() + Math.max(delay || 0, 60000));
     generation++;
-    var labels = { get_vod_info: 'Fiche film', get_series_info: 'Fiche série', get_short_epg: 'Mini-guide', get_simple_data_table: 'Guide' };
     var counts = ' · API avant cet appel · ' + Math.max(0, p.starts.length - 1) + ' en 60 s · ' + Math.max(0, p.total - 1) + ' depuis le démarrage';
-    if (KP.errlog) KP.errlog.record('Accès fournisseur · ' + (labels[action] || action) + ' · HTTP ' + status + counts +
+    if (KP.errlog) KP.errlog.record('Accès fournisseur · ' + (LABELS[action] || action) + ' · HTTP ' + status + counts +
       ' · demandes suspendues' + (ref ? ' · Réf. ' + ref : ''), p.key);
     if (!syncing && toastEl) notice(p);
   }
@@ -130,11 +149,13 @@ KP.app = (function () {
   function api(action, params, tries, signal, relevant, priority) {
     var a = account(), ticket = generation;
     if (!a) return Promise.reject(new Error('aucun compte'));
-    var p = panel(a);
+    // Only a sheet says when it was opened with OK (priority 0).
+    var p = panel(a), sheet = priority;
     priority = priority || function () { return tries === Infinity ? 2 : 0; };
     function valid() {
       if (blocked(p)) throw new Error('HTTP ' + p.rule.status);
       if (p.waitUntil > Date.now()) throw new Error('Serveur en pause');
+      if (resting(p, action) && !(sheet && sheet() === 0)) { p.skipped++; throw new Error('Pause après plusieurs échecs'); }
       if (ticket !== generation || syncing || !same(a, account()) || (signal && signal.aborted) || (relevant && !relevant())) {
         throw new Error('Demande annulée');
       }
@@ -168,10 +189,12 @@ KP.app = (function () {
       if (relevant && !tries) p.misses++;
       return fetch(KP.xtream.apiUrl(a, action, params), KP.xtream.apiOptions(ctl.signal)).then(function (r) {
         if (ticket !== generation || !same(a, account())) throw new Error('Demande annulée');
-        if (r.ok) { p.lastOK = Date.now(); recovered(p); return r.json(); }
+        if (r.ok) { p.lastOK = Date.now(); recovered(p); delete p.fails['']; delete p.fails[action]; return r.json(); }
         release();
         var status = r.status, after = KP.xtream.retryAfter(r);
-        if (status === 401 || status === 403 || (status === 429 && (tries >= BUSY_WAIT.length || after > 10000))) {
+        // 404 and 410 speak of one title.
+        if (!stops(status) && status !== 404 && status !== 410) failed(p, action, 'HTTP ' + status);
+        if (KP.xtream.refused(status) || (status === 429 && (tries >= BUSY_WAIT.length || after > 10000))) {
           pause(p, status, action, after, KP.xtream.refusalRef(r));
         } else if (BUSY[status] && tries < BUSY_WAIT.length && after <= 10000) {
           var ms = after || BUSY_WAIT[tries];
@@ -182,6 +205,10 @@ KP.app = (function () {
         var error = new Error('HTTP ' + status);
         error.status = status;
         throw error;
+      }, function (e) {
+        // No answer or 15 s of silence, unless the app dropped the request itself.
+        if (ticket === generation && !(signal && signal.aborted)) failed(p, '', 'serveur injoignable');
+        throw e;
       }).then(function (result) { release(); return result; }, function (e) { release(); throw e; });
     }
     tries = tries || 0;
@@ -210,7 +237,7 @@ KP.app = (function () {
       countStart(p, Date.now());
       nextStart = Date.now() + GAP_MS;
       var r = await send(a);
-      if (r.status === 401 || r.status === 403 || r.status === 429) pause(p, r.status, 'Guide XMLTV', r.delay, r.ref);
+      if (stops(r.status)) pause(p, r.status, 'Guide XMLTV', r.delay, r.ref);
       return true;
     });
   }
@@ -240,9 +267,10 @@ KP.app = (function () {
         if (m.wait && !m.local) waitUntil = Date.now() + m.wait * 1000;
         if (m.wait && m.status === 429) hold(p, 429, waitUntil);
       } else {
-        if (m.status === 401 || m.status === 403 || m.status === 429) pause(p, m.status, m.phase, m.retryMs, m.ref);
+        if (stops(m.status)) pause(p, m.status, m.phase, m.retryMs, m.ref);
         if (m.type === 'done' || m.type === 'langs') {
           recovered(p);
+          p.fails = {};
           p.lastOK = Date.now();
           nextStart = Date.now() + GAP_MS;
         }

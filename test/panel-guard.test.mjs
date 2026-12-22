@@ -125,15 +125,50 @@ test('auth, categories, guide and details request JSON without shared cookies or
   calls.forEach(check);
 });
 
+test('repeated failures rest what failed, longer each time; the guide, OK on a title and a recovery are not held back', async () => {
+  let status = 500;
+  const {app, calls, clock, logs} = client(async () => {
+    if (!status) throw new TypeError('Failed to fetch');
+    return reply(status, {info:{plot:'ok'}});
+  });
+  let id = 0;
+  // A preview every 8 s, as the home screen asks for while nobody touches the remote.
+  const idle = async ms => { for (const end = clock.now + ms; clock.now < end; clock.now += 8000) await app.info('vod', ++id, true, () => true, true); };
+  await idle(3600000);
+  // 3 failures, then one try after 1 min, 5 min and every 15 min.
+  assert.equal(calls.length, 8);
+  assert.equal(logs.length, 1);
+  assert.ok(app.serverStats().rest > 0);
+  assert.equal(app.serverStats().status, 0, 'no refusal: nothing to release by hand');
+  await assert.rejects(app.api('get_short_epg', {}), /HTTP 500/);
+  assert.equal(calls.length, 9, 'the guide is counted apart');
+  status = 200;
+  assert.equal((await app.info('vod', ++id)).info.plot, 'ok');
+  assert.equal(calls.length, 10, 'OK goes through the rest');
+  assert.equal(app.serverStats().rest, 0);
+  await app.info('vod', ++id, true, () => true);
+  assert.equal(calls.length, 11, 'previews are back');
+  // An unknown title is no failure of the server.
+  status = 404;
+  for (let i = 0; i < 5; i++) { clock.now += 8000; await app.info('vod', ++id, true, () => true); }
+  assert.equal(calls.length, 16);
+  // No answer at all rests everything, the guide included.
+  status = 0;
+  for (let i = 0; i < 5; i++) { clock.now += 8000; await app.info('vod', ++id, true, () => true); }
+  assert.equal(calls.length, 19);
+  await assert.rejects(app.api('get_short_epg', {}), /plusieurs échecs/);
+  assert.equal(calls.length, 19);
+});
+
 test('a refusal ends authentication without an HTTP fallback, preserves the failing step and never writes', async () => {
-  for (const [at,phase] of [[1,'Connexion'],[2,'Catégories des chaînes'],[3,'Chaînes']]) {
+  for (const [at,phase,status] of [[1,'Connexion',403],[1,'Connexion',511],[1,'Connexion',513],[2,'Catégories des chaînes',403],[3,'Chaînes',513]]) {
     const K=load(modules);
     let count=0;
     const result=await K.sync.run({...account,server:'example.invalid'}, {
       post(){}, pace:async()=>{}, db:{writeCatalog:()=>assert.fail()},
-      fetch:async()=> ++count===at ? reply(403) : reply(200,count===1 ? {user_info:{auth:1,status:'Active'}} : [])
+      fetch:async()=> ++count===at ? reply(status) : reply(200,count===1 ? {user_info:{auth:1,status:'Active'}} : [])
     });
-    assert.equal(result.status,403);
+    assert.equal(result.status,status);
     assert.equal(result.phase,phase);
     assert.equal(count,at);
     assert.doesNotMatch(JSON.stringify(plain(result)), /example|demo|password/i);

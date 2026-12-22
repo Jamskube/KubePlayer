@@ -52,3 +52,39 @@ test('VOD saves the time event, limits AVPlay reads during credits and waits for
   events.ended();
   assert.equal(watched['vod:1'], 1);
 });
+
+test('live: ▲ ▼ do nothing in a list of one channel, unless its stream is closed; a longer list still zaps', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const node = () => ({
+    hidden: true, style: { setProperty() {} }, querySelector: node, querySelectorAll: () => [],
+    getAttribute: () => null, setAttribute() {}, removeAttribute() {}, appendChild() {}, remove() {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false }
+  });
+  for (const [size, zaps] of [[1, 0], [2, 2]]) {
+    const KP = load(['db.js', 'fmt.js', 'player-logic.js', 'sub-style.js', 'ui.js', 'screens/watch.js'], {
+      Date, KP: { icons: {}, screens: {} },
+      document: { body: node(), createElement: node, addEventListener() {}, removeEventListener() {} }
+    });
+    const zapped = [];
+    let state = 'playing';
+    KP.player = {
+      on: () => () => {}, state: () => state, open() {}, stop() {}, setFit() {},
+      zap(url) { zapped.push(url); }, position: () => 0, duration: () => 0
+    };
+    KP.app = {
+      settings: () => ({}), esc: String, clock: () => () => {}, account() {}, focus() {}, back() {}, toast() {}, load() {}, save() {}
+    };
+    KP.xtream = { streamUrl: (account, kind, id) => 'mock-' + id };
+    KP.liveEpg = { short: async () => [] };
+    const list = [{ id: 1, name: 'Une' }, { id: 2, name: 'Deux' }].slice(0, size);
+    const page = KP.screens.watch({ kind: 'live', list, index: 0 });
+    page.enter();
+    page.key('up');
+    page.key('down');
+    assert.equal(zapped.length, zaps, size + ' channel(s)');
+    state = 'idle';
+    page.key('up');
+    assert.equal(zapped.length, zaps + 1, 'after a failure the key still asks for the stream');
+    page.leave();
+  }
+});

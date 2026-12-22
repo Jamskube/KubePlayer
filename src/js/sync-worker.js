@@ -75,7 +75,7 @@ KP.sync = (function () {
 
   // What an error status means for the owner; the code stays in the message for the provider's support.
   function httpFail(status) {
-    var why = status === 401 || status === 403 ? 'accès refusé par le serveur' :
+    var why = X.refused(status) ? 'accès refusé par le serveur' :
       status === 404 ? 'aucun serveur Xtream à cette adresse' :
       status >= 520 && status <= 526 ? 'le relais du serveur (Cloudflare) ne le joint pas, réessayez plus tard' :
       'le serveur a répondu une erreur';
@@ -109,7 +109,7 @@ KP.sync = (function () {
         if (!parsed.ok) throw authError(parsed);
         return { account: acc, info: parsed };
       }, function (e) {
-        if (e.status === 401 || e.status === 403) throw e;
+        if (X.refused(e.status)) throw e;
         if (['network', 'timeout', 'http', 'format'].indexOf(e.reason) < 0) throw e;
         if (!last || last.reason === 'network' || last.reason === 'timeout') last = e;
         return next();

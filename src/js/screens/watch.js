@@ -224,6 +224,8 @@ KP.screens.watch = function (arg) {
   }
   function tune(i) {
     var n = (i + arg.list.length) % arg.list.length, ch = arg.list[n];
+    // A list of one channel (from Recherche, Replay or a reminder): no neighbour, and its stream is already open.
+    if (arg.list.length < 2 && P.state() !== 'idle') { showOsd(); return; }
     if (locked(ch)) return;
     arg.index = n;
     clearTimeout(recTimer);
@@ -1176,7 +1178,7 @@ KP.screens.watch = function (arg) {
         canSwitch = r.slow && !r.offline;
         cutPosition = r.position || 0;
         if (r.offline) say('Hors réseau', 'Le téléviseur n’est plus relié au réseau. La lecture reprendra dès son retour.', true);
-        else if (r.slow) say('Le flux ne répond pas', 'Nouvel essai toutes les 30 secondes · OK : réessayer' +
+        else if (r.slow) say('Le flux ne répond pas', (r.stopped ? 'Essais arrêtés pour ménager le serveur' : 'Nouvel essai toutes les 30 secondes') + ' · OK : réessayer' +
           (versions.length && (!series || curEp) ? ' · ▶ : autre version' : '') + ' · Retour : quitter', true);
         // Reopened by the player on the way back from a long pause: nothing was cut under the viewer's eyes.
         else if (r.resumed) say('Chargement');

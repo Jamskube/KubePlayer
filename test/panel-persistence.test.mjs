@@ -50,7 +50,7 @@ function setup() {
     quota() { full = true; }, select(a) { values['kp.account'] = JSON.stringify(a); } };
 }
 
-for (const status of [401, 403]) {
+for (const status of [401, 403, 511, 513]) {
   test('HTTP '+status+' persists across restarts and accounts until a successful manual recovery', async () => {
     const d = setup();
     let app = d.boot(async () => new Response('', { status, headers: { 'Retry-After': '180' } }));

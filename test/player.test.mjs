@@ -38,7 +38,7 @@ function fakeAvplay() {
 }
 
 function setup() {
-  const { player } = load(['player.js']);
+  const { player } = load(['xtream.js', 'player.js']);
   const av = fakeAvplay();
   player.use(av);
   const events = [];
@@ -256,7 +256,7 @@ test('reconnect: off (retries 0) fails at once; a format error is never retried'
   assert.equal(events.filter((e) => e[0] === 'error').length, 2);
 });
 
-test('reconnect: the count starts again once the stream has played 10 s in a row', (t) => {
+test('reconnect: the count starts again once the stream has played a minute, not 12 s', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { player, av } = setup();
   const tries = [];
@@ -266,9 +266,16 @@ test('reconnect: the count starts again once the stream has played 10 s in a row
   av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
   t.mock.timers.tick(2000);
   av.prepares[1].ok();
-  for (let i = 0; i < 12; i++) { av.pos += 1000; t.mock.timers.tick(1000); }
+  const play = (s) => { for (let i = 0; i < s; i++) { av.pos += 1000; t.mock.timers.tick(1000); } };
+  play(62);
   av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
   assert.deepEqual(tries, [1, 1]);
+  t.mock.timers.tick(2000);
+  av.prepares[2].ok();
+  play(12);
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  assert.deepEqual(tries, [1, 1], 'cut again after 12 s: the same trouble, not a new one');
+  assert.equal(player.state(), 'idle');
   player.stop();
 });
 
@@ -460,7 +467,7 @@ function fakeXhr() {
 test('resolve: a film opens on the redirect target, asked again at each reconnection; a host without redirect is not asked again', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { X, reqs } = fakeXhr();
-  const { player } = load(['player.js'], { XMLHttpRequest: X });
+  const { player } = load(['xtream.js', 'player.js'], { XMLHttpRequest: X });
   const av = fakeAvplay();
   player.use(av);
   player.open('http://panel:8080/movie/u/p/1.mkv', { seekable: true, resolve: true, retries: 1 });
@@ -487,7 +494,7 @@ test('resolve: a film opens on the redirect target, asked again at each reconnec
 test('resolve: an error or no answer in 4 s opens the panel URL; an open replaced meanwhile never opens the old one', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { X, reqs } = fakeXhr();
-  const { player } = load(['player.js'], { XMLHttpRequest: X });
+  const { player } = load(['xtream.js', 'player.js'], { XMLHttpRequest: X });
   const av = fakeAvplay();
   player.use(av);
   player.open('http://a/movie/u/p/1.mkv', { seekable: true, resolve: true });
@@ -558,7 +565,7 @@ test('setRect moves the playing picture, and a zap still waiting opens in the ne
 // The watch screen's stream: opts.persist. clock stands in for Date.now(), net for the TV's link to its router.
 function setupHeld(extra = {}) {
   const clock = { t: 1e12 }, net = { up: true, type: 1, level: 4 }, lines = [];
-  const KP = load(['player.js'], {
+  const KP = load(['xtream.js', 'player.js'], {
     Date: { now: () => clock.t },
     webapis: { network: { isConnectedToGateway: () => net.up, getActiveConnectionType: () => net.type, getWiFiSignalStrengthLevel: () => net.level } },
     ...extra
@@ -573,7 +580,46 @@ function setupHeld(extra = {}) {
 const count = (events, name) => events.filter((e) => e[0] === name).length;
 const copy = (v) => JSON.parse(JSON.stringify(v));
 
-test('persist: the tries spent, the stream is asked again every 30 s and at once on retry(), never given up', (t) => {
+test('persist: a stream that never holds is asked for 5 min more, then only on retry(); back in the preview it is dropped', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  // One second at a time: a single long tick() runs a chain of timeouts only once.
+  const wait = (s) => { for (let i = 0; i < s; i++) t.mock.timers.tick(1000); };
+  // Refused at once, or cut after 12 s of picture (the account in use elsewhere): 950 and 2000 opens in 8 h before.
+  for (const seconds of [0, 12]) {
+    const { player, av, events } = setupHeld();
+    let answered = 0;
+    const night = (s) => {
+      for (let i = 0; i < s; i++) {
+        if (av.prepares.length > answered) {
+          const p = av.prepares[answered++];
+          if (seconds) {
+            p.ok();
+            for (let k = 0; k < seconds; k++) { av.pos += 1000; wait(1); }
+            av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+          } else p.ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
+        }
+        wait(1);
+      }
+    };
+    player.open('L', { retries: 6, persist: true });
+    night(1800);
+    assert.equal(av.opened.length, 17, 'the open, 6 quick tries and 10 slow ones');
+    assert.equal(copy(events.at(-1)[1]).stopped, true);
+    assert.equal(count(events, 'error'), 0, 'the viewer keeps the screen and the choice');
+    wait(3600);
+    assert.equal(av.opened.length, 17);
+    assert.equal(av.live, 0);
+    player.retry();
+    assert.equal(av.opened.length, 18, 'OK asks again');
+    night(1800);
+    assert.equal(av.opened.length, 28, 'and gives it 5 min more');
+    player.persist(false);
+    assert.equal(player.state(), 'idle');
+    assert.equal(av.maxOpen, 1);
+  }
+});
+
+test('persist: the tries spent, the stream is asked again every 30 s and at once on retry()', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   const { player, av, events } = setupHeld();
   const ko = () => av.prepares.at(-1).ko({ name: 'PLAYER_ERROR_CONNECTION_FAILED' });
@@ -1070,15 +1116,15 @@ test('terminal error offers the last playable position after closing, including 
   assert.equal(av.live, 0);
 });
 
-test('explicit 403 on a media probe stops before opening AVPlay and Back aborts outstanding probes', t => {
+for (const status of [403, 511, 513]) test('explicit '+status+' on a media probe stops before opening AVPlay and Back aborts outstanding probes', t => {
   t.mock.timers.enable({ apis: ['setTimeout','setInterval'] });
   const { X, reqs } = fakeXhr(), av = fakeAvplay();
-  const { player } = load(['player.js'], { XMLHttpRequest: X });
+  const { player } = load(['xtream.js', 'player.js'], { XMLHttpRequest: X });
   player.use(av);
   const url = 'http://panel/movie/demo/demo/1.mp4';
   const opts = { seekable:true, resolve:true, retries:3, persist:true };
   player.open(url, opts);
-  reqs[0].status = 403;
+  reqs[0].status = status;
   reqs[0].answer(url);
   t.mock.timers.tick(600000);
   assert.equal(player.state(), 'idle');
@@ -1091,13 +1137,13 @@ test('explicit 403 on a media probe stops before opening AVPlay and Back aborts 
   assert.equal(av.opened.length, 0);
 });
 
-test('an AVPlay 403 alone leaves the picture up and prevents an endless reconnect on failure', t => {
+for (const status of ['403', '513']) test('an AVPlay '+status+' alone leaves the picture up and prevents an endless reconnect on failure', t => {
   t.mock.timers.enable({ apis: ['setTimeout','setInterval'] });
-  const av = fakeAvplay(), {player}=load(['player.js']);
+  const av = fakeAvplay(), {player}=load(['xtream.js', 'player.js']);
   player.use(av);
   player.open('V',{seekable:true,retries:3,persist:true});
   av.prepares[0].ok();
-  av.listener.onevent('PLAYER_MSG_HTTP_ERROR_CODE','403');
+  av.listener.onevent('PLAYER_MSG_HTTP_ERROR_CODE',status);
   assert.equal(player.state(),'playing');
   av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
   t.mock.timers.tick(600000);
