@@ -5,6 +5,14 @@ KP.ui = (function () {
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
+  // Only the first copy of the title is announced. The moving window lights up the second.
+  function waitMessage(title, sub, still) {
+    var esc = KP.app.esc, t = esc(title);
+    var light = still ? '' : '<span class="kp-shim-w" aria-hidden="true"><span class="kp-shim-h">' + t + '</span></span>';
+    return '<span class="wait-t' + (still ? '' : ' kp-shim') + '">' + t + light + '</span>' +
+      (sub ? '<span class="wait-s">' + esc(sub) + '</span>' : '');
+  }
+
   var SEG_PAD = 4;                                       // .kp-seg padding in glass.css
   // .kp-seg > .kp-seg-thumb + .kp-seg-item…: the grid makes the items equal, so the thumb is 1/n of the
   // inner width and moves by whole widths. Nothing is measured: it works detached or hidden.
@@ -96,6 +104,7 @@ KP.ui = (function () {
   if (self.document && self.document.addEventListener) self.document.addEventListener('visibilitychange', drop);
 
   return {
+    waitMessage: waitMessage,
     seg: seg, prog: prog, slider: slider, sliderGeom: sliderGeom, marquee: marquee, marqueeTime: marqueeTime,
     hold: hold, release: release, cancel: stop, busy: function () { return busy; }
   };

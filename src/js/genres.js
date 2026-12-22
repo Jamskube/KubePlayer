@@ -43,6 +43,23 @@ KP.genres = (function () {
     ['starz', 'Starz', 'STARZ|STARZPLAY'],
     ['showtime', 'Showtime', 'SHOWTIME']
   ];
+  var MANGA = { id: 'g-manga', name: 'Mangas & animés' };
+  var ANIME = re('MANGAS?|ANIMES?|CRUNCHYROLL|ANIME DIGITAL NETWORK|ADN|JAPANESE ANIMATIONS?|ANIMATIONS? JAPONAISES?');
+  var JAPAN = re('JP|JPN|JAPAN|JAPON|JAPANESE|JAPONAIS(?:E)?S?');
+  var ANIME_LABEL = /(?:^(?:(?:FR|EN|VF|VOSTFR)\s*[-:|★✪]\s*)?|[\[|(【])\s*(?:ANIM[EÉ]S?|MANGAS?|CRUNCHYROLL)(?:\s+(?:VF|VOSTFR|MULTI))?\s*(?:[:|\])】]|[-–—]\s)/i;
+
+  // “Dessins animés” includes cartoons from everywhere. A dub or a subtitle
+  // language says nothing about the country's original production either.
+  function animeTag(s) {
+    return ANIME.test(s.replace(/ DESSINS? ANIMES? /g, ' '));
+  }
+  function japanese(raw) {
+    if (/^(?:ja|jpn|japanese|japonais)$/i.test(String(raw.original_language || '').trim())) return true;
+    var countries = raw.origin_country || raw.production_countries || raw.country;
+    if (Array.isArray(countries)) return countries.some(function (c) { return JAPAN.test(clean(c && (c.iso_3166_1 || c.name || c))); });
+    return JAPAN.test(clean(countries));
+  }
+  function animeLabel(name) { return ANIME_LABEL.test(String(name || '')); }
   // The newest titles, as panels name them ("LE DRENIER AJOUTEE" sic).
   var LATEST = re('LATEST|NEW RELEASES?|NEW ADDED|RECENTLY ADDED|NOUVEAUTES?|D(?:ER|RE)NIERS? AJOUT[A-Z]*|RECEMMENT AJOUT[A-Z]*|EXCLUSIVITES?');
 
@@ -57,12 +74,16 @@ KP.genres = (function () {
   }
 
   // Category ids of the app's categories a name points to: 'g-horreur', 'p-netflix', 'new'.
-  function tags(name) {
+  function tags(name, type) {
     var s = clean(name), out = [];
     if (s.length < 3) return out;
     if (LATEST.test(s)) out.push('new');
     GENRES.forEach(function (g) { if (g[5].test(s)) out.push('g-' + g[0]); });
     PLATFORMS.forEach(function (p) { if (p[3].test(s)) out.push('p-' + p[0]); });
+    if (type === 'series' && (animeTag(s) || (out.indexOf('g-animation') >= 0 && JAPAN.test(s)))) {
+      if (out.indexOf('g-animation') < 0) out.push('g-animation');
+      out.push(MANGA.id);
+    }
     return out;
   }
 
@@ -75,19 +96,32 @@ KP.genres = (function () {
   function adultCat(name) { var s = clean(name); return ADULT_CAT.test(s) && s.indexOf(' ADULT SWIM ') < 0; }
   function adultTitle(name) { return ADULT_TITLE.test(String(name == null ? '' : name)); }
 
+  // An older catalogue hasn't stored this category yet. TMDB can still fill
+  // it from the synced series until the next series sync brings the local tags.
+  function withManga(type, list) {
+    if (type !== 'series' || !list.length || list.some(function (c) { return c.id === MANGA.id; })) return list;
+    var out = list.slice(), i = out.findIndex(function (c) { return c.id === 'g-animation'; });
+    if (i < 0) i = out.findIndex(function (c) { return c.id === 'new'; });
+    out.splice(i + 1, 0, MANGA);
+    return out;
+  }
+
   // Every app category in display order: Nouveautés, the genres, the platforms (Autres is added by the sync).
-  function all() {
-    return [{ id: 'new', name: 'Nouveautés' }]
+  function all(type) {
+    var list = [{ id: 'new', name: 'Nouveautés' }]
       .concat(GENRES.map(function (g) { return { id: 'g-' + g[0], name: g[1] }; }))
       .concat(PLATFORMS.map(function (p) { return { id: 'p-' + p[0], name: p[1] }; }));
+    return withManga(type, list);
   }
 
   // The TMDB discover query of a genre category ('' for none): its titles found in the other categories join it.
   function tmdbQuery(type, catId) {
+    if (type === 'series' && catId === MANGA.id) return 'with_genres=16&with_original_language=ja';
     var id = String(catId || '').replace(/^g-/, ''), g = GENRES.filter(function (x) { return x[0] === id; })[0];
     var q = g && (type === 'series' ? g[4] : g[3]);
     return q ? 'with_genres=' + q.replace('|', '%7C') : '';
   }
 
-  return { tags: tags, all: all, tmdbQuery: tmdbQuery, adultCat: adultCat, adultTitle: adultTitle, ADULT_ID: ADULT_ID, ADULT_NAME: ADULT_NAME };
+  return { tags: tags, all: all, tmdbQuery: tmdbQuery, adultCat: adultCat, adultTitle: adultTitle, ADULT_ID: ADULT_ID, ADULT_NAME: ADULT_NAME,
+    MANGA: MANGA, withManga: withManga, japanese: japanese, animeLabel: animeLabel };
 })();

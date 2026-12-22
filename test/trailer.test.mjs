@@ -88,7 +88,7 @@ test('direct distinguishes a missing 1080p pair from a refused or mismatched vid
     {hlsManifestUrl: master, adaptiveFormats: [{...video, width: 1280, height: 720}, audio]}
   ]) {
     const KP = load(['trailer-hd.js', 'trailer.js'], {MediaSource, fetch: service({streamingData})});
-    assert.deepEqual(plain(await KP.trailer.direct(key, signal)), {hd: null});
+    assert.deepEqual(plain(await KP.trailer.direct(key, signal)), {hd: null, reserve: streamingData.adaptiveFormats || null});
   }
   for (const bad of [
     {playabilityStatus: {status: 'LOGIN_REQUIRED'}},
@@ -110,7 +110,7 @@ function screen(t, {fetch = service(media), tmdb, tv = true, canPlay = true} = {
     const children = {};
     const node = {
       classList: {add: name => classes.add(name), remove: name => classes.delete(name)},
-      querySelector: s => children[s] ||= element('div'), setAttribute() {}, insertBefore() {}
+      querySelector: s => children[s] ||= element('div'), setAttribute() {}, insertBefore(child) { child.parentNode = node; }
     };
     if (tag === 'iframe') {
       frames.push(node);
@@ -135,10 +135,11 @@ function screen(t, {fetch = service(media), tmdb, tv = true, canPlay = true} = {
     return node;
   }
   const av = {getState: () => 'NONE', open: url => opens.push(url)};
-  const KP = load(['lang.js', 'player-logic.js', 'player.js', 'trailer-hd.js', 'trailer.js', 'screens/trailer.js'], {
-    KP: {screens: {}}, fetch, MediaSource, webapis: tv ? {avplay: av} : undefined,
+  const KP = load(['lang.js', 'ui.js', 'player-logic.js', 'player.js', 'trailer-hd.js', 'trailer.js', 'screens/trailer.js'], {
+    KP: {screens: {}}, Date, fetch, MediaSource, webapis: tv ? {avplay: av} : undefined,
     document: {createElement: element, body: element('body'), getElementById: () => null},
-    addEventListener: (_, listener) => messages.add(listener), removeEventListener: (_, listener) => messages.delete(listener)
+    addEventListener: (type, listener) => { if (type === 'message') messages.add(listener); },
+    removeEventListener: (type, listener) => { if (type === 'message') messages.delete(listener); }
   });
   let page;
   const direct = KP.trailer.direct;
@@ -150,6 +151,7 @@ function screen(t, {fetch = service(media), tmdb, tv = true, canPlay = true} = {
   };
   KP.tmdb = {enabled: () => !!tmdb, videos: tmdb};
   KP.app = {
+    esc: String,
     settings: () => ({qualityCap: '720'}),
     push(name, arg) { page = KP.screens[name](arg); page.enter(); },
     back() { events.push('back'); page.leave(); },
@@ -182,6 +184,7 @@ test('TV plays a single 1080p pair despite a 720p VOD cap, pauses, bounds seeks 
   assert.deepEqual(plain(s.clips[0].pair), [video, audio]);
   const file = s.videos[0];
   assert.equal(file.src, s.clips[0].url);
+  assert.ok(file.parentNode === s.page.el, 'the video sits above the idle AVPlay surface');
   file.emit('playing');
   s.press('enter');
   assert.equal(s.KP.player.state(), 'paused');
@@ -241,15 +244,71 @@ test('only an explicit desktop choice starts the embed, which ignores messages f
   assert.equal(s.messages.size, 0);
 });
 
-test('TV offers retry or Back on a refusal, network failure or unreadable response', async t => {
-  for (const fetch of [service({playabilityStatus: {status: 'LOGIN_REQUIRED'}}, []),
-    async () => { throw Error('network'); }, async () => ({ok: true, text: async () => ")]}'\n{}"})]) {
+test('TV stops on a sign-in request, a refusal or a server pause without a silent retry', async t => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  for (const fetch of [service({playabilityStatus: {status: 'LOGIN_REQUIRED'}}),
+    async () => new Response(null, {status: 403}), async () => new Response(null, {status: 429}),
+    async () => new Response(null, {status: 503, headers: {'Retry-After':'60'}})]) {
     const s = screen(t, {fetch, tmdb: candidates});
     await tick();
-    assert.equal(s.lookups.length, 1, 'a refusal ends the lookup');
+    t.mock.timers.tick(30000);
+    assert.equal(s.lookups.length, 1);
     retryPrompt(s).answer(1);
     assert.deepEqual(s.events, ['back']);
   }
+});
+
+test('one silent restart recovers an early transport or temporary server failure and keeps the same 1080p trailer', async t => {
+  t.mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date']});
+  for (const failure of [async () => { throw Error('network'); }, async () => new Response(null,{status:503}),
+    async () => ({ok:true,text:async () => ")]}'\n{}"})]) {
+    let first = true;
+    const good = service(media);
+    const s = screen(t, {fetch: (...args) => {
+      if (first) { first=false; return failure(); }
+      return good(...args);
+    }, tmdb:candidates});
+    await tick();
+    assert.equal(s.prompts.length, 0);
+    t.mock.timers.tick(1999);
+    assert.equal(s.lookups.length, 1);
+    t.mock.timers.tick(1);
+    await tick();
+    assert.deepEqual(s.lookups.map(x=>x[0]), ['trailerFR02','trailerFR02']);
+    assert.equal(s.KP.player.state(),'playing');
+    assert.deepEqual(plain(s.clips[0].pair), [video, audio]);
+    assert.equal(s.prompts.length, 0);
+    s.press('back');
+  }
+});
+
+test('Back cancels the silent delay and a persistent failure offers the manual choice once', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const fetch=async()=>{ throw Error('offline'); };
+  const cancel=screen(t,{fetch}), failed=screen(t,{fetch});
+  await tick();
+  cancel.press('back');
+  t.mock.timers.tick(2000);
+  await tick();
+  t.mock.timers.tick(60000);
+  assert.equal(cancel.lookups.length,1);
+  assert.equal(cancel.prompts.length,0);
+  assert.equal(failed.lookups.length,2);
+  retryPrompt(failed);
+});
+
+test('TV can recheck one public clip after an incomplete format response without switching to HLS', async t => {
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  let found=false;
+  const s=screen(t,{fetch:(...args)=>service(found?media:{})(...args)});
+  await tick();
+  assert.equal(s.prompts.length,0);
+  found=true;
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.equal(s.clips.length,1);
+  assert.equal(s.KP.player.state(),'playing');
+  assert.equal(s.prompts.length,0);
 });
 
 test('closing a suspended trailer prevents restore from reopening it over the film sheet', async t => {
@@ -269,10 +328,15 @@ test('cancel closes the desktop prompt and a timed-out TV lookup without startin
   const pc = screen(t, {tv: false});
   const tv = screen(t, {fetch: () => new Promise(() => {})});
   await tick();
-  t.mock.timers.tick(5999);
+  t.mock.timers.tick(9999);
   assert.equal(tv.prompts.length, 0);
   t.mock.timers.tick(1);
   assert.ok(tv.lookups[0][1].aborted);
+  assert.equal(tv.prompts.length,0);
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.equal(tv.lookups.length,2);
+  t.mock.timers.tick(10000);
   retryPrompt(tv);
   for (const s of [pc, tv]) {
     assert.equal(s.frames.length, 0);
@@ -322,12 +386,21 @@ test('TV skips missing pairs, retries the selected candidate at its last positio
   assert.equal(s.KP.player.state(), 'idle');
 });
 
-test('TV tries at most three candidates when every result is HLS only', async t => {
+test('TV tries distinct candidates first and caps both passes together at six lookups', async t => {
+  t.mock.timers.enable({apis:['setTimeout','Date']});
   const s = screen(t, {tmdb: candidates, fetch: service({})});
   await tick();
-  assert.deepEqual(s.lookups.map(args => args[0]), ['trailerFR02', 'trailerFR03', 'trailerFR04']);
+  const first=['trailerFR02','trailerFR03','trailerFR04','trailerFR05',key];
+  assert.deepEqual(s.lookups.map(args => args[0]), first);
+  assert.equal(s.prompts.length,0);
+  t.mock.timers.tick(2000);
+  await tick();
+  t.mock.timers.tick(30000);
+  assert.deepEqual(s.lookups.map(args => args[0]), first.concat(first[0]));
   assert.equal(s.videos.length, 0);
-  retryPrompt(s).answer(1);
+  const p=retryPrompt(s);
+  assert.match(p.text,/piste 1080p/);
+  p.answer(1);
   assert.deepEqual(s.events, ['back']);
 });
 
@@ -350,19 +423,62 @@ test('TV never changes clips if the original pair becomes unavailable during ret
   assert.equal(s.videos[1].currentTime, 27);
 });
 
-test('TV gives a 1080p clip 15 seconds to prepare and ignores a late canplay after timeout', async t => {
-  t.mock.timers.enable({apis: ['setTimeout', 'setInterval']});
+test('an undecided size stays hidden and starts on a late 1080p resize', async t => {
+  const s = screen(t, {canPlay:false});
+  await tick();
+  const file = s.videos[0];
+  file.videoWidth = file.videoHeight = 0;
+  file.emit('canplay');
+  assert.equal(file.style.visibility,'hidden');
+  assert.equal(s.KP.player.state(),'opening');
+  file.videoWidth=1920;
+  file.videoHeight=1080;
+  file.emit('resize');
+  assert.equal(file.style.visibility,'visible');
+  assert.equal(s.KP.player.state(),'playing');
+  assert.equal(s.lookups.length,1);
+  assert.equal(s.prompts.length,0);
+});
+
+test('TV allows a slow first picture and bounds two attempts by a common 26 s deadline', async t => {
+  t.mock.timers.enable({apis: ['Date','setTimeout', 'setInterval']});
   const s = screen(t, {canPlay: false});
   await tick();
   const file = s.videos[0];
-  t.mock.timers.tick(14999);
+  t.mock.timers.tick(18999);
   assert.equal(s.KP.player.state(), 'opening');
   assert.equal(s.prompts.length, 0);
   t.mock.timers.tick(1);
+  assert.ok(s.clips[0].closed);
   file.emit('canplay');
-  t.mock.timers.tick(20000);
+  t.mock.timers.tick(650);
+  await tick();
+  assert.equal(s.videos.length,2);
+  t.mock.timers.tick(6349);
+  assert.equal(s.prompts.length,0);
+  t.mock.timers.tick(1);
   assert.ok(!s.events.includes('video play'));
   retryPrompt(s);
+});
+
+test('TV silently recovers an interrupted startup, never a rejected media request', async t => {
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  const s=screen(t,{canPlay:false});
+  await tick();
+  s.clips[0].fail({retryable:true});
+  assert.ok(s.clips[0].closed);
+  t.mock.timers.tick(2000);
+  await tick();
+  s.videos[1].emit('canplay');
+  assert.equal(s.prompts.length,0);
+  assert.equal(s.KP.player.state(),'playing');
+  s.press('back');
+  const denied=screen(t,{canPlay:false});
+  await tick();
+  denied.clips[0].fail({retryable:false});
+  retryPrompt(denied);
+  t.mock.timers.tick(2000);
+  assert.equal(denied.lookups.length,1);
 });
 
 test('TV checks both decoded dimensions at canplay and after resize', async t => {
@@ -436,4 +552,196 @@ test('TV stops after 30 seconds of empty buffer and only restarts in 1080p on ex
   assert.deepEqual(plain(s.clips[1].pair), [video, audio]);
   assert.equal(s.videos[1].currentTime, 75);
   assert.equal(s.KP.player.state(), 'playing');
+});
+
+test('a late first response inside ten seconds starts without any second request', async t => {
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval']});
+  let release;
+  const good=service(media);
+  const s=screen(t,{fetch:(url,opts)=>opts.body?good(url,opts):new Promise(ok=>{release=()=>ok(good(url,opts));})});
+  await tick();
+  t.mock.timers.tick(8500);
+  assert.equal(s.lookups[0][1].aborted,false);
+  release();
+  await tick();
+  assert.equal(s.lookups.length,1);
+  assert.equal(s.KP.player.state(),'playing');
+  assert.equal(s.prompts.length,0);
+});
+
+test('a rejected play promise at zero is still a startup error', async t => {
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  const s=screen(t,{canPlay:false});
+  await tick();
+  s.videos[0].play = () => Promise.reject(new Error('not ready'));
+  s.videos[0].emit('canplay');
+  await tick();
+  assert.equal(s.clips[0].closed,true);
+  assert.equal(s.prompts.length,0);
+  t.mock.timers.tick(2000);
+  await tick();
+  s.videos[1].emit('canplay');
+  assert.equal(s.KP.player.state(),'playing');
+  assert.equal(s.lookups.length,2);
+  assert.equal(s.prompts.length,0);
+});
+
+test('the film and episode shimmer stays visible through trailer lookup, retry and preparation, and stops on playback', async t => {
+  t.mock.timers.enable({apis:['setTimeout','setInterval']});
+  let first=true;
+  const good=service(media);
+  const s=screen(t,{canPlay:false,fetch:(...args)=>{
+    if (first) { first=false; return Promise.reject(new Error('network')); }
+    return good(...args);
+  }});
+  const loader=s.page.el.querySelector('.tr-wait');
+  assert.ok(s.page.el.innerHTML.includes('<div class="wait tr-wait" role="status">' + s.KP.ui.waitMessage('Chargement') + '</div>'));
+  assert.doesNotMatch(s.page.el.innerHTML, /tr-wheel|logo\.png/);
+  assert.equal(loader.hidden,false);
+  await tick();
+  assert.equal(s.prompts.length,0);
+  assert.equal(loader.hidden,false);
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.equal(loader.hidden,false);
+  assert.equal(s.lookups.length,2);
+  s.videos[0].emit('canplay');
+  assert.equal(loader.hidden,true);
+  s.press('enter');
+  assert.equal(loader.hidden,true);
+  s.press('play');
+  s.videos[0].emit('waiting');
+  assert.equal(loader.hidden,true,'a refill does not cover a picture with the startup screen');
+});
+
+test('the loader yields to prompts, returns on a manual retry, and stops on Back', async t=>{
+  const s=screen(t,{fetch:async()=>new Response(null,{status:403})});
+  const loader=s.page.el.querySelector('.tr-wait');
+  await tick();
+  assert.equal(loader.hidden,true);
+  retryPrompt(s).answer(0);
+  assert.equal(loader.hidden,false);
+  s.press('back');
+  assert.equal(loader.hidden,true);
+  await tick();
+  assert.equal(s.prompts.length,1);
+  const pc=screen(t,{tv:false});
+  await tick();
+  assert.equal(pc.page.el.querySelector('.tr-wait').hidden,true);
+});
+
+test('after several incomplete candidates, the TV silently repeats the manual startup path from the first clip', async t => {
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval']});
+  const ids=['trailerFR02','trailerFR03'];
+  let initial=true;
+  const s=screen(t,{tmdb:async()=>ids.map(id=>v(id,'Trailer','fr')),
+    fetch:(...args)=>service(initial?{}:media)(...args)});
+  await tick();
+  assert.deepEqual(s.lookups.map(x=>x[0]),ids.concat(key));
+  assert.equal(s.prompts.length,0);
+  assert.equal(s.page.el.querySelector('.tr-wait').hidden,false);
+  initial=false;
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.deepEqual(s.lookups.map(x=>x[0]),ids.concat(key,ids[0]));
+  assert.equal(s.prompts.length,0);
+  assert.equal(s.KP.player.state(),'playing');
+  assert.equal(s.page.el.querySelector('.tr-wait').hidden,true);
+  assert.equal(s.clips.length,1);
+  assert.ok(s.lookups.slice(0,3).every(x=>x[1].aborted));
+});
+
+test('an early local decoder failure gets one fresh start, keeping the loader until the new picture', async t => {
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval']});
+  const s=screen(t,{canPlay:false});
+  await tick();
+  s.videos[0].error={code:4};
+  s.videos[0].emit('error');
+  assert.equal(s.prompts.length,0);
+  assert.equal(s.clips[0].closed,true);
+  assert.equal(s.page.el.querySelector('.tr-wait').hidden,false);
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.equal(s.lookups.length,2);
+  s.videos[1].emit('canplay');
+  assert.equal(s.KP.player.state(),'playing');
+  assert.equal(s.prompts.length,0);
+});
+
+const small = {...video, url:base+'136', width:1280, height:720};
+const hd720 = {streamingData:{adaptiveFormats:[small, audio]}};
+
+test('a later Full HD trailer wins over 720p, even after the third result', async t => {
+  const s=screen(t,{tmdb:candidates,fetch:(url,opts)=>{
+    const id=opts.body && JSON.parse(opts.body).videoId;
+    return service(id==='trailerFR05'?media:hd720)(url,opts);
+  }});
+  await tick();
+  assert.equal(s.lookups.length,4);
+  assert.equal(s.clips.length,1);
+  assert.equal(s.clips[0].pair[0].height,1080);
+});
+
+test('a removed clip yields to a separate playable trailer without attempting the removed clip again', async t => {
+  const s=screen(t,{tmdb:candidates,fetch:(url,opts)=>{
+    const id=opts.body && JSON.parse(opts.body).videoId;
+    return service(id==='trailerFR02'?{playabilityStatus:{status:'UNPLAYABLE'}}:media)(url,opts);
+  }});
+  await tick();
+  assert.deepEqual(s.lookups.map(x=>x[0]),['trailerFR02','trailerFR03']);
+  assert.equal(s.KP.player.state(),'playing');
+});
+
+test('a fixed 720p pair is the last resort, with its own dimensions, label and resume position', async t => {
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval']});
+  const s=screen(t,{canPlay:false,fetch:service(hd720)});
+  await tick();
+  assert.equal(s.clips.length,0);
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.equal(s.clips.length,1);
+  assert.equal(s.clips[0].pair[0].height,720);
+  const file=s.videos[0];
+  Object.assign(file,{videoWidth:1280,videoHeight:720});
+  file.emit('canplay');
+  assert.equal(s.KP.player.state(),'playing');
+  assert.match(s.page.el.querySelector('.tr-hint').textContent,/720p/);
+  file.currentTime=14;
+  file.emit('timeupdate');
+  s.clips[0].fail();
+  const p=retryPrompt(s);
+  assert.match(p.text,/720p/);
+  p.answer(0);
+  await tick();
+  const resumed=s.videos[1];
+  Object.assign(resumed,{videoWidth:1280,videoHeight:720});
+  resumed.emit('canplay');
+  assert.equal(resumed.currentTime,14);
+  resumed.videoHeight=480;
+  resumed.emit('resize');
+  assert.equal(resumed.style.visibility,'hidden');
+  assert.equal(s.KP.player.state(),'idle');
+});
+
+test('a second pass can still find 1080p before committing to the 720p reserve', async t => {
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval']});
+  let available=false;
+  const s=screen(t,{fetch:(...args)=>service(available?media:hd720)(...args)});
+  await tick();
+  available=true;
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.equal(s.clips.length,1);
+  assert.equal(s.clips[0].pair[0].height,1080);
+});
+
+test('a fallback never overrides a sign-in or server refusal', async t=>{
+  const s=screen(t,{tmdb:candidates,fetch:(url,opts)=>{
+    const id=opts.body && JSON.parse(opts.body).videoId;
+    if(id==='trailerFR03')return Promise.resolve(new Response(null,{status:403}));
+    return service(hd720)(url,opts);
+  }});
+  await tick();
+  assert.equal(s.clips.length,0);
+  assert.match(retryPrompt(s).text,/403/);
 });

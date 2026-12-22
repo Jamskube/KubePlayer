@@ -21,7 +21,7 @@ function runSync(account, langs, fetchHook, wait, countries, types, meta) {
   const posted = [], urls = [];
   const fetch = (u, o) => { urls.push(u); return (fetchHook && fetchHook(u)) || globalThis.fetch(u, o); };
   const db = { writes: [], prunes: 0, getMeta() { return Promise.resolve(meta); }, writeCatalog(c) { this.writes.push(c); return Promise.resolve(); }, pruneOrphans() { this.prunes++; return Promise.resolve(0); } };
-  return KP.sync.run(account, { db, fetch, wait, post: (m) => posted.push(plain(m)) }, langs, countries, types).then((result) => ({ KP, posted, db, urls, result: plain(result) }));
+  return KP.sync.run(account, { db, fetch, wait, pace: async () => {}, post: (m) => posted.push(plain(m)) }, langs, countries, types).then((result) => ({ KP, posted, db, urls, result: plain(result) }));
 }
 
 const KINDS = [['live', 'liveCats', 'stream_id', 'get_live_streams'], ['vod', 'vodCats', 'stream_id', 'get_vod_streams'], ['series', 'seriesCats', 'series_id', 'get_series']];
@@ -128,7 +128,7 @@ test('unreachable server: serveur injoignable, nothing written', async () => {
   assert.equal(db.writes.length, 0);
 });
 
-test('language choice: only wanted categories are requested, titles filtered, same-name categories merged', async () => {
+test('language choice: broad selections use one list, filter titles and merge same-name categories', async () => {
   await withMock({}, async (port) => {
     const langs = ['fr', 'en'];
     const { KP, posted, db, urls, result } = await runSync({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, langs);
@@ -140,7 +140,8 @@ test('language choice: only wanted categories are requested, titles filtered, sa
       const [type, catsKey, , action] = kind;
       const wanted = ref[catsKey].filter((k) => ['', ...langs].includes(KP.lang.ofCategory(k.category_name))).map((k) => k.category_id);
       const asked = urls.filter((u) => u.includes(`action=${action}&`)).map((u) => new URL(u).searchParams.get('category_id'));
-      assert.deepEqual(asked.sort(), [...wanted].sort(), `${type}: one request per wanted category, none for the others`);
+      assert.deepEqual(asked, [], `${type}: no per-category calls for a broad selection`);
+      assert.equal(urls.filter(u => new URL(u).searchParams.get('action') === action).length, 1);
       assert.ok(wanted.length < ref[catsKey].length, `${type}: some categories are left out`);
 
       const kept = c.index[type].map((row) => row[1]).sort((a, b) => a - b);
@@ -154,17 +155,16 @@ test('language choice: only wanted categories are requested, titles filtered, sa
       assert.ok(c.cats[type].every((k) => !/\[|\|/.test(k.name)), `${type}: tags are gone from names`);
       if (type === 'live') assert.ok(c.cats[type].length < wanted.length, 'live: same-name categories were merged');
     }
-    const last = (label) => posted.filter((m) => m.label === label && m.parts).pop();
-    for (const label of ['Chaînes', 'Films', 'Séries']) assert.equal(last(label).part, last(label).parts, `${label}: progress reaches the end`);
+    assert.deepEqual(posted.filter(m => ['Chaînes','Films','Séries'].includes(m.label)).map(m => m.label), ['Chaînes','Films','Séries']);
     assert.ok(c.cats.live.some((k) => k.country === 'Royaume-Uni'), 'live categories keep their country');
   });
 });
 
 test('panel that ignores category_id: its first whole answer is used, same result, no more requests', async () => {
-  const langs = ['fr', 'en'];
+  const langs = ['fr'];
   const runs = [];
   for (const ignoreCategory of [false, true]) {
-    await withMock({ ignoreCategory }, async (port) => {
+    await withMock({ ignoreCategory, seed: 5 }, async (port) => {
       runs.push(await runSync({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, langs));
     });
   }
@@ -178,18 +178,18 @@ test('panel that ignores category_id: its first whole answer is used, same resul
 });
 
 test('a failing category request stops the sync: error reported, nothing written, no runaway requests', async () => {
-  await withMock({}, async (port) => {
+  await withMock({ seed: 5 }, async (port) => {
     let n = 0;
     const hook = (u) => (u.includes('category_id=') && ++n === 3 ? Promise.resolve(new Response('', { status: 500 })) : null);
     const { result, db, urls } = await runSync({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, ['fr'], hook);
-    assert.deepEqual(result, { type: 'error', reason: 'http', message: 'le serveur a répondu une erreur (HTTP 500)' });
+    assert.deepEqual(result, { type: 'error', reason: 'http', phase: 'Films', status: 500, retryMs: 0, message: 'Films · le serveur a répondu une erreur (HTTP 500)' });
     assert.equal(db.writes.length, 0);
-    assert.ok(urls.filter((u) => u.includes('category_id=')).length <= 4, 'the other worker stops after its current request');
+    assert.ok(urls.filter((u) => u.includes('category_id=')).length === 3, 'no parallel request after a refusal');
   });
 });
 
 test('a panel answering 429 or 503 is asked the same request again after a pause, Retry-After first', async () => {
-  await withMock({}, async (port) => {
+  await withMock({ seed: 5 }, async (port) => {
     const account = { server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' };
     const normal = await runSync(account, ['fr']);
     let n = 0, limited = null;
@@ -226,7 +226,7 @@ test('languages on offer: from the category lists only, French, English, VO and 
     const KP = load(MODULES);
     const urls = [];
     const fetch = (u, o) => { urls.push(u); return globalThis.fetch(u, o); };
-    const r = plain(await KP.sync.languages({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { fetch, post() {} }));
+    const r = plain(await KP.sync.languages({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { fetch, pace: async () => {}, post() {} }));
     assert.equal(r.type, 'langs', JSON.stringify(r));
     assert.deepEqual(r.langs.slice(0, 4).map((l) => l.code), ['fr', 'en', 'multi', '']);
     assert.equal(r.langs[3].label, 'Langue non indiquée');
@@ -246,11 +246,11 @@ test('a failed write is reported and not followed by a prune', async () => {
     const KP = load(MODULES);
     let pruned = false;
     const db = { writeCatalog: () => Promise.reject(new Error('QuotaExceededError')), pruneOrphans: () => { pruned = true; } };
-    const r = plain(await KP.sync.run({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { db, post() {} }));
+    const r = plain(await KP.sync.run({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { db, pace: async () => {}, post() {} }));
     assert.equal(r.reason, 'storage');
     assert.equal(pruned, false);
     db.writeCatalog = () => Promise.reject(Object.assign(new Error(''), { name: 'QuotaExceededError' }));
-    const q = plain(await KP.sync.run({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { db, post() {} }));
+    const q = plain(await KP.sync.run({ server: `http://127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, { db, pace: async () => {}, post() {} }));
     assert.match(q.message, /moins de langues/, 'the quota refusal says what to do');
     assert.doesNotMatch(r.message, /moins de langues/);
   });
@@ -280,6 +280,85 @@ test('most categories wanted: the whole list in one request; 8K categories never
       assert.ok(!c.cats.vod.some((k) => /8K/.test(k.name)));
     }
   });
+});
+
+// The same titles are listed under four selected categories. Empty categories vary the request plan.
+function filteredPanel(wanted, refused) {
+  const cats = Array.from({ length: 100 }, (_, i) => ({
+    category_id: i + 1,
+    category_name: ['FR - ACTION', 'NETFLIX', 'FR - FOR ADULTS', 'FR - DRAME'][i] ||
+      (i === 99 ? 'FR - 8K' : i === 98 ? 'EN - Films' : i < wanted ? 'FR - Divers' : 'EN - Divers')
+  }));
+  const titles = [
+    { name: 'FR - Action', category_id: 1 },
+    { name: 'FR - Several', category_id: 99, category_ids: ['99', '4', 2] },
+    { name: 'EN - Excluded title', category_id: 1, category_ids: [2] },
+    { name: 'FR - Excluded category', category_id: 99 },
+    { name: 'Untagged', category_id: 2 },
+    { name: 'FR - Adult category', category_id: 1, category_ids: [3] },
+    { name: 'FR - Unsupported', category_id: 100, category_ids: [1] },
+    { name: 'FR - Also in 8K', category_id: 1, category_ids: [100] },
+    { name: 'FR - Secondary only', category_ids: ['2'] },
+    { name: 'XXX - Separate', category_id: 1 },
+    { name: 'FR - Unknown', category_id: 500 }
+  ].map((x, i) => ({ ...x, stream_id: i + 1, series_id: i + 1, added: 100 + i, last_modified: 100 + i }));
+  return async (u) => {
+    const q = new URL(u).searchParams, action = q.get('action'), id = q.get('category_id');
+    if (!action) return Response.json({ user_info: { auth: 1, status: 'Active' } });
+    if (action === refused) return new Response('', { status: 403 });
+    if (action.endsWith('_categories')) return Response.json(cats);
+    return Response.json(id ? titles.filter((t) => [t.category_id, ...(t.category_ids || [])].map(String).includes(id)) : titles);
+  };
+}
+
+test('filtered sync caps requests per type and keeps the same titles, tags and adult isolation', async () => {
+  const account = { server: 'http://mock', user: 'demo', pass: 'demo' };
+  let reference;
+  for (const wanted of [4, 5, 24, 25, 74]) {
+    const { result, urls, db, posted } = await runSync(account, ['fr'], filteredPanel(wanted), undefined, ['France']);
+    for (const label of ['Films', 'Séries']) {
+      const progress = posted.filter(m => m.label === label && m.parts);
+      assert.deepEqual(progress.map(m => m.part), wanted === 4 ? [1, 2, 3, 4] : []);
+      assert.ok(progress.every(m => m.parts === wanted));
+    }
+    assert.equal(result.type, 'done', JSON.stringify(result));
+    assert.equal(urls.length, wanted <= 4 ? 5 + 2 * wanted : 7);
+    if (wanted > 4) assert.ok(urls.every((u) => !u.includes('category_id=')));
+    const { cats, index, items } = plain(db.writes[0]);
+    for (const type of ['vod', 'series']) {
+      const ids = (category) => items[type + ':' + category].map((x) => x.id).sort((a, b) => a - b);
+      assert.deepEqual(ids('g-action'), [1, 8]);
+      assert.deepEqual(ids('p-netflix'), [2, 5, 9]);
+      assert.deepEqual(ids('g-drame'), [2]);
+      assert.deepEqual(ids('x-porno'), [6, 10]);
+      assert.deepEqual(ids('new'), [1, 2, 5, 8, 9]);
+      assert.equal(index[type].length, 7);
+    }
+    if (!reference) reference = { cats, index, items };
+    else assert.deepEqual({ cats, index, items }, reference);
+  }
+});
+
+test('live by language preserves multiple memberships after switching to a whole list', async () => {
+  const account = { server: 'http://mock', user: 'demo', pass: 'demo' };
+  const old = { counts: { live: 1, vod: 1, series: 1 }, langs: ['fr'] };
+  const sync = (n) => runSync(account, ['fr'], filteredPanel(n), undefined, undefined, ['live'], old);
+  const small = await sync(4), large = await sync(74);
+  assert.equal(large.urls.length, 3);
+  const { items, index } = plain(large.db.writes[0]);
+  assert.deepEqual(items, plain(small.db.writes[0].items));
+  assert.deepEqual(index, plain(small.db.writes[0].index));
+  for (const id of [2, 4]) assert.ok(items['live:' + id].some((it) => it.id === 2));
+  assert.equal(index.live.filter((row) => row[1] === 2).length, 1);
+});
+
+test('a refused whole list never falls back to one request per category or replaces the old catalogue', async () => {
+  const account = { server: 'http://mock', user: 'demo', pass: 'demo' };
+  const { result, urls, db } = await runSync(account, ['fr'], filteredPanel(74, 'get_series'), () => assert.fail(), ['France']);
+  assert.equal(result.status, 403);
+  assert.equal(urls.length, 7);
+  assert.equal(db.writes.length, 0);
+  assert.equal(db.prunes, 0);
 });
 
 test('live by country: one request for the list, channels kept by their category country, else their name', async () => {
@@ -354,8 +433,41 @@ test('login: an https error page moves on to http; a relay error is told in plai
     assert.equal(ok.result.server, `http://127.0.0.1:${port}`);
     const relay = () => Promise.resolve(new Response('', { status: 520 }));
     const ko = await runSync({ server: `127.0.0.1:${port}`, user: 'demo', pass: 'demo' }, null, relay);
-    assert.deepEqual(ko.result, { type: 'error', reason: 'http', message: 'le relais du serveur (Cloudflare) ne le joint pas, réessayez plus tard (HTTP 520)' });
+    assert.deepEqual(ko.result, { type: 'error', reason: 'http', phase: 'Connexion', status: 520, retryMs: 0, message: 'Connexion · le relais du serveur (Cloudflare) ne le joint pas, réessayez plus tard (HTTP 520)' });
   });
+});
+
+test('anime series use provider tags, animation + origin and shared TMDB IDs, without extra panel requests', async () => {
+  const categories = ['FR - Netflix', 'FR - Manga', 'FR - Dessins animés', 'FR - Adultes', 'FR - Animation'].map((name,i)=>({category_id:String(i+1),category_name:name}));
+  const rows = [
+    { name:'FR - VF (2020)', category_ids:[1,2], tmdb:7 },
+    { name:'FR - VO (2020)', tmdb:'7' },
+    { name:'FR - Cartoon', category_id:3, country:'United States', language:'ja' },
+    { name:'FR - Série en prises de vues réelles', country:'Japan', genre:'Drame' },
+    { name:'FR - Mystère', genre:'Animation, Aventure', origin_country:['JP'] },
+    { name:'FR - Polar', genre:'Animation', original_language:'ja' },
+    { name:'FR - [Anime] Une étoile' },
+    { name:'FR - Privé', category_ids:[2,4] },
+    { name:'FR - Fantaisie', genre:'Anime, Drame' },
+    { name:'FR - Comédie', country:'Japon', category_id:5 }
+  ].map((it,i)=>({category_id:'1',series_id:i+1,...it}));
+  const fetch = async u => {
+    const action = new URL(u).searchParams.get('action');
+    if (!action) return Response.json({user_info:{auth:1,status:'Active'},server_info:{}});
+    if (action === 'get_series_categories') return Response.json(categories);
+    if (action === 'get_series') return Response.json(rows.concat(rows[0]));
+    assert.fail(action);
+  };
+  const {db,urls} = await runSync({server:'http://example.invalid',user:'demo',pass:'demo'},null,fetch,null,null,['series'],{counts:{series:1},langs:['fr']});
+  const c = plain(db.writes[0]), ids = id=>c.items['series:'+id].map(x=>x.id).sort((a,b)=>a-b);
+  assert.deepEqual(ids('g-manga'), [1,2,5,6,7,9,10]);
+  assert.deepEqual(ids('g-animation'), [1,2,3,5,6,7,9,10]);
+  assert.deepEqual(ids('x-porno'), [8]);
+  assert.ok(ids('p-netflix').includes(1));
+  assert.equal(c.cats.series.find(c=>c.id==='g-manga').count,7);
+  assert.equal(c.meta.counts.series,10);
+  assert.equal(c.index.series.length,10);
+  assert.equal(urls.length,3);
 });
 
 test('adult films go to Porno only: not in a genre, Nouveautés or Autres, wherever the panel lists them', async () => {
@@ -370,7 +482,7 @@ test('adult films go to Porno only: not in a genre, Nouveautés or Autres, where
   ];
   const fetch = async (u) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => (u.includes('get_vod_categories') ? raw : u.includes('get_vod_streams') ? vod : u.includes('action=') ? [] : { user_info: { auth: 1, status: 'Active' }, server_info: {} }) });
   let cat;
-  await KP.sync.run({ server: 'http://x', user: 'u', pass: 'p' }, { db: { writeCatalog(c) { cat = plain(c); }, pruneOrphans() { return 0; } }, fetch, post() {}, wait: async () => {} });
+  await KP.sync.run({ server: 'http://x', user: 'u', pass: 'p' }, { db: { writeCatalog(c) { cat = plain(c); }, pruneOrphans() { return 0; } }, fetch, post() {}, pace: async () => {}, wait: async () => {} });
   const ids = (k) => (cat.items['vod:' + k] || []).map((x) => x.id).sort();
   assert.deepEqual(ids('x-porno'), [2, 3]);
   assert.deepEqual(ids('g-horreur'), [1], 'the XXX title in a horror category stays out of it');

@@ -4,6 +4,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load, plain } from './load.mjs';
 
+test('playback wait messages shimmer only while busy, with one accessible title and an escaped subtitle', () => {
+  const { ui } = load(['app.js', 'ui.js'], {document: {addEventListener() {}}});
+  assert.equal(ui.waitMessage('A & B', '<test>'),
+    '<span class="wait-t kp-shim">A &amp; B<span class="kp-shim-w" aria-hidden="true">' +
+    '<span class="kp-shim-h">A &amp; B</span></span></span><span class="wait-s">&lt;test&gt;</span>');
+  assert.equal(ui.waitMessage('Hors réseau', '', true), '<span class="wait-t">Hors réseau</span>');
+});
+
 function fakeEl() {
   const cls = new Set();
   return {

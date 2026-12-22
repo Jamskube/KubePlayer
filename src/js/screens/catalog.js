@@ -180,10 +180,10 @@ KP.screens.catalog = function (arg) {
     C.cancelArt(art);
     // Start the backdrop as soon as the selection settles. Keep the longer delay for plot and credits.
     scroll.preview(function () {
-      C.titleArt(art, type, it, it.icon, function () { return my === gen && el.isConnected; });
+      C.titleArt(art, type, it, it.icon, function () { return my === gen && el.isConnected; }, true);
     });
     infoTimer = setTimeout(function () {
-      A.info(type, it.id).then(function (r) {
+      A.info(type, it.id, false, function () { return my === gen && el.isConnected; }).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
         var genre = String(inf.genre || '').split(/\s*[,/]\s*/)[0];
@@ -276,6 +276,7 @@ KP.screens.catalog = function (arg) {
     $('.none').hidden = items.length > 0;
     $('.none').innerHTML = searching ? KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Recherche des titres de ce genre…', 'Les autres catégories sont parcourues.') :
       raw.length && lang ? KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien en ' + lang + ' dans cette catégorie', 'Choisissez « Toutes » en haut, ou une autre catégorie.') :
+      cats[catIdx] && cats[catIdx].id === KP.genres.MANGA.id ? KP.glassCat.empty(I.series, 'Aucun animé japonais identifié', 'Synchronisez les séries pour actualiser cette catégorie.') :
       KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien dans cette catégorie', 'Choisissez-en une autre au-dessus.');
   }
 
@@ -413,7 +414,7 @@ KP.screens.catalog = function (arg) {
         // Every entry re-reads the hidden categories (Réglages may have changed them) and keeps the open one if shown.
         if (!el.isConnected) return;
         var was = loadedCat, keep = -1;
-        cats = C.orderCats(type, C.without(list || [], C.hiddenCats(type)));
+        cats = C.orderCats(type, C.without(KP.genres.withManga(type, list || []), C.hiddenCats(type)));
         renderChips();
         cats.forEach(function (c, i) { if (was != null && c.id === was) keep = i; });
         if (keep >= 0) {

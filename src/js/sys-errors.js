@@ -29,9 +29,11 @@ KP.errlog = (function () {
     return [a.pass, a.user, s.tmdbKey, s.omdbKey, s.osKey, s.simklClient, s.simklToken];
   }
 
-  function record(msg) {
+  function record(msg, panel) {
     if (!KP.app) return false;
-    return KP.app.save('errors', add(KP.app.load('errors'), redact(msg, secrets()), Date.now()));
+    var rows = add(KP.app.load('errors'), redact(msg, secrets()), Date.now());
+    if (/^panelPause\.[0-9a-f]{64}$/.test(panel)) rows[0].panel = panel;
+    return KP.app.save('errors', rows);
   }
 
   function where(file, line) {

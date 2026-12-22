@@ -188,6 +188,7 @@ KP.screens.live = function () {
     $('.desc').textContent = e.desc;
   }
 
+  var offGuide = null, guideTick = null;
   function guide() {
     var ch = chans[idx], my = ++gen;
     clearTimeout(epgTimer);
@@ -199,7 +200,18 @@ KP.screens.live = function () {
     if (!ch) return;
     // Asked once the focus rests, 400 ms after the last move (architecture §5, guide).
     epgTimer = setTimeout(function () {
-      E.short(ch).then(function (list) {
+      function current() { return my === gen && chans[idx] === ch; }
+      if (KP.xmltv) {
+        $('.when').textContent = 'Chargement du guide…';
+        var first = firstRow();
+        var near = chans.slice(first, first + VISIBLE).filter(function (c) { return c !== ch && !c.hidden; });
+        Promise.all(near.map(function (c) { return E.warm(c, current); })).then(function () {
+          if (!current()) return;
+          drawn.minute = null;
+          renderRows(true);
+        });
+      }
+      E.short(ch, current).then(function (list) {
         if (my !== gen || chans[idx] !== ch) return;
         var cur = list[0];
         if (!cur) { $('.when').textContent = 'Pas de programme annoncé'; return; }
@@ -512,6 +524,14 @@ KP.screens.live = function () {
     el: el, scroll: scroll,
     enter: function () {
       if (KP.reminders) KP.reminders.start();
+      if (KP.xmltv) {
+        offGuide = KP.xmltv.watch(function () { if (zone !== 'tl') guide(); });
+        guideTick = setInterval(function () {
+          if (document.hidden || zone === 'tl' || !chans.length) return;
+          renderRows(true);
+          if (tl.length && tl[0].end <= Date.now()) guide();
+        }, 60000);
+      }
       stopClock = A.clock(el);
       offErr = P.on('error', function (e) {
         if (toWatch) return;
@@ -551,6 +571,8 @@ KP.screens.live = function () {
       });
     },
     leave: function () {
+      if (offGuide) offGuide();
+      clearInterval(guideTick);
       catGen++;
       gen++;
       if (loadedCat) {

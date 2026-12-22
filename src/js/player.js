@@ -87,7 +87,9 @@ KP.player = (function () {
   function setState(s) { if (s !== state) { state = s; emit('state', s); } }
 
   // Shown as is to the viewer: a sentence, never the code.
+  var refusal = 0, cancelResolve = null;
   function messageFor(code) {
+    if (refusal) return 'Lecture refusée par le serveur (HTTP ' + refusal + '). Réessayez plus tard.';
     if (/NOT_SUPPORTED|UNSUPPORTED|NotSupported|CODEC|FORMAT/i.test(code)) return 'Ce téléviseur ne sait pas lire ce format.';
     if (/CONNECTION|NETWORK|INVALID_URI|TIMEOUT|STALL/i.test(code)) return 'Le flux ne répond pas. Réessayez dans un instant.';
     return 'La lecture a échoué. Réessayez dans un instant.';
@@ -105,10 +107,13 @@ KP.player = (function () {
   }
 
   // HTML5 backend for desktop development and for the TV's temporary MediaSource trailer.
-  function videoBackend(doc, fullHD) {
+  function videoBackend(doc, fixedHeight, host) {
     var v = doc.createElement('video'), L = {}, st = 'NONE', tr = null, shift = 0, shifted = 0;
-    v.setAttribute('style', 'position:fixed;top:0;left:0;width:100%;height:100%;background:#000;z-index:-1;');
-    doc.body.insertBefore(v, doc.body.firstChild);
+    // Put the trailer above the idle AVPlay surface and below its own controls.
+    v.setAttribute('style', 'top:0;left:0;width:100%;height:100%;background:#000;' +
+      (host ? 'position:absolute;' : 'position:fixed;z-index:-1;'));
+    var parent = host || doc.body;
+    parent.insertBefore(v, parent.firstChild);
     function call(name, arg, arg2) { if (L[name]) L[name](arg, arg2); }
     // External subtitles (a WebVTT blob URL here, a local .srt path on avplay): a hidden <track> whose cues are
     // handed to onsubtitlechange like avplay does, so the app draws them with its own style and offset.
@@ -124,11 +129,13 @@ KP.player = (function () {
     v.addEventListener('timeupdate', function () { call('oncurrentplaytime', Math.floor(v.currentTime * 1000)); });
     v.addEventListener('ended', function () { call('onstreamcompleted'); });
     // Validate the decoded picture before showing the first frame and on any later size change.
-    function fullSize() { return v.videoWidth === 1920 && v.videoHeight === 1080; }
-    if (fullHD) {
+    function expectedSize() { return v.videoWidth === (fixedHeight === 720 ? 1280 : 1920) && v.videoHeight === fixedHeight; }
+    var waitingForSize = false;
+    if (fixedHeight) {
       v.style.visibility = 'hidden';
       v.addEventListener('resize', function () {
-        if ((st === 'PLAYING' || st === 'PAUSED') && !fullSize()) {
+        if (waitingForSize && v.oncanplay) { v.oncanplay(); return; }
+        if ((st === 'PLAYING' || st === 'PAUSED') && !expectedSize()) {
           v.style.visibility = 'hidden';
           call('onerror', 'PLAYER_ERROR_RESOLUTION');
         }
@@ -141,9 +148,12 @@ KP.player = (function () {
       setListener: function (l) { L = l || {}; },
       prepareAsync: function (ok, ko) {
         v.oncanplay = function () {
+          // A zero dimension is undecided. Keep the video hidden until resize or the startup deadline.
+          waitingForSize = fixedHeight && (!v.videoWidth || !v.videoHeight);
+          if (waitingForSize) return;
           v.oncanplay = null;
-          if (fullHD && !fullSize()) { ko({ name: 'PLAYER_ERROR_RESOLUTION' }); return; }
-          if (fullHD) v.style.visibility = 'visible';
+          if (fixedHeight && !expectedSize()) { ko({ name: 'PLAYER_ERROR_RESOLUTION' }); return; }
+          if (fixedHeight) v.style.visibility = 'visible';
           st = 'READY';
           ok();
         };
@@ -214,6 +224,7 @@ KP.player = (function () {
   }
 
   function closeCurrent() {
+    if (cancelResolve) cancelResolve();
     clearTimeout(openTimer);
     if (!av) return;
     try { if (av.getState() !== 'NONE') { av.stop(); av.close(); } } catch (e) { try { av.close(); } catch (e2) { /* nothing open */ } }
@@ -312,7 +323,7 @@ KP.player = (function () {
     saidTry = tries;
     // A stream that has shown pictures is one this TV can read: whatever avplay says afterwards is a cut.
     var cut = /CONNECTION|NETWORK|TIMEOUT|STALL/i.test(said) || played;
-    if (cut && maxTries() > 0 && (tries < maxTries() || opts.persist)) { reconnect(my); return; }
+    if (!refusal && cut && maxTries() > 0 && (tries < maxTries() || opts.persist)) { reconnect(my); return; }
     stopWatch();
     gen++;
     closeCurrent();
@@ -378,17 +389,20 @@ KP.player = (function () {
     var h = hostOf(u);
     if (!self.XMLHttpRequest || !h || direct[h]) { done(u); return; }
     var x = new self.XMLHttpRequest(), over = false, t = null;
-    function end(v) {
+    function end(v, status) {
       if (over) return;
+      cancelResolve = null;
       over = true;
       clearTimeout(t);
       try { x.abort(); } catch (e) { /* already done */ }
-      done(v);
+      if (v) done(v, status);
     }
+    cancelResolve = function () { end(null); };
     function deaf() { if (!repair && netUp()) direct[h] = true; end(u); }
     t = setTimeout(deaf, RESOLVE_MS);
     x.onreadystatechange = function () {
       if (over || x.readyState < 2) return;
+      if (x.status === 401 || x.status === 403 || x.status === 429) { end(u, x.status); return; }
       var f = x.responseURL || u;
       if (f === u) direct[h] = true;
       else note('redirigé ' + (hostOf(f) === h ? 'sur le même serveur' : 'vers un autre serveur'));
@@ -404,19 +418,24 @@ KP.player = (function () {
 
   function start() {
     var my = ++gen;
+    refusal = 0;
     // A try still waiting (restore() after a cut while the TV slept) must not reopen over this one.
     clearTimeout(retryTimer);
     retryTimer = null;
     stopWatch();
     closeCurrent();
     // Close the previous surface before creating a temporary one. The next open uses AVPlay again.
-    if (opts.trailer && url.indexOf('blob:') === 0) av = clip = videoBackend(self.document, true);
+    if (opts.trailer && url.indexOf('blob:') === 0) av = clip = videoBackend(self.document, opts.trailerHeight === 720 ? 720 : 1080, opts.videoHost);
     var p = backend();
     suspended = false;
     buffered = -1;
     setState('opening');
     // Asked again at each reconnection: a redirect target often carries a token that expires.
-    if (opts.resolve) resolve(url, function (src) { if (my === gen) begin(my, p, src); });
+    if (opts.resolve) resolve(url, function (src, status) {
+      if (my !== gen) return;
+      if (status) { refusal = status; fail(my, 'HTTP ' + status); return; }
+      begin(my, p, src);
+    });
     else begin(my, p, url);
   }
 
@@ -464,8 +483,13 @@ KP.player = (function () {
           stopWatch(); gen++; closeCurrent(); setState('idle'); emit('ended');
         }),
         onerror: guard(function (e) { fail(my, e); }),
-        // The HTTP status of a refusal (too many connections, 403, 5xx) and avplay's own text, for the log only.
-        onevent: function (type, data) { if (my === gen && /HTTP_ERROR/i.test(String(type))) note('HTTP ' + data); },
+        // Do not interrupt a picture that still plays. A subsequent failure must not loop on a refusal.
+        onevent: function (type, data) {
+          if (my !== gen || !/HTTP_ERROR/i.test(String(type))) return;
+          var match = /^\s*(?:HTTP(?:\/\d\.\d)?\s+)?(401|403|429)\b/i.exec(String(data));
+          if (match && !opts.trailer) refusal = Number(match[1]);
+          note('HTTP ' + data);
+        },
         onerrormsg: function (id, msg) { if (my === gen) note(String(id) + ' ' + String(msg || '')); },
         // avplay hands subtitle text to the app, which draws it: nothing shows on screen by itself.
         onsubtitlechange: function (ms, text, type) { if (my === gen) emit('subtitle', subtitleEvent(ms, text, type)); }

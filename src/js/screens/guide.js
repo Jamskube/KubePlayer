@@ -8,7 +8,7 @@ KP.screens.guide = function (arg) {
   var REST_MS = 400, PARALLEL = 2;
   var chans = arg.chans || [], r = Math.max(0, Math.min(arg.index || 0, chans.length - 1));
   // lists[id]: undefined = not asked, null = waiting or in flight, [] or entries = answered (a failure shows as []).
-  var lists = {}, queue = [], inFlight = 0, restTimer = null;
+  var lists = {}, queue = [], inFlight = 0, restTimer = null, offGuide = null;
   var now0 = Date.now(), ft = now0, w0 = E.frame(now0, Math.floor(now0 / HALF) * HALF - HALF, SPAN), stopClock = null, tick = null, alive = false;
 
   var el = document.createElement('div');
@@ -31,6 +31,8 @@ KP.screens.guide = function (arg) {
   // away before its turn is dropped from the queue and asked again if it comes back.
   function askVisible() {
     var top = first();
+    var keep = new Set(chans.slice(Math.max(0, top - VISIBLE), top + 2 * VISIBLE).map(function (ch) { return String(ch.id); }));
+    Object.keys(lists).forEach(function (id) { if (!keep.has(id)) delete lists[id]; });
     for (var k = top; k < Math.min(chans.length, top + VISIBLE); k++) {
       if (lists[chans[k].id] === undefined) { lists[chans[k].id] = null; queue.push(k); }
     }
@@ -39,16 +41,21 @@ KP.screens.guide = function (arg) {
   function pump() {
     while (alive && inFlight < PARALLEL && queue.length) {
       var k = queue.shift(), ch = chans[k];
-      if (!visible(k)) { lists[ch.id] = undefined; continue; }
+      if (!visible(k)) { delete lists[ch.id]; continue; }
       inFlight++;
-      E.full(ch).then(done(k, ch), done(k, ch, true));
+      E.full(ch, relevant(k, lists)).then(done(k, ch, lists), done(k, ch, lists, true));
     }
   }
-  function done(k, ch, failed) {
+  function relevant(k, target) {
+    return function () { return alive && target === lists && visible(k); };
+  }
+  function done(k, ch, target, failed) {
     return function (list) {
       inFlight--;
-      lists[ch.id] = failed ? [] : list;
-      if (alive) redrawRow(k);
+      if (target === lists && alive && visible(k)) {
+        lists[ch.id] = failed ? [] : list;
+        redrawRow(k);
+      } else delete target[ch.id];
       pump();
     };
   }
@@ -161,6 +168,13 @@ KP.screens.guide = function (arg) {
     el: el, scroll: scroll,
     enter: function () {
       alive = true;
+      lists = {};
+      if (KP.xmltv) offGuide = KP.xmltv.watch(function () {
+        lists = {};
+        queue = [];
+        clearTimeout(restTimer);
+        restTimer = setTimeout(askVisible, REST_MS);
+      });
       if (KP.reminders) KP.reminders.start();
       stopClock = A.clock(el);
       render();
@@ -170,6 +184,7 @@ KP.screens.guide = function (arg) {
     },
     leave: function () {
       alive = false;
+      if (offGuide) offGuide();
       if (stopClock) stopClock();
       clearInterval(tick);
       clearTimeout(restTimer);

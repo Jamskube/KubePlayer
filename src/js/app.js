@@ -35,22 +35,245 @@ KP.app = (function () {
     return save(where, s);
   }
 
-  // A panel that says it is busy (429, or nginx's 502/503/504) is asked again after a short pause, as the sync does
-  // with longer ones: a series page said « Aucun épisode disponible » on a throttled panel (2026-12-05).
-  var BUSY = { 429: 1, 502: 1, 503: 1, 504: 1 }, BUSY_WAIT = [2000, 5000];
-  function api(action, params, tries) {
+  // A single queue for the guide, title sheets and post-sync checks. A refusal cancels
+  // pending work. Only a successful manual connection/sync releases a 401 or 403.
+  var GAP_MS = 250, BUSY = { 429: 1, 502: 1, 503: 1, 504: 1 }, BUSY_WAIT = [2000, 5000];
+  var tail = Promise.resolve(), nextStart = 0, generation = 0, syncing = false;
+  var pendingRequest = null, jobs = [];
+  function same(a, b) {
+    return !!a && !!b && a.user === b.user && a.pass === b.pass &&
+      (a.resolved || a.server) === (b.resolved || b.server);
+  }
+  function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+
+  // Share the guard across household profiles. A typed host and its resolved HTTP fallback
+  // identify the same subscription. Never persist credentials, host, or the request history.
+  var panels = new Map();
+  function panel(a) {
+    var server = KP.xtream.normalizeServer(a.resolved || a.server)[0] || '';
+    try {
+      var u = new URL(server);
+      server = (u.port === '80' || u.port === '443' ? u.hostname : u.host) + u.pathname;
+    } catch (e) { /* invalid input */ }
+    var id = JSON.stringify([server, String(a.user).trim()]);
+    if (panels.has(id)) return panels.get(id);
+    var key = KP.profiles && KP.profiles.sha256 ? 'panelPause.' + KP.profiles.sha256(id) : '';
+    var rule = key && load(key, true);
+    if (!rule || [401, 403, 429].indexOf(rule.status) < 0 || !Number.isFinite(rule.until) || rule.until < 0) rule = null;
+    var p = { key: key, rule: rule, starts: [], total: 0, waitUntil: 0, queued: 0, skipped: 0, warnedUntil: 0, hits: 0, misses: 0, lastOK: 0 };
+    panels.set(id, p);
+    return p;
+  }
+  function remaining(p) { return Math.max(0, Math.max(p.rule ? p.rule.until : 0, p.waitUntil) - Date.now()); }
+  function blocked(p) { return p.rule && (p.rule.status !== 429 || remaining(p) > 0); }
+  function hold(p, status, until) {
+    // Keep an earlier manual-only restriction if a recovery attempt is rate-limited.
+    if (status === 429 && p.rule && p.rule.status !== 429) status = p.rule.status;
+    p.rule = { status: status, until: Math.max(until, p.rule ? p.rule.until : 0) };
+    if (p.key) save(p.key, p.rule, true);
+  }
+  function recovered(p) {
+    if (!p.rule) return;
+    p.rule = null;
+    if (p.key) save(p.key, null, true);
+  }
+  // One start per actual fetch, including worker attempts. The queue is serial, so
+  // the newest timestamp is the request refused, excluded from both prior counts.
+  function countStart(p, at) {
+    KP.xtream.requestDelay(p.starts, at);
+    p.starts.push(at);
+    p.total++;
+  }
+  function serverStats() {
     var a = account();
-    tries = tries || 0;
-    if (!a) return Promise.reject(new Error('aucun compte'));
-    return fetch(KP.xtream.apiUrl(a, action, params)).then(function (r) {
-      if (BUSY[r.status] && tries < BUSY_WAIT.length) {
-        var after = Number(r.headers && r.headers.get('retry-after')) * 1000;
-        return new Promise(function (ok) { setTimeout(ok, after > 0 ? Math.min(after, 10000) : BUSY_WAIT[tries]); })
-          .then(function () { return api(action, params, tries + 1); });
-      }
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
+    if (!a) return null;
+    var p = panel(a), delay = KP.xtream.requestDelay(p.starts, Date.now());
+    return {
+      status: blocked(p) ? p.rule.status : 0, wait: Math.ceil(Math.max(remaining(p), delay) / 1000),
+      recent: p.starts.length, total: p.total, queued: p.queued, skipped: p.skipped,
+      hits: p.hits, misses: p.misses, lastOK: p.lastOK,
+      limit: KP.xtream.requestLimit, background: KP.xtream.backgroundLimit,
+      incident: p.key && (load('errors') || []).find(function (e) { return e.panel === p.key; }) || null
+    };
+  }
+  function notice(p) {
+    var left = Math.ceil(remaining(p) / 1000);
+    var message = p.rule.status === 429 ? 'Reprise dans ' + left + ' s.' :
+      'Ouvrez Synchroniser pour réessayer' + (left ? ' dans ' + left + ' s.' : '.');
+    toast(message, { title: 'Demandes suspendues · HTTP ' + p.rule.status });
+  }
+  function pause(p, status, action, delay, ref) {
+    hold(p, status, Date.now() + Math.max(delay || 0, 60000));
+    generation++;
+    var labels = { get_vod_info: 'Fiche film', get_series_info: 'Fiche série', get_short_epg: 'Mini-guide', get_simple_data_table: 'Guide' };
+    var counts = ' · API avant cet appel · ' + Math.max(0, p.starts.length - 1) + ' en 60 s · ' + Math.max(0, p.total - 1) + ' depuis le démarrage';
+    if (KP.errlog) KP.errlog.record('Accès fournisseur · ' + (labels[action] || action) + ' · HTTP ' + status + counts +
+      ' · demandes suspendues' + (ref ? ' · Réf. ' + ref : ''), p.key);
+    if (!syncing && toastEl) notice(p);
+  }
+  // Choose at dispatch, so OK can promote even an already queued preview.
+  // Never interrupt an in-flight call to make room for a different title.
+  function enqueue(p, priority, run) {
+    p.queued++;
+    var result = new Promise(function (resolve, reject) {
+      jobs.push({ panel: p, priority: priority, run: run, resolve: resolve, reject: reject });
     });
+    tail = tail.then(function () {
+      var best = 0;
+      for (var i = 1; i < jobs.length; i++) if (jobs[i].priority() < jobs[best].priority()) best = i;
+      var job = jobs.splice(best, 1)[0];
+      job.panel.queued--;
+      return Promise.resolve().then(job.run).then(job.resolve, job.reject);
+    });
+    return result;
+  }
+  function api(action, params, tries, signal, relevant, priority) {
+    var a = account(), ticket = generation;
+    if (!a) return Promise.reject(new Error('aucun compte'));
+    var p = panel(a);
+    priority = priority || function () { return tries === Infinity ? 2 : 0; };
+    function valid() {
+      if (blocked(p)) throw new Error('HTTP ' + p.rule.status);
+      if (p.waitUntil > Date.now()) throw new Error('Serveur en pause');
+      if (ticket !== generation || syncing || !same(a, account()) || (signal && signal.aborted) || (relevant && !relevant())) {
+        throw new Error('Demande annulée');
+      }
+    }
+    function send() {
+      valid();
+      var optional = priority() > 0;
+      var delay = KP.xtream.requestDelay(p.starts, Date.now(), optional);
+      if (delay) {
+        if (optional) {
+          p.skipped++;
+          if (toastEl && priority() === 1 && Date.now() >= p.warnedUntil) {
+            p.warnedUntil = Date.now() + 60000;
+            toast('Appuyez sur OK pour ouvrir la fiche.', { title: 'Aperçus en pause pour limiter les demandes' });
+          }
+        } else if (toastEl) toast('Réessayez dans ' + Math.ceil(delay / 1000) + ' s.', { title: 'Limite de KubePlayer' });
+        throw new Error('Limite locale de requêtes');
+      }
+      nextStart = Date.now() + GAP_MS;
+      var ctl = new AbortController();
+      pendingRequest = ctl;
+      function abort() { ctl.abort(); }
+      var timer = setTimeout(abort, 15000);
+      if (signal) signal.addEventListener('abort', abort);
+      function release() {
+        clearTimeout(timer);
+        if (signal) signal.removeEventListener('abort', abort);
+        if (pendingRequest === ctl) pendingRequest = null;
+      }
+      countStart(p, Date.now());
+      if (relevant && !tries) p.misses++;
+      return fetch(KP.xtream.apiUrl(a, action, params), KP.xtream.apiOptions(ctl.signal)).then(function (r) {
+        if (ticket !== generation || !same(a, account())) throw new Error('Demande annulée');
+        if (r.ok) { p.lastOK = Date.now(); recovered(p); return r.json(); }
+        release();
+        var status = r.status, after = KP.xtream.retryAfter(r);
+        if (status === 401 || status === 403 || (status === 429 && (tries >= BUSY_WAIT.length || after > 10000))) {
+          pause(p, status, action, after, KP.xtream.refusalRef(r));
+        } else if (BUSY[status] && tries < BUSY_WAIT.length && after <= 10000) {
+          var ms = after || BUSY_WAIT[tries];
+          if (status === 429) hold(p, status, Date.now() + ms);
+          tries++;
+          return wait(ms).then(send);
+        }
+        var error = new Error('HTTP ' + status);
+        error.status = status;
+        throw error;
+      }).then(function (result) { release(); return result; }, function (e) { release(); throw e; });
+    }
+    tries = tries || 0;
+    return enqueue(p, priority, function () {
+      valid();
+      var ms = nextStart - Date.now();
+      return ms > 0 ? wait(ms).then(send) : send();
+    });
+  }
+
+  function guideKey() {
+    var a = account();
+    return a && panel(a).key;
+  }
+  // Serialize the GET up to its response headers. Parsing and storage must not
+  // hold the API queue while the user moves to another screen.
+  function scheduleGuide(owner, current, send) {
+    var a = account(), ticket = generation;
+    if (!a || !owner) return Promise.resolve(false);
+    var p = panel(a);
+    return enqueue(p, function () { return 2; }, async function () {
+      if (nextStart > Date.now()) await wait(nextStart - Date.now());
+      if (!current() || syncing || generation !== ticket || blocked(p) || remaining(p) ||
+          owner !== p.key || !same(a, account())) return false;
+      if (KP.xtream.requestDelay(p.starts, Date.now(), true)) { p.skipped++; return false; }
+      countStart(p, Date.now());
+      nextStart = Date.now() + GAP_MS;
+      var r = await send(a);
+      if (r.status === 401 || r.status === 403 || r.status === 429) pause(p, r.status, 'Guide XMLTV', r.delay, r.ref);
+      return true;
+    });
+  }
+
+  // A manual sync runs in its own worker, exclusively. Back cancels it, including any delayed start.
+  function panelJob(data, notify) {
+    var worker = null, stopped = false, a = data.account, waitUntil = 0;
+    if (syncing) {
+      Promise.resolve().then(function () {
+        if (!stopped) notify({ type: 'error', message: 'Une synchronisation est déjà en cours.' });
+      });
+      return { terminate: function () { stopped = true; } };
+    }
+    var p = panel(a);
+    function terminate() {
+      if (stopped) return;
+      stopped = true;
+      if (worker) worker.terminate();
+      if (waitUntil > Date.now()) p.waitUntil = waitUntil;
+      syncing = false;
+      generation++;
+    }
+    function receive(m) {
+      if (stopped) return;
+      if (m.type === 'request') { countStart(p, m.at); nextStart = m.at + GAP_MS; return; }
+      if (m.type === 'progress') {
+        if (m.wait && !m.local) waitUntil = Date.now() + m.wait * 1000;
+        if (m.wait && m.status === 429) hold(p, 429, waitUntil);
+      } else {
+        if (m.status === 401 || m.status === 403 || m.status === 429) pause(p, m.status, m.phase, m.retryMs, m.ref);
+        if (m.type === 'done' || m.type === 'langs') {
+          recovered(p);
+          p.lastOK = Date.now();
+          nextStart = Date.now() + GAP_MS;
+        }
+        terminate();
+      }
+      notify(m);
+    }
+    syncing = true;
+    if (KP.xmltv) KP.xmltv.cancel();
+    if (pendingRequest) pendingRequest.abort();
+    generation++;
+    var left = remaining(p);
+    if (left) {
+      Promise.resolve().then(function () {
+        receive({ type: 'error', message: 'Serveur en pause. Réessayez dans ' + Math.ceil(left / 1000) + ' s.' });
+      });
+    } else {
+      tail.then(function () {
+        var gap = nextStart - Date.now();
+        if (!stopped && gap > 0) return wait(gap);
+      }).then(function () {
+        if (stopped) return;
+        try {
+          worker = new Worker('js/sync-worker.js');
+          worker.onmessage = function (e) { receive(e.data || {}); };
+          worker.onerror = function () { receive({ type: 'error', message: 'Erreur pendant la synchronisation.' }); };
+          worker.postMessage(Object.assign({}, data, { starts: p.starts.slice() }));
+        } catch (e) { receive({ type: 'error', message: 'Synchronisation indisponible.' }); }
+      });
+    }
+    return { terminate: terminate };
   }
 
   // Screens are factories returning { el, key(action, event) -> handled, enter(), leave() }.
@@ -131,7 +354,10 @@ KP.app = (function () {
   }
 
   // Plot, genre, duration, cast and backdrop are not in the synced lists: one API call per title shown, kept in memory.
-  var infoCache = new Map(), INFO_LIMIT = 24, positions = {};
+  // Series entries can include hundreds of episodes, so keep their smaller budget separate.
+  var sheets = { vod: new Map(), series: new Map() }, positions = {}, cacheAccount = null;
+  var PREVIEW_BURST_MS = 1000, PREVIEW_REST_MS = 400, lastPreview = -Infinity, sustained = false;
+  function clearSheets() { sheets.vod.clear(); sheets.series.clear(); lastPreview = -Infinity; sustained = false; }
   // Keep only small navigation markers, never a screen or its catalogue. Capture the profile on entry.
   function position(section) {
     var key = (KP.profiles ? KP.profiles.active().id : 1) + ':' + section;
@@ -139,24 +365,118 @@ KP.app = (function () {
   }
   function resetCatalog() {
     positions = {};
-    infoCache.clear();
+    clearSheets();
+    if (KP.xmltv) KP.xmltv.reset();
     KP.liveEpg.clear();
   }
-  function info(type, id, raw) {
-    var k = type + ':' + id;
-    var entry = infoCache.get(k);
-    if (entry) infoCache.delete(k);
-    else {
-      entry = {};
-      entry.raw = (type === 'vod' ? api('get_vod_info', { vod_id: id }) : api('get_series_info', { series_id: id }))
-        .then(function (r) { return r || {}; }, function () {
-          if (infoCache.get(k) === entry) infoCache.delete(k);
-          return {};
-        });
+  // The screens already wait for the focus to settle. On consecutive misses, wait
+  // a little longer outside the panel queue. OK can start the same sheet at once.
+  function requestSheet(a, entry, action, params) {
+    function relevant() { return !entry.current || entry.current(); }
+    function send() {
+      return api(action, params, 0, null, relevant, function () { return entry.current ? (entry.automatic ? 2 : 1) : 0; });
     }
+    if (!a || !entry.current) return send();
+    // A continuous browse at ~900 ms per title used to miss the 400 ms
+    // debounce. Increase it only under pressure, never on a cold selection.
+    var now = Date.now(), starts = panel(a).starts;
+    sustained = now - lastPreview < 1300 && (sustained || (starts.length >= 8 && now - starts[starts.length - 8] < 12000));
+    var moving = sustained || now - lastPreview < PREVIEW_BURST_MS;
+    lastPreview = now;
+    if (!moving) return send();
+    var ticket = generation;
+    return new Promise(function (resolve, reject) {
+      entry.start = function () {
+        clearTimeout(timer);
+        entry.start = null;
+        if (ticket !== generation || !same(a, account()) || !relevant()) reject(new Error('Demande annulée'));
+        else resolve(send());
+      };
+      var timer = setTimeout(entry.start, sustained ? 800 : PREVIEW_REST_MS);
+    });
+  }
+  // Persist metadata for browsing only. Never copy a panel response wholesale:
+  // episode URLs, playback details and provider-specific fields may contain secrets.
+  function summary(inf, a) {
+    if (!inf) return null;
+    var out = {};
+    ['plot', 'description', 'genre', 'releasedate', 'releaseDate', 'release_date', 'duration',
+      'duration_secs', 'episode_run_time', 'rating', 'tmdb', 'tmdb_id'].forEach(function (field) {
+      var v = inf[field];
+      if (typeof v === 'number' && isFinite(v)) out[field] = v;
+      if (typeof v !== 'string' || /:\/\/|(?:username|password|token)=/i.test(v)) return;
+      if ([a.user, a.pass, a.server].some(function (s) { return s && s.length >= 3 && v.indexOf(s) >= 0; })) return;
+      out[field] = v.slice(0, field === 'plot' || field === 'description' ? 2800 : 100);
+    });
+    if (out.plot) delete out.description;
+    var path = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
+    if (typeof path === 'string' && /^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d+|original)\/[a-zA-Z0-9._-]{1,100}$/.test(path)) out.backdrop_path = [path];
+    return out.plot || out.description ? out : null;
+  }
+
+  function loadSheet(a, p, entry, type, id, action, params) {
+    var key = p && p.key && KP.db && KP.db.preview && /^[0-9]+$/.test(id) ? p.key + ':' + id : '';
+    var ticket = generation;
+    function fetchSheet() {
+      return requestSheet(a, entry, action, params).then(function (r) {
+        if (key && ticket === generation) {
+          var clean = summary(r && r.info, a);
+          if (clean) KP.db.savePreview(type, key, clean).catch(function () { /* optional under quota */ });
+        }
+        return r;
+      });
+    }
+    if (!key) return fetchSheet();
+    return KP.db.preview(type, key).catch(function () { return null; }).then(function (cached) {
+      if (ticket !== generation || !same(a, account()) || (entry.current && !entry.current())) throw new Error('Demande annulée');
+      if (cached) {
+        entry.fallback = { info: cached.info };
+        entry.expires = cached.at + KP.db.previewTTL;
+        if (entry.current || blocked(p)) {
+          entry.partial = true;
+          p.hits++;
+          return entry.fallback;
+        }
+      }
+      return fetchSheet();
+    });
+  }
+
+  function info(type, id, raw, current, automatic) {
+    var a = account();
+    if (!same(a, cacheAccount)) {
+      clearSheets();
+      cacheAccount = a;
+    }
+    var infoCache = sheets[type], limit = type === 'series' ? 24 : 48;
+    var k = String(id), entry = infoCache.get(k);
+    var p = a && panel(a);
+    if (entry && entry.retryAt && Date.now() >= entry.retryAt) entry = null;
+    if (entry && entry.partial && ((!current && !blocked(p)) || Date.now() >= entry.expires)) entry = null;
+    infoCache.delete(k);
+    if (!entry) {
+      entry = { current: current, automatic: automatic };
+      var action = type === 'vod' ? 'get_vod_info' : 'get_series_info';
+      var params = type === 'vod' ? { vod_id: id } : { series_id: id };
+      entry.raw = loadSheet(a, p, entry, type, k, action, params)
+        .then(function (r) {
+          entry.current = null;
+          entry.ready = !!r;
+          return r || {};
+        }, function (e) {
+          // A fast failure must not trigger the same request again for the plot.
+          entry.current = null;
+          if (e.status) entry.retryAt = Date.now() + 30000;
+          else if (infoCache.get(k) === entry) infoCache.delete(k);
+          return entry.fallback && same(a, account()) ? entry.fallback : {};
+        });
+    } else if (entry.current) {
+      entry.current = current;
+      if (automatic) entry.automatic = true;
+      if (!current && entry.start) entry.start();
+    } else if (p && entry.ready) p.hits++;
     infoCache.set(k, entry);
-    if (infoCache.size > INFO_LIMIT) infoCache.delete(infoCache.keys().next().value);
-    // A backdrop delivered by the panel can be drawn while the optional TMDB lookup is still pending.
+    if (infoCache.size > limit) infoCache.delete(infoCache.keys().next().value);
     if (raw) return entry.raw;
     if (!entry.full) entry.full = entry.raw.then(function (r) { return withTmdb(type, r); });
     return entry.full;
@@ -377,7 +697,13 @@ KP.app = (function () {
     KP.db.getMeta().then(function (meta) {
       var P = KP.profiles;
       if (!(a && meta)) { try { show('login'); } finally { hooks(null); } return; }
-      function home() { try { show('home'); } finally { hooks(meta); } }
+      function home() {
+        try {
+          show('home');
+          var p = panel(a);
+          if (blocked(p)) notice(p);
+        } finally { hooks(meta); }
+      }
       // "Qui regarde ?" only once a second profile exists; the start-up checks wait for the choice.
       if (P && P.list().length > 1 && KP.screens.profiles) show('profiles', { start: true, done: home });
       else (P ? P.prepare() : Promise.resolve()).then(home, home);
@@ -387,7 +713,8 @@ KP.app = (function () {
   }
 
   return {
-    load: load, save: save, esc: esc, account: account, settings: settings, liveCountries: liveCountries, setSetting: setSetting, api: api,
+    load: load, save: save, esc: esc, account: account, settings: settings, liveCountries: liveCountries, setSetting: setSetting, api: api, panelJob: panelJob, serverStats: serverStats,
+    guideKey: guideKey, scheduleGuide: scheduleGuide,
     ask: ask, colorShortcut: colorShortcut, stackNames: function () { return stack.map(function (s) { return s.name; }); }, show: show, push: push, back: back, section: section, position: position, info: info, resetCatalog: resetCatalog, rail: rail, clock: clock, exit: exit, focus: focus, toast: toast, toastMs: toastMs, hideToast: hideToast, start: start
   };
 })();

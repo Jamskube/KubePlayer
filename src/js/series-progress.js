@@ -55,11 +55,10 @@ KP.seriesProgress = (function () {
       }).sort(function (a, b) { return age(a) - age(b) || b.at - a.at; }).slice(0, 8);
       function next() {
         if (signal.aborted || !queue.length) return;
-        var f = queue.shift(), url = KP.xtream.apiUrl(account, 'get_series_info', { series_id: f.id });
-        return fetch(url, { signal: signal }).then(function (r) {
-          if (r.status === 404 || r.status === 410) return null;
-          if (!r.ok) throw new Error('Séries indisponibles');
-          return r.json().catch(function () { return null; });
+        var f = queue.shift();
+        return A.api('get_series_info', { series_id: f.id }, Infinity, signal).catch(function (e) {
+          if (e.status === 404 || e.status === 410 || e.name === 'SyntaxError') return null;
+          throw e;
         }).then(function (r) {
           if (signal.aborted) return;
           var s;

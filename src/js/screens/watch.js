@@ -70,12 +70,8 @@ KP.screens.watch = function (arg) {
   // Over the black of a reconnection. Not « n/6 »: the owner read the count as repeated failures, while the
   // provider was only holding the cut connection for about 20 s (journal of 2026-11-26, 22:25).
   var CUT_TEXT = 'Le flux a été coupé. La lecture reprend toute seule, il n’y a rien à faire.';
-  // The waiting message: a title and, under it, an optional sentence. The title is under the shimmer (glass.css
-  // .kp-shim, its text written twice) while something is under way; still: nothing is being tried right now.
   function say(title, sub, still) {
-    var t = esc(title);
-    wait.innerHTML = '<span class="wait-t' + (still ? '">' + t : ' kp-shim">' + t + '<span class="kp-shim-w" aria-hidden="true"><span class="kp-shim-h">' + t + '</span></span>') + '</span>' +
-      (sub ? '<span class="wait-s">' + esc(sub) + '</span>' : '');
+    wait.innerHTML = KP.ui.waitMessage(title, sub, still);
   }
   say('Chargement');
   var simklOn = !!(S.simklClient && S.simklToken) && !live && !replay;
@@ -181,10 +177,10 @@ KP.screens.watch = function (arg) {
     epgNow = null;
     var my = ++epgGen;
     $('.ep-t').textContent = '';
-    $('.ep-n').textContent = '';
+    $('.ep-n').textContent = KP.xmltv ? 'Chargement du guide…' : '';
     $('.ep-next').textContent = '';
     $('.ep-bar').hidden = true;
-    KP.liveEpg.short(ch).then(function (list) {
+    KP.liveEpg.short(ch, function () { return !left && my === epgGen; }).then(function (list) {
       if (left || my !== epgGen) return;
       var now = Date.now(), index = KP.liveEpg.at(list, now), cur = list[index], next = list[index + 1];
       if (!cur || cur.start > now || now >= cur.end) {
@@ -1150,6 +1146,7 @@ KP.screens.watch = function (arg) {
     get scroll() { return chanPick && chanPick.scroll; },
     enter: function () {
       document.body.classList.add('video');
+      if (live && KP.xmltv) offs.push(KP.xmltv.watch(function () { epgFor = null; guide(); }));
       stopClocks = [A.clock(osd), A.clock($('.aclock'))];
       document.addEventListener('keydown', rawKey);
       offs.push(P.on('state', function (s) {

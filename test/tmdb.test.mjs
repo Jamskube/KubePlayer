@@ -115,6 +115,20 @@ test('sync keeps the TMDB id on items and in the search index, only when the pan
   assert.deepEqual(ix, [['f', 1, 'x', 5], ['g', 2, 'x']]);
 });
 
+test('anime enrichment keeps at most four TMDB requests in flight', async () => {
+  let active=0, peak=0;
+  const KP = load(['tmdb.js'], {fetch:async url=>{
+    assert.ok(url.includes('with_genres=16&with_original_language=ja'));
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    return {ok:true,json:async()=>({results:[]})};
+  }});
+  KP.app={settings:()=>({tmdbKey:'test'})};
+  await KP.tmdb.byGenre('tv','with_genres=16&with_original_language=ja',7,4);
+  assert.equal(peak,4);
+});
+
 test('byGenre: the most voted and the most popular pages of a discover query, each id once; a failed page rejects', async () => {
   const { KP, asked } = withAnswers({
     'sort_by=vote_count.desc&page=1': { results: [{ id: 1 }, { id: 2 }] }, 'sort_by=vote_count.desc&page=2': { results: [{ id: 3 }] },

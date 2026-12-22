@@ -114,7 +114,7 @@ KP.screens.replay = function (arg) {
   }
 
   function load() {
-    E.full(ch).then(function (l) {
+    E.archive(ch).then(function (l) {
       list = l || [];
       days = E.days(list, ch, Date.now());
       openDay(days.length - 1);

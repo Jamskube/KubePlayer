@@ -110,6 +110,9 @@ KP.catlib = (function () {
     var o = (app().load('catOrder') || {})[type], pos = {};
     if (!o) return list;
     o.forEach(function (id, i) { pos[String(id)] = i; });
+    if (type === 'series' && KP.genres && pos[KP.genres.MANGA.id] == null && pos['g-animation'] != null) {
+      pos[KP.genres.MANGA.id] = pos['g-animation'] + 0.5;
+    }
     function rank(c) { var p = pos[String(c.id)]; return p == null ? o.length : p; }
     return list.map(function (c, i) { return [c, i]; }).sort(function (a, b) { return rank(a[0]) - rank(b[0]) || a[1] - b[1]; })
       .map(function (x) { return x[0]; });
@@ -268,12 +271,22 @@ KP.catlib = (function () {
   // from TMDB while the panel's info is still on its way; without a TMDB key, id or backdrop, the panel's info
   // decides as before (app.info is kept in memory: the screen's own request is the same one). live() is false once
   // the screen has moved on to another title.
-  function titleArt(art, type, it, poster, live) {
+  function titleArt(art, type, it, poster, live, preview) {
     if (!live()) return;
     cancelArt(art);
     var box = art.parentNode, tok = box.kpTok, key = type + ':' + it.id;
     function current() { return box.kpTok === tok && live(); }
-    function panel() { app().info(type, it.id, true).then(function (r) { if (current()) infoArt(art, (r && r.info) || {}, poster, key); }); }
+    function panel() {
+      function ready() {
+        if (!current()) return;
+        app().info(type, it.id, true, current).then(function (r) {
+          if (current()) infoArt(art, (r && r.info) || {}, poster, key);
+        });
+      }
+      // Fast TMDB artwork stays immediate. Don't fetch full sheets for each passing poster.
+      if (preview) setTimeout(ready, 270);
+      else ready();
+    }
     if (!it.tmdb || !KP.tmdb || !KP.tmdb.enabled()) { panel(); return; }
     KP.tmdb.backdrop(type, it.tmdb).then(function (u) {
       if (!current()) return;
@@ -459,7 +472,8 @@ KP.catlib = (function () {
     return KP.db.getMeta().then(function (m) {
       var hidden = hiddenCats(type), sig = JSON.stringify([m && m.at, Object.keys(hidden).sort()]), k = type + q, memo = genreMemo[k];
       if (memo && memo.sig === sig) return memo.p;
-      var p = KP.tmdb.byGenre(type === 'series' ? 'tv' : 'movie', q, GENRE_PAGES).then(function (ids) {
+      var manga = cat.id === KP.genres.MANGA.id;
+      var p = KP.tmdb.byGenre(type === 'series' ? 'tv' : 'movie', q, GENRE_PAGES, manga ? 4 : undefined).then(function (ids) {
         var out = [], seen = {}, titles = titleIndex(ids);
         return KP.db.eachCategory(type, function (list, c) {
           if (hidden[c] || c === ADULT) return;

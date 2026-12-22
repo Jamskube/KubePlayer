@@ -118,12 +118,11 @@ test('ongoing preview never transfers the previous title to a newly opened sheet
 
 test('the panel backdrop is available before a slow TMDB match, sharing the same request', async () => {
   let calls = 0, match;
-  const kp = load(['app.js'], {
+  const kp = load(['xtream.js', 'app.js'], {
     localStorage: { getItem: () => JSON.stringify({ user: true, resolved: true }) },
     document: { addEventListener() {} },
     fetch: async () => { calls++; return { ok: true, json: async () => ({ info: { name: 'Film', backdrop_path: 'test.jpg' } }) }; }
   });
-  kp.xtream = { apiUrl() {}, tmdbOf() {} };
   kp.fmt = { title: title => ({ title }) };
   kp.tmdb = { enabled: () => true, find: () => new Promise(ok => { match = ok; }) };
   const full = kp.app.info('vod', 1);

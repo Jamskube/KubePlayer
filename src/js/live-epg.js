@@ -29,11 +29,17 @@ KP.liveEpg = (function () {
   // `max` bounds the cache: past it, the least recently used channel goes. `used` is a counter, not a time: looks
   // in the same millisecond tied, and the tie fell to the lowest id.
   var useTick = 0;
-  function memo(cache, ch, load, max) {
+  function memo(cache, ch, load, max, current) {
     var off = offsetMs(), c = cache[ch.id];
-    if (c && Date.now() - c.at < TTL && c.off === off) { c.used = ++useTick; return c.p; }
-    c = cache[ch.id] = { at: Date.now(), used: ++useTick, off: off, ch: ch, list: null };
-    c.p = load(off).then(function (list) { c.list = list; return list; }, function (err) {
+    if (c && Date.now() - c.at < TTL && c.off === off) {
+      // The user can reopen this channel in the player during the first import.
+      if (!c.list && c.current && !c.current()) c.current = current;
+      c.used = ++useTick;
+      return c.p;
+    }
+    c = cache[ch.id] = { at: Date.now(), used: ++useTick, off: off, ch: ch, list: null, current: current };
+    function wanted() { return cache[ch.id] === c && (!c.current || c.current()); }
+    c.p = load(off, wanted).then(function (list) { c.current = null; c.list = list; return list; }, function (err) {
       if (cache[ch.id] === c) delete cache[ch.id];
       throw err;
     });
@@ -49,20 +55,61 @@ KP.liveEpg = (function () {
   function exhausted(c, now) {
     return c && c.list && c.list.length && c.list[c.list.length - 1].end <= now;
   }
-  function shortP(ch, once) {
+  function upcoming(list) {
+    var now = Date.now();
+    return list.filter(function (e) { return e.end > now; }).slice(0, 6);
+  }
+  // Some panels return HTTP 500 for every stream on one of the two guide
+  // endpoints. Stop a missing XMLTV match from causing a request per row.
+  var failures = {};
+  function request(action, params, tries) {
+    var scope = failures, f = scope[action];
+    if (f && f.until > Date.now()) return Promise.reject(new Error('Guide temporairement indisponible'));
+    return KP.app.api(action, params, tries).then(function (r) {
+      delete scope[action];
+      return r;
+    }, function (e) {
+      if (e && e.status === 500) {
+        var now = Date.now(), last = scope[action];
+        scope[action] = { at: now, until: last && now - last.at < 60000 ? now + 60000 : 0 };
+      }
+      throw e;
+    });
+  }
+  // Neighbours in Direct may only read local data. An unmatched row must
+  // remain a miss so selecting it can still ask the panel.
+  function warm(ch, current) {
+    if (!KP.xmltv) return Promise.resolve();
+    var off = offsetMs(), cache = shortC, c = cache[ch.id];
+    if (c && c.off === off && Date.now() - c.at < TTL && !exhausted(c, Date.now()) && (!c.current || c.current())) return Promise.resolve();
+    return KP.xmltv.get(ch, off, current).then(function (list) {
+      if (!list.length || cache !== shortC || (current && !current()) || off !== offsetMs()) return;
+      if (exhausted(cache[ch.id], Date.now())) delete cache[ch.id];
+      return memo(cache, ch, function () { return Promise.resolve(upcoming(list)); }, SHORT_MAX);
+    }).catch(function () {});
+  }
+  function shortP(ch, once, current) {
     if (exhausted(shortC[ch.id], Date.now())) delete shortC[ch.id];
-    return memo(shortC, ch, function (off) {
-      // Speculative loads must not start app.api's delayed retries after the picker is closed.
-      return KP.app.api('get_short_epg', { stream_id: ch.id, limit: 6 }, once ? Infinity : 0).then(function (r) {
-        var now = Date.now();
-        return entries(r, off).filter(function (e) { return e.end > now; });
+    return memo(shortC, ch, function (off, wanted) {
+      var cache = shortC;
+      function remote() {
+        // Speculative loads must not start delayed retries after the picker is closed.
+        return request('get_short_epg', { stream_id: ch.id, limit: 6 }, once ? Infinity : 0).then(function (r) {
+          return upcoming(entries(r, off));
+        });
+      }
+      if (!KP.xmltv) return remote();
+      return KP.xmltv.get(ch, off, wanted).then(function (list) {
+        if (list.length) return upcoming(list);
+        if (cache !== shortC || !wanted()) throw new Error('Demande annulée');
+        return remote();
       });
-    }, SHORT_MAX);
+    }, SHORT_MAX, current);
   }
 
   // On air and next (get_short_epg), from now on; [] when the request fails.
-  function short(ch) {
-    return shortP(ch).then(function (list) {
+  function short(ch, current) {
+    return shortP(ch, false, current).then(function (list) {
       var now = Date.now();
       return list.length && list[0].end <= now ? list.filter(function (e) { return e.end > now; }) : list;
     }).catch(function () { return []; });
@@ -70,13 +117,32 @@ KP.liveEpg = (function () {
 
   // Every programme the panel has for the channel: the archive days back and as far ahead as it goes; the short
   // guide when the table is empty. Rejects on a failed request (the guide grid shows it and asks again later).
-  function full(ch) {
-    return memo(fullC, ch, function (off) {
-      return KP.app.api('get_simple_data_table', { stream_id: ch.id }).then(function (r) {
-        var list = entries(r, off);
-        return list.length ? list : shortP(ch);
+  function table(ch, off) {
+    return request('get_simple_data_table', { stream_id: ch.id }).then(function (r) { return entries(r, off); });
+  }
+  function full(ch, current) {
+    return memo(fullC, ch, function (off, wanted) {
+      var cache = fullC;
+      function remote() {
+        return table(ch, off).then(function (list) { return list.length ? list : shortP(ch, false, wanted); });
+      }
+      if (!KP.xmltv) return remote();
+      return KP.xmltv.get(ch, off, wanted).then(function (list) {
+        if (list.length) return list;
+        if (cache !== fullC || !wanted()) throw new Error('Demande annulée');
+        return remote();
       });
-    }, FULL_MAX);
+    }, FULL_MAX, current);
+  }
+
+  // The explicit replay view can have more days than the compact TV guide.
+  function archive(ch) {
+    if (!KP.xmltv || !ch.arch) return full(ch);
+    var off = offsetMs();
+    return KP.xmltv.get(ch, off).then(function (local) {
+      if (!local.length) return full(ch);
+      return table(ch, off).then(function (list) { return list.length ? list : local; }, function () { return local; });
+    });
   }
 
   // The resolved short guide of a channel, or null while it is unknown: rows on screen read it without a request.
@@ -115,7 +181,8 @@ KP.liveEpg = (function () {
       if (!active || pending || !active.queue.length) return;
       var i = active.queue.shift();
       pending = true;
-      shortP(channels[i], true).then(function () { done(false); }, function () { done(true); });
+      shortP(channels[i], true, function () { return active && i >= active.first && i < active.end; })
+        .then(function () { done(false); }, function () { done(true); });
       function done(failed) {
         pending = false;
         if (!active) return;
@@ -163,7 +230,7 @@ KP.liveEpg = (function () {
     return { show: show, pause: pause };
   }
 
-  function clear() { shortC = {}; fullC = {}; }
+  function clear() { shortC = {}; fullC = {}; failures = {}; }
   // Channels whose guide this session already loaded, for the programme search.
   function pool() {
     var out = [], seen = {};
@@ -277,5 +344,5 @@ KP.liveEpg = (function () {
     return list.filter(function (e) { return e.start >= dayStart && e.start < end; });
   }
 
-  return { clear: clear, offsetMs: offsetMs, onAir: onAir, nowNext: nowNext, miniGuide: miniGuide, short: short, full: full, peek: peek, pool: pool, entries: entries, kind: kind, replayArg: replayArg, find: find, cells: cells, at: at, step: step, frame: frame, hhmm: hhmm, dayLabel: dayLabel, days: days, ofDay: ofDay, DAY: DAY };
+  return { clear: clear, warm: warm, archive: archive, offsetMs: offsetMs, onAir: onAir, nowNext: nowNext, miniGuide: miniGuide, short: short, full: full, peek: peek, pool: pool, entries: entries, kind: kind, replayArg: replayArg, find: find, cells: cells, at: at, step: step, frame: frame, hhmm: hhmm, dayLabel: dayLabel, days: days, ofDay: ofDay, DAY: DAY };
 })();

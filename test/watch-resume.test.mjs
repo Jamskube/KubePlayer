@@ -9,7 +9,7 @@ test('VOD saves the time event, limits AVPlay reads during credits and waits for
     hidden: true, style: { setProperty() {} }, querySelector: node,
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false }
   });
-  const KP = load(['db.js', 'fmt.js', 'player-logic.js', 'sub-style.js', 'screens/watch.js'], {
+  const KP = load(['db.js', 'fmt.js', 'player-logic.js', 'sub-style.js', 'ui.js', 'screens/watch.js'], {
     Date, KP: { icons: {}, screens: {} },
     document: { body: node(), createElement: node, addEventListener() {}, removeEventListener() {} }
   });

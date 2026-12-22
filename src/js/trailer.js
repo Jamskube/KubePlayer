@@ -14,6 +14,10 @@ KP.trailer = (function () {
   // The owner's published copy of tools/trailer-relay/index.html.
   var relay = 'https://jamskube.github.io/kp-trailer/';
 
+  function failedResponse(r) {
+    return { retryable: KP.trailerHD.transient(r), http: r.status };
+  }
+
   // Experimental, undocumented. Only a fixed pair is playable. A public clip without one
   // can be skipped, while a refusal stops the lookup.
   // No cookies, stored session, downloaded player code or retry on a sign-in challenge.
@@ -21,11 +25,12 @@ KP.trailer = (function () {
     if (!/^[\w-]{11}$/.test(videoId) || signal.aborted) return '';
     var base = 'https://www.youtube.com/';
     var session = await fetch(base + 'sw.js_data', { credentials: 'omit', redirect: 'error', signal: signal });
-    if (!session.ok) return '';
+    if (!session.ok) return failedResponse(session);
     var text = await session.text();
+    if (!text && !signal.aborted) return { retryable: true };
     if (signal.aborted || text.slice(0, 4) !== ")]}'") return '';
     var visitor = JSON.parse(text.slice(4))[0][2][0][0][13];
-    if (typeof visitor !== 'string' || !visitor || visitor.length > 1024) return '';
+    if (typeof visitor !== 'string' || !visitor || visitor.length > 1024) return { retryable: true };
     var client = { clientName: 'VISIONOS', clientVersion: '1.02', hl: 'fr', visitorData: visitor };
     var response = await fetch(base + 'youtubei/v1/player?prettyPrint=false', {
       method: 'POST', credentials: 'omit', redirect: 'error', signal: signal,
@@ -33,11 +38,17 @@ KP.trailer = (function () {
         'X-YouTube-Client-Name': '101', 'X-YouTube-Client-Version': client.clientVersion },
       body: JSON.stringify({ videoId: videoId, context: { client: client } })
     });
-    if (!response.ok) return '';
+    if (!response.ok) return failedResponse(response);
     var data = await response.json(), status = data.playabilityStatus || {};
+    // A removed clip is not a refusal of the service. Do not request that clip again.
+    if (status.status === 'UNPLAYABLE' || status.status === 'ERROR') return { skip: true };
+    if (!status.status && status.playableInEmbed !== false) return { retryable: true };
     if (signal.aborted || status.status !== 'OK' || status.playableInEmbed === false ||
         !data.videoDetails || data.videoDetails.videoId !== videoId || data.videoDetails.isLive) return '';
-    return { hd: KP.trailerHD.pick(data.streamingData && data.streamingData.adaptiveFormats) };
+    var formats = data.streamingData && data.streamingData.adaptiveFormats;
+    var media = { hd: KP.trailerHD.pick(formats) };
+    if (!media.hd) media.reserve = KP.trailerHD.pick(formats, 720);
+    return media;
   }
 
   // TMDB's videos for a title, best first: French trailer, French teaser, English trailer, any trailer, any teaser,

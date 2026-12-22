@@ -347,7 +347,7 @@ input{font:inherit;color:inherit;background:transparent;border:none;outline:none
 
 /* Lecteur (maquettes Lecteur, LecteurOptions) */
 .watch{background:transparent}
-/* The waiting message (watch.js say()): a title, under the shimmer while something is under way, and a sentence.
+/* The waiting message for playback and trailers (KP.ui.waitMessage): a title, under the shimmer while something is under way, and a sentence.
    The still dark cloud behind keeps them readable over a bright frozen picture; pure black, so it does not show
    over the black of a stream that has not started. */
 .wait{position:absolute;top:500px;left:0;width:1920px;text-align:center;animation:kp-wait var(--t-mid) var(--ease)}

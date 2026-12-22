@@ -158,16 +158,16 @@ KP.tmdb = (function () {
   // most popular ones, so both the classics and this year's releases are in. { tmdbId: { title, original, year } }; rejects when a
   // page fails. GENRE_BATCH pages at a time: TMDB refuses bursts above about 50 requests a second.
   var GENRE_BATCH = 20;
-  function byGenre(kind, query, pages) {
-    var out = {}, qs = [];
+  function byGenre(kind, query, pages, parallel) {
+    var out = {}, qs = [], size = parallel || GENRE_BATCH;
     ['vote_count.desc', 'popularity.desc'].forEach(function (sort) {
       for (var p = 1; p <= pages; p++) qs.push('include_adult=false&' + query + '&sort_by=' + sort + '&page=' + p + '&language=fr-FR');
     });
     function batch(i) {
       if (i >= qs.length) return Promise.resolve(out);
-      return Promise.all(qs.slice(i, i + GENRE_BATCH).map(function (q) {
+      return Promise.all(qs.slice(i, i + size).map(function (q) {
         return fresh('/discover/' + kindPath(kind), q).then(function (j) { ((j && j.results) || []).forEach(function (r) { out[r.id] = named(r); }); });
-      })).then(function () { return batch(i + GENRE_BATCH); });
+      })).then(function () { return batch(i + size); });
     }
     return batch(0);
   }

@@ -1069,3 +1069,38 @@ test('terminal error offers the last playable position after closing, including 
   assert.equal(av.maxOpen, 1);
   assert.equal(av.live, 0);
 });
+
+test('explicit 403 on a media probe stops before opening AVPlay and Back aborts outstanding probes', t => {
+  t.mock.timers.enable({ apis: ['setTimeout','setInterval'] });
+  const { X, reqs } = fakeXhr(), av = fakeAvplay();
+  const { player } = load(['player.js'], { XMLHttpRequest: X });
+  player.use(av);
+  const url = 'http://panel/movie/demo/demo/1.mp4';
+  const opts = { seekable:true, resolve:true, retries:3, persist:true };
+  player.open(url, opts);
+  reqs[0].status = 403;
+  reqs[0].answer(url);
+  t.mock.timers.tick(600000);
+  assert.equal(player.state(), 'idle');
+  assert.equal(reqs.length, 1);
+  assert.equal(av.opened.length, 0);
+  player.open(url, opts);
+  player.stop();
+  assert.ok(reqs[1].aborted);
+  t.mock.timers.tick(5000);
+  assert.equal(av.opened.length, 0);
+});
+
+test('an AVPlay 403 alone leaves the picture up and prevents an endless reconnect on failure', t => {
+  t.mock.timers.enable({ apis: ['setTimeout','setInterval'] });
+  const av = fakeAvplay(), {player}=load(['player.js']);
+  player.use(av);
+  player.open('V',{seekable:true,retries:3,persist:true});
+  av.prepares[0].ok();
+  av.listener.onevent('PLAYER_MSG_HTTP_ERROR_CODE','403');
+  assert.equal(player.state(),'playing');
+  av.listener.onerror('PLAYER_ERROR_CONNECTION_FAILED');
+  t.mock.timers.tick(600000);
+  assert.equal(player.state(),'idle');
+  assert.equal(av.opened.length,1);
+});

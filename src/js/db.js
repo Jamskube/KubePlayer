@@ -45,6 +45,35 @@ KP.db = (function () {
       .then(function (r) { return r.result; });
   }
 
+  // Catalogue-owned, so an account reset or full sync also clears previews.
+  // Limit both count and size. Reads never write or walk the catalogue.
+  var PREVIEW_TTL = 3 * 86400000, PREVIEW_COUNT = 128;
+  function preview(type, key) {
+    return get('meta', 'preview:' + type + ':' + key).then(function (row) {
+      var age = row && Date.now() - row.at;
+      return row && age >= 0 && age < PREVIEW_TTL ? row : null;
+    });
+  }
+  function savePreview(type, key, info) {
+    var prefix = 'preview:' + type + ':';
+    return tx(['meta'], 'readwrite', function (t) {
+      var store = t.objectStore('meta'), index = prefix + 'keys', r = store.get(index);
+      r.onsuccess = function () {
+        var keys = r.result || [], old = keys.indexOf(key);
+        if (old >= 0) keys.splice(old, 1);
+        while (keys.length >= PREVIEW_COUNT) store.delete(prefix + keys.shift());
+        keys.push(key);
+        store.put(keys, index);
+        store.put({ at: Date.now(), info: info }, prefix + key);
+      };
+    });
+  }
+  function clearPreviews(t, type) {
+    if (type === 'live') return;
+    var prefix = 'preview:' + type + ':';
+    t.objectStore('meta').delete(IDBKeyRange.bound(prefix, prefix + '\uffff'));
+  }
+
   function key(type, id) { return type + ':' + id; }
   // favs and resume belong to the active profile: profile n > 1 puts `p<n>.` before its keys (profiles.js).
   var OTHER = /^p\d+\./;
@@ -55,9 +84,14 @@ KP.db = (function () {
 
   // types (a partial sync, c.types): only these types' categories, index and items go; the other types stay.
   function clearCatalog(t, types) {
-    if (!types) { CATALOG.forEach(function (s) { t.objectStore(s).clear(); }); return; }
+    if (!types) {
+      CATALOG.forEach(function (s) { if (s !== 'meta') t.objectStore(s).clear(); });
+      TYPES.forEach(function (type) { clearPreviews(t, type); });
+      return;
+    }
     var items = t.objectStore('items');
     types.forEach(function (type) {
+      clearPreviews(t, type);
       t.objectStore('cats').put([], type);
       t.objectStore('index').put([], type);
       ['', 'byid:'].forEach(function (p) { items.delete(IDBKeyRange.bound(p + type + ':', p + type + ':￿')); });
@@ -75,7 +109,7 @@ KP.db = (function () {
     });
   }
 
-  // The TV checks space BEFORE the transaction. Only the redundant byid cache may be evicted separately:
+  // The TV checks space BEFORE the transaction. Evict only derived previews and byid buckets:
   // the old categories, index and meta must remain usable even if the worker is killed during the retry.
   function writeCatalog(c) {
     function replace(withBuckets) {
@@ -85,8 +119,9 @@ KP.db = (function () {
       if (!e || e.name !== 'QuotaExceededError') throw e;
       var types = (c.types || TYPES).filter(function (type) { return type !== 'live'; });
       if (!types.length) throw e;
-      return tx(['items'], 'readwrite', function (t) {
+      return tx(['items', 'meta'], 'readwrite', function (t) {
         types.forEach(function (type) {
+          clearPreviews(t, type);
           var prefix = 'byid:' + type + ':';
           t.objectStore('items').delete(IDBKeyRange.bound(prefix, prefix + '￿'));
         });
@@ -100,6 +135,18 @@ KP.db = (function () {
     });
   }
 
+  // The XMLTV snapshot survives catalogue refreshes, but not clearAll. Readers of an
+  // older manifest can only miss a row, never read the same slot from a newer guide.
+  function writeGuide(head, rows) {
+    return tx(['meta'], 'readwrite', function (t) {
+      var s = t.objectStore('meta');
+      s.delete(IDBKeyRange.bound('xml:', 'xml:\uffff'));
+      rows.forEach(function (row, i) { s.put(row, 'xml:' + head.at + ':' + i); });
+      s.put(head, 'xml:head');
+    });
+  }
+  function guideHead() { return get('meta', 'xml:head'); }
+  function guideRow(at, i) { return get('meta', 'xml:' + at + ':' + i); }
   function getMeta() { return get('meta', 'sync'); }
   function getCats(type) { return get('cats', type).then(function (v) { return v || []; }); }
   function getItems(type, catId) { return get('items', key(type, catId)).then(function (v) { return v || []; }); }
@@ -291,6 +338,8 @@ KP.db = (function () {
   return {
     open: open,
     writeCatalog: writeCatalog,
+    writeGuide: writeGuide, guideHead: guideHead, guideRow: guideRow,
+    preview: preview, savePreview: savePreview, previewTTL: PREVIEW_TTL,
     getMeta: getMeta,
     getCats: getCats,
     getItems: getItems,

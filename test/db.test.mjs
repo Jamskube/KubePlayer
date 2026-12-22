@@ -46,7 +46,7 @@ const SIZE = 380; // a little over one catalogue() in JSON characters
 const stored = (idb) => ({ at: idb.stores.meta.get('sync') && idb.stores.meta.get('sync').at, items: [...idb.stores.items.keys()] });
 
 test('catalogue write: one transaction while the old and the new one fit together', async () => {
-  const idb = quotaIndexedDB(3 * SIZE), KP = load(['db.js'], { indexedDB: idb });
+  const idb = quotaIndexedDB(3 * SIZE), KP = load(['db.js'], { indexedDB: idb, IDBKeyRange: RANGE });
   await KP.db.writeCatalog(catalog('a'));
   await KP.db.writeCatalog(catalog('b'));
   assert.equal(idb.commits, 2);
@@ -82,7 +82,7 @@ test('quota: a failed cache rebuild does not invalidate a committed catalogue', 
 });
 
 test('catalogue write: a failure that is not the quota keeps the old catalogue', async () => {
-  const idb = quotaIndexedDB(1.5 * SIZE), KP = load(['db.js'], { indexedDB: idb });
+  const idb = quotaIndexedDB(1.5 * SIZE), KP = load(['db.js'], { indexedDB: idb, IDBKeyRange: RANGE });
   await KP.db.writeCatalog(catalog('a'));
   idb.failWith = Object.assign(new Error(''), { name: 'UnknownError' });
   await assert.rejects(KP.db.writeCatalog(catalog('b')), { name: 'UnknownError' });
@@ -96,6 +96,19 @@ test('catalogue write: a catalogue past the quota on its own is refused as such'
 
 // A partial sync (the rail's « Films » or « Séries »): writeCatalog replaces the types named in c.types only.
 const RANGE = { bound: (lower, upper) => ({ lower, upper }) };
+
+test('XMLTV survives catalogue refresh and failed guide replacement, then swaps all rows atomically', async () => {
+  const idb = quotaIndexedDB(4 * SIZE), { db } = load(['db.js'], { indexedDB: idb, IDBKeyRange: RANGE });
+  await db.writeGuide({ at: 1 }, ['old', 'second']);
+  await db.writeCatalog(catalog('a'));
+  await assert.rejects(db.writeGuide({ at: 2 }, ['x'.repeat(4 * SIZE)]), { name: 'QuotaExceededError' });
+  assert.equal(idb.stores.meta.get('xml:head').at, 1);
+  assert.equal(idb.stores.meta.get('xml:1:0'), 'old');
+  await db.writeGuide({ at: 3 }, ['new']);
+  assert.equal(idb.stores.meta.has('xml:1:1'), false);
+  assert.equal(idb.stores.meta.get('xml:3:0'), 'new');
+  assert.deepEqual(stored(idb), { at: 'a', items: ['vod:a'] });
+});
 const three = () => ({ meta: { at: 'a' }, cats: { live: ['L'], vod: ['V'], series: ['S'] }, index: { live: ['L'], vod: ['V'], series: ['S'] },
   items: { 'live:1': ['l'], 'vod:old': ['x'.repeat(300)], 'byid:vod:0': ['v'], 'series:1': ['s'], 'byid:series:0': ['s'] } });
 const filmsOnly = () => ({ types: ['vod'], meta: { at: 'b' }, cats: { vod: ['V2'] }, index: { vod: ['V2'] }, items: { 'vod:new': ['y'.repeat(300)], 'byid:vod:1': ['w'] } });

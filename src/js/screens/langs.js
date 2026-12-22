@@ -103,9 +103,7 @@ KP.screens.sync = function (arg) {
     KP.ui.prog(bar, 0);
     var a = A.load('account');
     t0 = Date.now();
-    worker = new Worker('js/sync-worker.js');
-    worker.onmessage = function (e) {
-      var m = e.data || {};
+    worker = A.panelJob({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, langs: arg.langs, countries: A.liveCountries(), types: arg.types }, function (m) {
       if (m.type === 'progress') {
         if (m.wait) { what.textContent = m.label + ', reprise dans ' + m.wait + ' s…'; return; }
         what.textContent = m.label + (m.parts ? ' · ' + m.part + ' sur ' + m.parts : '') + '…';
@@ -114,7 +112,6 @@ KP.screens.sync = function (arg) {
         KP.ui.prog(bar, Math.min(1, done));
         return;
       }
-      worker.terminate();
       worker = null;
       if (m.type === 'done') {
         A.setSetting('langs', arg.langs);
@@ -127,8 +124,7 @@ KP.screens.sync = function (arg) {
       err.textContent = m.message || '';
       retry.hidden = false;
       retry.classList.add('focus');
-    };
-    worker.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, langs: arg.langs, countries: A.liveCountries(), types: arg.types });
+    });
   }
 
   return {

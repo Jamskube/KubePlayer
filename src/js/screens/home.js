@@ -45,7 +45,7 @@ KP.screens.home = function (arg) {
     var r = moreShown()[mIdx], x = zone === 'more' && r && r.focused();
     if (!x || !x.item) return;
     scroll.preview(function () {
-      C.titleArt(art, x.type, x.item, x.item.icon, function () { return my === artGen && zone === 'more' && el.isConnected; });
+      C.titleArt(art, x.type, x.item, x.item.icon, function () { return my === artGen && zone === 'more' && el.isConnected; }, true);
     });
   }
 
@@ -67,7 +67,7 @@ KP.screens.home = function (arg) {
       metaLine(it, n, {});
       hero.classList.remove('fading');
       KP.db.favs.has(type, it.id).then(function (f) { if (my === heroGen) acts[2].classList.toggle('fav', f); });
-      A.info(type, it.id).then(function (r) {
+      A.info(type, it.id, false, function () { return my === heroGen && el.isConnected; }, true).then(function (r) {
         var inf = r.info || {};
         if (my !== heroGen) return;
         $('.plot').textContent = inf.plot || inf.description || '';
@@ -280,11 +280,12 @@ KP.screens.home = function (arg) {
   }
 
   // The home category: the one chosen in Réglages, else "Nouveautés" among the films, else the first film category.
-  function load() {
+  function load(my) {
     var pref = A.settings().home || {};
     rotate = A.settings().rotate !== false;
     type = pref.type === 'series' ? 'series' : 'vod';
     return KP.db.getCats(type).then(function (cats) {
+      if (my !== visit) return [];
       cats = cats || [];
       // The fallback skips the categories hidden in Réglages (FR-14).
       var shown = C.without(cats, C.hiddenCats(type));
@@ -293,6 +294,7 @@ KP.screens.home = function (arg) {
       if (!cat) return [];
       return KP.db.getItems(type, cat.id);
     }).then(function (list) {
+      if (my !== visit) return;
       items = C.onePerWork(allowed(type, (list || []).slice()).sort(function (a, b) { return (b.added || 0) - (a.added || 0); }), A.settings().langs).slice(0, ROW_N);
       if (!items.length) {
         $('.empty').hidden = false;
@@ -431,9 +433,9 @@ KP.screens.home = function (arg) {
         // First visit, or the home category, rotation or hidden titles changed since.
         var s = A.settings(), sig = JSON.stringify([s.home, s.rotate, s.hiddenCats]);
         if (sig !== loadedFor) {
-          loadedFor = sig;
+          loadedFor = null;
           zone = beforeRail = 'acts';
-          return load();
+          return load(my).then(function () { if (my === visit) loadedFor = sig; });
         }
         if (zone === 'rail' && items.length) {
           zone = beforeRail;
@@ -451,6 +453,7 @@ KP.screens.home = function (arg) {
     },
     leave: function () {
       visit++;
+      heroGen++;
       clearTimeout(seriesTimer);
       if (seriesCheck) { seriesCheck.abort(); seriesCheck = null; }
       stopClock(); clearTimeout(timer); C.cancelArt(art); clearTimeout(moreTimer); if (menu) { menu.close(); menu = null; } },

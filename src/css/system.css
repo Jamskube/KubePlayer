@@ -26,6 +26,7 @@
 .seg.kp-hold.focus:not(.holding){color:#c9302c}
 .seg.kp-hold.focus.holding{background:#5c1915}
 .settings .set.log .lab{flex-shrink:0;font-variant-numeric:tabular-nums;color:#9a9ca8;font-size:24px}
+.settings .set.log .val{flex:1;min-width:0;max-width:none;white-space:normal;overflow-wrap:anywhere;line-height:32px;text-align:left}
 
 /* Questions (app.js ask()); a long text scrolls with ▲ ▼ (quitKey). */
 .quit-box{max-width:1400px;box-sizing:border-box;text-align:center}

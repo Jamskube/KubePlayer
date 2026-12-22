@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { load, plain } from './load.mjs';
 
 const ep = (id, episode_num) => ({ id, episode_num });
-const env = fetch => load(['xtream.js', 'series-progress.js'], { fetch });
+const env = fetch => load(['xtream.js', 'app.js', 'series-progress.js'], {
+  fetch, document: { addEventListener() {} }, setTimeout: fn => fn(),
+  localStorage: { getItem: () => JSON.stringify({ server: 'http://localhost', user: 'demo', pass: 'demo' }) }
+});
 const { seriesProgress: progress, xtream } = env();
 
 test('series progress: specials and alternate cuts count once, the first unseen numbered episode comes next', () => {
@@ -38,15 +41,14 @@ test('post-sync checks are sequential, capped, filtered, resilient to missing ti
     active--;
     if (id === 4) return { status: 404 };
     return { ok: true, json: async () => {
-      if (id === 5) throw Error('bad json');
+      if (id === 5) throw SyntaxError('bad json');
       return { episodes: { 2: [ep(10, 4)] } };
     } };
   });
   const favs = Array.from({ length: 19 }, (_, i) => ({ id: i + 1, status: { season: 1, number: 2, checked: i + 1 } }));
-  K.app = { account: () => ({ server: 'http://localhost', user: 'demo', pass: 'demo' }) };
   K.catlib = { hiddenCats: () => ({ hidden: true }), ADULT: 'adult', index: async () =>
     favs.map(f => ['a', f.id, f.id === 1 ? 'hidden' : f.id === 2 ? 'adult' : 'shown']) };
-  K.profiles = { allowed: (type, f) => f.id !== 3 };
+  K.profiles = { keyFor: k => k, allowed: (type, f) => f.id !== 3 };
   K.db = { favs: { seriesStatus: async (id, s) => { writes.push(id); assert.equal(s.notice, 'Saison 2'); } } };
   await K.seriesProgress.check(favs, controller.signal, () => notices++);
   assert.deepEqual(calls, [4,5,6,7,8,9,10,11]);

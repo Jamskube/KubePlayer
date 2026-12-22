@@ -214,6 +214,14 @@ test('orderCats: the saved order first, unknown categories after in panel order;
   assert.deepEqual(store.catOrder.vod, [3, '1'], 'other types kept');
 });
 
+test('a new anime chip follows Animation in older custom orders and can then be moved', () => {
+  const {C} = lib({catOrder:{series:['g-drame','g-animation','new']}});
+  const cats = ['new','g-animation','g-manga','g-drame'].map(id=>({id}));
+  assert.deepEqual(C.orderCats('series',cats).map(c=>c.id),['g-drame','g-animation','g-manga','new']);
+  C.saveOrder('series',[cats[2],cats[3],cats[0],cats[1]]);
+  assert.equal(C.orderCats('series',cats)[0].id,'g-manga');
+});
+
 test('thumb: a TMDB picture at the asked size, other hosts untouched', () => {
   const { C } = lib();
   assert.equal(C.thumb('https://image.tmdb.org/t/p/w600_and_h900_bestv2/a.jpg', 'w342'), 'https://image.tmdb.org/t/p/w342/a.jpg');
@@ -255,6 +263,25 @@ test('genre chips: a genre category also lists the titles TMDB files under it, f
   assert.deepEqual([asks, scans], [2, 2]);
   settings.tmdbKey = '';
   assert.equal(C.genreItems('vod', { id: 'g-horreur', name: 'Horreur' }), null, 'no key');
+});
+
+test('old catalogues can find Japanese animation by id or name and year, without exposing hidden or adult rows', async () => {
+  const { C, KP } = lib({}, {hiddenCats:{series:['private']},showAdult:true});
+  let requests=0;
+  KP.tmdb = { enabled:()=>true, byGenre:async (kind,query,pages,parallel)=>{
+    requests++;
+    assert.deepEqual([kind,query,parallel],['tv','with_genres=16&with_original_language=ja',4]);
+    return {12:{title:'Les étoiles',year:'2018'},13:{title:'La forêt',year:'2024'}};
+  }};
+  KP.db = {getMeta:async()=>({at:1}),eachCategory:async(type,fn)=>{
+    fn([{id:1,tmdb:12},{id:2,name:'FR - La forêt (2024)'},{id:3,name:'La forêt (2012)'}],'p-netflix');
+    fn([{id:4,tmdb:12}], 'private');
+    fn([{id:5,tmdb:12}], 'x-porno');
+  }};
+  const cat = KP.genres.MANGA;
+  assert.deepEqual(plain(await C.genreItems('series',cat)).map(x=>x.id), [1,2]);
+  await C.genreItems('series',cat);
+  assert.equal(requests,1);
 });
 
 test('one card per work: copies of a title show once, the first synced language first, order kept', () => {

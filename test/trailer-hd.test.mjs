@@ -25,7 +25,7 @@ function fixture(reply) {
     open() { this.readyState = 'open'; this.emit('sourceopen'); }
     addSourceBuffer(mime) {
       const buffer = Object.assign(new MediaEvents(), {
-        mime, updating: false, bytes: 0,
+        mime, updating: false, bytes: 0, buffered: {length: 0},
         appendBuffer(data) { this.bytes += data.byteLength; this.updating = true; },
         finish() { this.updating = false; this.emit('updateend'); },
         abort() { this.updating = false; }
@@ -44,7 +44,7 @@ function fixture(reply) {
     return reply(url, opts);
   };
   const hd = load(['trailer-hd.js'], {MediaSource, URL: FakeURL, fetch}).trailerHD;
-  const start = (v = video) => hd.create([v, audio], err => errors.push(err));
+  const start = (v = video, position) => hd.create([v, audio], err => errors.push(err), position);
   return {pick: hd.pick, start, sources, revoked, requests, errors};
 }
 
@@ -55,6 +55,9 @@ test('only 1080p AVC qualifies, independent of the VOD quality cap', () => {
   assert.deepEqual(plain(pick(formats)), [video, audio]);
   assert.deepEqual(plain(pick(formats, '720')), [video, audio]);
   assert.equal(pick([hd, audio]), null);
+  assert.deepEqual(plain(pick([hd, audio], 720)), [hd, audio]);
+  assert.equal(pick([{...hd, width: 1024}, audio], 720), null);
+  assert.equal(pick([{...hd, height: 480, width: 854}, audio], 720), null);
   const {width, ...noWidth} = video;
   assert.deepEqual(plain(pick([noWidth, audio])), [noWidth, audio]);
   for (const height of [480, 720, 1079, 1081, 2160]) assert.equal(pick([{...video, height}, audio]), null);
@@ -136,10 +139,10 @@ test('close aborts pending requests, revokes the URL once and ignores late error
   assert.deepEqual(f.errors, []);
 });
 
-function playback(t, reply, track) {
+function playback(t, reply, track, position) {
   t.mock.timers.enable({apis: ['setTimeout']});
   const f = fixture((url, opts) => url === audio.url ? range(Number(audio.contentLength)) : reply(opts));
-  const session = f.start(track);
+  const session = f.start(track, position);
   t.after(() => session.close());
   const source = f.sources[0];
   source.open();
@@ -186,7 +189,9 @@ test('a stalled body times out and its late completion cannot append twice', asy
     return {status: 206, arrayBuffer: () => pending};
   });
   await tick();
-  await advance(5000);
+  await advance(5999);
+  assert.equal(attempts()[0].signal.aborted,false);
+  await advance(1);
   assert.ok(attempts()[0].signal.aborted);
   await advance(1000);
   assert.equal(attempts().length, 2);
@@ -202,6 +207,7 @@ test('repeated transport failures stop after three attempts', async t => {
   for (let i = 0; i < 4; i++) await advance(1000);
   assert.equal(attempts().length, 3);
   assert.equal(errors.length, 1);
+  assert.equal(errors[0].retryable, true);
 });
 
 test('Back during retry delay cancels the next request without reporting a failure', async t => {
@@ -218,8 +224,35 @@ for (const status of [200, 403, 429]) {
     const {attempts, advance, errors, buffer} = playback(t, () => new Response('unexpected', {status}));
     await tick();
     assert.equal(errors.length, 1);
+    assert.equal(errors[0].retryable, false);
     await advance(30000);
     assert.equal(attempts().length, 1);
     assert.equal(buffer.bytes, 0);
   });
 }
+
+test('a large trailer stops fetching ahead, resumes at the same byte after a seek and cancels on Back', async t => {
+  const size = 1024 * 1024;
+  let ms = 1000, end = 20;
+  const {buffer, attempts, advance, session, errors} =
+    playback(t, () => range(size), {...video, contentLength: String(45 * size)}, () => ms);
+  await tick();
+  buffer.buffered = {length: 1, end: () => end};
+  buffer.finish();
+  await advance(5000);
+  assert.equal(attempts().length, 1, 'paused or already far enough ahead');
+  ms = 11000;
+  await advance(500);
+  assert.equal(attempts()[1].headers.Range, 'bytes=1048576-2097151');
+  end = 29;
+  buffer.finish();
+  ms = 41000;
+  await advance(500);
+  assert.equal(attempts().length, 3, 'a forward seek can require more data than currently buffered');
+  end = 60;
+  buffer.finish();
+  session.close();
+  await advance(30000);
+  assert.equal(attempts().length, 3);
+  assert.deepEqual(errors, []);
+});

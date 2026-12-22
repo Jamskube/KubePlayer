@@ -69,10 +69,10 @@ KP.screens.favorites = function () {
     $('.peek .meta').innerHTML = x.meta;
     $('.peek .plot').textContent = '';
     scroll.preview(function () {
-      C.titleArt(art, x.type, x.item || x, x.img, function () { return my === gen && el.isConnected; });
+      C.titleArt(art, x.type, x.item || x, x.img, function () { return my === gen && el.isConnected; }, true);
     });
     infoTimer = setTimeout(function () {
-      A.info(x.type, x.id).then(function (r) {
+      A.info(x.type, x.id, false, function () { return my === gen && el.isConnected; }).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
         $('.peek .plot').textContent = inf.plot || inf.description || '';
