@@ -170,7 +170,7 @@ KP.screens.search = function () {
     return '<button class="ch hit"><span class="name">Voir ' + (r.more ? 'les ' + HITS + ' premiers résultats' : 'les ' + r.total + ' ' + r.title.toLowerCase()) + '</span></button>';
   }
   function render() {
-    $('.q').textContent = query || ' ';
+    $('.q').textContent = query;
     var typed = S.normalize(query).length >= 2;
     var total = typed ? found.reduce(function (n, r) { return n + r.total; }, 0) : 1;
     $('.results').innerHTML = !total ? '<div class="sempty">' + KP.glassCat.empty(I.search, 'Aucun résultat', 'Rien ne contient « ' + esc(query.trim()) + ' ». Essayez moins de lettres.') + '</div>' :

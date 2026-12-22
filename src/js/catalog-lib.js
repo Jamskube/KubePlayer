@@ -248,7 +248,7 @@ KP.catlib = (function () {
         if (rank === 0 && box.kpSharp && box.kpTok === tok) {
           clearTimeout(box.kpSharp);
           sharpen();
-        }
+        } else if (box.kpTok === tok && best < 0 && !pending.length) clearOther(art, key);
       };
       img.src = u;
     }
@@ -259,6 +259,11 @@ KP.catlib = (function () {
     box.kpSharp = steps.length === 2 ? setTimeout(sharpen, 220) : 0;
     load(0);
   }
+  // A title without any picture: the one before it must not stand for it. Its own, carried from the grid, stays.
+  function clearOther(art, key) {
+    var box = art.parentNode, live = artSlots(art)[box.kpLive];
+    if (key && live.url && live.key !== key) setArt(art, '');
+  }
   // A title's picture once its info is in (app.info resolves {} on failure): its backdrop, else its poster. Never the
   // poster first then the backdrop: on the TV the info and the 1920 px backdrop come after any wait worth setting,
   // and the poster, cut by its projection, gave way to the backdrop seconds later on every title (2026-11-27).
@@ -266,6 +271,7 @@ KP.catlib = (function () {
     var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
     if (bd) setArt(art, bd, true, key);
     else if (poster) setArt(art, poster, false, key);
+    else clearOther(art, key);
   }
   // The picture behind title `it` ({ id, tmdb }), asked as soon as the title is known: its backdrop's address comes
   // from TMDB while the panel's info is still on its way; without a TMDB key, id or backdrop, the panel's info

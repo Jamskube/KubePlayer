@@ -145,7 +145,7 @@ KP.screens.settings = function () {
       list.push(choice('Proposer l’épisode suivant', 'Une minute avant la fin : OK le lance, toute autre touche l’écarte.', 'autoNext', YES_NO, true));
       list.push(choice('Éviter les spoilers', 'Masquer les images, titres et résumés des épisodes non vus.', 'hideSpoilers', YES_NO, false));
       list.push(choice('Passer le générique', 'Début et récapitulatif des épisodes.', 'skipIntro', [['ask', 'Proposer'], ['auto', 'Toujours'], ['off', 'Jamais']], 'ask'));
-      list.push(choice('Reconnexion automatique', 'Relance le flux coupé et reprend au même endroit, aussi longtemps que vous restez sur l’écran.', 'reconnect', YES_NO, true));
+      list.push(choice('Reconnexion automatique', 'Relance le flux coupé et reprend au même endroit, pendant environ 5 min. Ensuite, OK réessaie.', 'reconnect', YES_NO, true));
       list.push(choice('Réserve des films et séries', 'Grande : démarre un peu plus lentement, s’arrête moins souvent.', 'vodBuffer', [['normal', 'Normale'], ['large', 'Grande']], 'normal'));
       list.push(choice('Horloge pendant la lecture', '', 'clockOSD', YES_NO, false));
       if (KP.screens.services) list.push({ label: 'Lecture avancée et services', sub: 'Pause du direct, qualité, sous-titres en ligne, suivi Simkl.', items: [{ text: 'Ouvrir', run: function () { A.push('services'); } }] });
@@ -235,7 +235,7 @@ KP.screens.settings = function () {
       }));
     } else {
       var c = m.counts || {};
-      list.push({ label: 'Catalogue', value: (c.live || 0) + ' chaînes · ' + (c.vod || 0) + ' films · ' + (c.series || 0) + ' séries' });
+      list.push({ label: 'Catalogue', value: [[c.live, ' chaînes'], [c.vod, ' films'], [c.series, ' séries']].map(function (x) { return (x[0] || 0).toLocaleString('fr-FR') + x[1]; }).join(' · ') });
       var v = '';
       try { v = tizen.application.getCurrentApplication().appInfo.version; } catch (e) { /* Chrome */ }
       list.push({ label: 'KubePlayer', value: v ? 'version ' + v : 'version de développement' });
@@ -437,7 +437,7 @@ KP.screens.settings = function () {
       if (r.input != null) return '<div class="set choice">' + lab(r) +
         '<input class="' + (r.cls || 'tkey') + '" autocomplete="off" spellcheck="false" placeholder="Aucune" value="' + esc(r.input) + '"><span class="segs"><button class="seg">' + esc(r.items[0].text) + '</button></span></div>';
       if (!r.items) return '<div class="set' + (r.log ? ' log' : '') + '">' + lab(r) + '<span class="val">' + esc(r.value) + '</span></div>';
-      if (!r.label) return '<div class="set act"><button class="btn">' + esc(r.items[0].text) + '</button></div>';
+      if (!r.label) return '<div class="set act">' + S.button('btn', r.items[0], esc) + '</div>';
       return '<div class="set choice' + (r.sw ? ' sw' : '') + '">' + lab(r) + S.controlHtml(r, esc) + '</div>';
     }).join('');
     S.settle(pane.querySelectorAll('.set, .cats'), rows, was);

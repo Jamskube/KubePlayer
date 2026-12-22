@@ -34,7 +34,7 @@ KP.screens.langs = function (arg) {
   function count(type, word) {
     var n = 0;
     rows.forEach(function (r) { if (on[r.code]) n += r.cats[type]; });
-    return n + ' <span class="c2 unit">' + word + '</span>';
+    return n + ' <span class="c2 unit">' + (n > 1 ? 'catégories de ' : 'catégorie de ') + word + '</span>';
   }
   function paint() {
     rows.forEach(function (r, i) {
@@ -44,9 +44,9 @@ KP.screens.langs = function (arg) {
     });
     A.focus(opts, side ? -1 : cur);
     go.classList.toggle('focus', side);
-    el.querySelector('.n-live').innerHTML = count('live', 'catégories de chaînes');
-    el.querySelector('.n-vod').innerHTML = count('vod', 'catégories de films');
-    el.querySelector('.n-series').innerHTML = count('series', 'catégories de séries');
+    el.querySelector('.n-live').innerHTML = count('live', 'chaînes');
+    el.querySelector('.n-vod').innerHTML = count('vod', 'films');
+    el.querySelector('.n-series').innerHTML = count('series', 'séries');
     // Keeps the focused row in view: the list scrolls by whole rows, never by measuring the layout.
     var shift = Math.max(0, cur - 4) * 104;
     list.style.transform = 'translateY(' + -shift + 'px)';
@@ -115,7 +115,7 @@ KP.screens.sync = function (arg) {
       worker = null;
       if (m.type === 'done') {
         A.setSetting('langs', arg.langs);
-        A.toast(types.map(function (t) { return m.counts[t] + ' ' + WORD[t]; }).join(', ') + ' en ' + Math.round((Date.now() - t0) / 1000) + ' s');
+        A.toast(types.map(function (t) { return Number(m.counts[t]).toLocaleString('fr-FR') + ' ' + WORD[t]; }).join(', ') + ' en ' + Math.round((Date.now() - t0) / 1000) + ' s');
         A.resetCatalog();
         A.show('home', { checkSeries: types.indexOf('series') >= 0 });
         return;

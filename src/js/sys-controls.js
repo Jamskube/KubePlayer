@@ -23,15 +23,17 @@ KP.sysControls = (function () {
       dots + (i < 0 ? '' : '<b style="left:' + at(i) + '"></b>') + '</' + tag + '>';
   }
 
+  // KP.ui.hold fills the <i>: a hold button without it throws on OK, and on every key after it.
+  function button(cls, it, esc) {
+    var t = esc(it.text);
+    return '<button class="' + cls + (it.on ? ' on' : '') + (it.hold ? ' kp-hold' : '') + '">' + (it.hold ? '<i></i><span>' + t + '</span>' : t) + '</button>';
+  }
   function controlHtml(r, esc) {
     if (r.slider) return sliderHtml(r.items.length, onIndex(r.items), 'button');
     if (r.sw) return '<button class="kp-switch" role="switch"></button>';
     if (r.seg) return '<span class="kp-seg" role="radiogroup"><span class="kp-seg-thumb"></span>' +
       r.items.map(function (it) { return '<span class="kp-seg-item">' + esc(it.text) + '</span>'; }).join('') + '</span>';
-    return '<span class="segs">' + r.items.map(function (it) {
-      var t = esc(it.text);
-      return '<button class="seg' + (it.on ? ' on' : '') + (it.hold ? ' kp-hold' : '') + '">' + (it.hold ? '<i></i><span>' + t + '</span>' : t) + '</button>';
-    }).join('') + '</span>';
+    return '<span class="segs">' + r.items.map(function (it) { return button('seg', it, esc); }).join('') + '</span>';
   }
 
   // The thumb on item i; none when the stored value matches no item (i = -1).
@@ -63,5 +65,5 @@ KP.sysControls = (function () {
     later.forEach(function (f) { f(); });
   }
 
-  return { HOLD_MS: HOLD_MS, FOCUSABLE: FOCUSABLE, onIndex: onIndex, sliderHtml: sliderHtml, controlHtml: controlHtml, settle: settle };
+  return { HOLD_MS: HOLD_MS, FOCUSABLE: FOCUSABLE, onIndex: onIndex, sliderHtml: sliderHtml, button: button, controlHtml: controlHtml, settle: settle };
 })();

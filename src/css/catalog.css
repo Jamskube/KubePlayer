@@ -5,9 +5,9 @@
 .tick svg{stroke-width:2.6}
 /* Poster badges: rating top right (catlib.rateChip, gold star), "Vu" tick top left, language bottom right
    (catlib.langChip). */
-.pscore{position:absolute;right:8px;top:8px;height:30px;box-sizing:border-box;padding:0 8px;border-radius:9px;display:flex;align-items:center;font-size:20px;font-weight:600;color:#f1f1f6;background:rgba(13,14,18,.74);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
-.pscore::before{content:'\2605';margin-right:4px;font-size:16px;color:#f5c518}
-.lchip{position:absolute;right:8px;bottom:8px;height:30px;box-sizing:border-box;padding:0 9px;border-radius:9px;display:flex;align-items:center;font-size:20px;font-weight:600;letter-spacing:.02em;color:#f1f1f6;background:rgba(13,14,18,.74);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.pscore{position:absolute;right:8px;top:8px;height:34px;box-sizing:border-box;padding:0 8px;border-radius:10px;display:flex;align-items:center;font-size:24px;font-weight:600;color:#f1f1f6;background:rgba(13,14,18,.74);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.pscore::before{content:'\2605';margin-right:4px;font-size:18px;color:#f5c518}
+.lchip{position:absolute;right:8px;bottom:8px;height:34px;box-sizing:border-box;padding:0 9px;border-radius:10px;display:flex;align-items:center;font-size:24px;font-weight:600;letter-spacing:.02em;color:#f1f1f6;background:rgba(13,14,18,.74);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 .ep .tick{top:14px;left:auto;right:14px}
 
 /* Fiche: age rating and "Vu" badges in the meta line, the active state of an icon toggle, the focused button's name. */
@@ -31,6 +31,7 @@
 /* The card's own colour behind the logo hides the name under it (as .logo in Direct); a logo that fails is removed
    (app.js), and the name shows. */
 .slot.chl .poster img{object-fit:contain;padding:14px;box-sizing:border-box;background:#1b1d24}
+.slot.chl .pt{bottom:14px}
 .slot.chl .pn,.slot.chl .pr{width:224px}
 .prow .slot{gap:6px}
 .prow .strip{padding-left:12px}
@@ -83,10 +84,11 @@
 .tint{opacity:0;transition:opacity .6s var(--ease);pointer-events:none}
 .tint.on{opacity:1}
 /* Ratings (IMDb, Rotten Tomatoes, Metacritic, TMDB): small glass chips; no blur, rims only. */
-.rchip{display:inline-flex;align-items:center;gap:8px;height:36px;box-sizing:border-box;padding:0 14px;border-radius:18px;font-size:22px;line-height:28px;font-weight:600;color:#f6f6fa;white-space:nowrap;
+.rchip{display:inline-flex;align-items:center;gap:8px;height:36px;box-sizing:border-box;padding:0 14px;border-radius:18px;font-size:24px;line-height:28px;font-weight:600;color:#f6f6fa;white-space:nowrap;
   background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.04) 100%),rgba(28,29,36,.55);box-shadow:inset 0 1px .5px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.08),0 6px 16px rgba(0,0,0,.3)}
 .rchip span{font-weight:500;color:#a4a6b2}
 .meta span svg{vertical-align:-2px}
+.peek .meta svg,.serie .meta svg{margin-right:6px}
 /* Top edge: shown while the page scrolls (home rows, lifted fiche, search results), under the clock. */
 .scr>.kp-edge{opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .scrolled>.kp-edge{opacity:1}

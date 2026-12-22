@@ -20,6 +20,9 @@ test('a segmented control only where the row asks for it', () => {
   assert.match(C.controlHtml({ sw: true, items: items(true) }, esc), /^<button class="kp-switch"/);
   assert.match(C.controlHtml({ label: 'Supprimer ce profil', items: [{ text: 'Supprimer', hold: true }] }, esc),
     /<button class="seg kp-hold"><i><\/i><span>Supprimer<\/span><\/button>/);
+  // The action alone on its row (« effacer le journal ») takes the same fill: without it OK threw, then every key.
+  assert.equal(C.button('btn', { text: '<b>', hold: true }, esc), '<button class="btn kp-hold"><i></i><span>&lt;b></span></button>');
+  assert.equal(C.button('btn', { text: 'Ouvrir' }, esc), '<button class="btn">Ouvrir</button>');
   assert.ok(C.FOCUSABLE.includes('.kp-seg-item'), '◀ ▶ move through the items, not the whole control');
 });
 

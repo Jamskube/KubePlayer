@@ -151,7 +151,7 @@ KP.screens.discover = function () {
     }
     $('.none').hidden = s.length > 0;
     if (!s.length) {
-      $('.none').innerHTML = KP.glassCat.empty(I.search, 'Rien à vous conseiller pour l’instant',
+      $('.none').innerHTML = KP.glassCat.empty(I.discover, 'Rien à vous conseiller pour l’instant',
         'Découvrir apprend de ce que vous regardez. Lancez un film ou une série, ou ajoutez-en à « À voir » avec le marque-page de leur fiche.');
       if (zone === 'rows') zone = 'rail';
     }

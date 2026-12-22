@@ -70,6 +70,28 @@ test('a failed small backdrop starts HD immediately and a late small image canno
   assert.equal(shown(), requests[3].url);
 });
 
+test('a title without a picture, or whose picture fails, never keeps the one of the title before it', async () => {
+  const { kp, C, art, requests, shown } = harness();
+  kp.app = { info: async (_, id) => ({ info: id === 1 ? { backdrop_path: '1.jpg' } : {} }) };
+  const open = async (id, poster) => { C.titleArt(art, 'vod', { id }, poster, () => true); await Promise.resolve(); };
+  await open(1, '');
+  requests[0].onload();
+  assert.equal(shown(), '1.jpg');
+  await open(2, '');
+  assert.equal(shown(), '', 'no picture at all');
+  await open(1, '');
+  requests[1].onload();
+  await open(3, 'broken.jpg');
+  assert.equal(shown(), '1.jpg', 'until the next one is in or has failed');
+  requests[2].onerror();
+  assert.equal(shown(), '');
+  await open(1, '');
+  requests[3].onload();
+  kp.app.info = async () => ({});
+  await open(1, '');
+  assert.equal(shown(), '1.jpg', 'its own picture stays when the panel does not answer');
+});
+
 test('opening a sheet carries the matching layer and projection before paint, then only sharpens it', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { kp, C, art, requests } = harness();

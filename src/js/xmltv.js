@@ -148,7 +148,8 @@ KP.xmltv = (function () {
     if (h && h.until <= Date.now()) note = 'Guide expiré · ' + note;
     if (!s.error) return note;
     var reason = { pause: 'Serveur en pause', quota: 'Stockage insuffisant', catalogue: 'Synchronisez les chaînes', cancel: 'Mise à jour interrompue' };
-    return (reason[s.error] || (s.error === 'guide' ? 'Guide indisponible' : s.error)) + (h ? ' · ' + note : '');
+    return (reason[s.error] || (s.error === 'HTTP 404' ? 'Ce fournisseur ne propose pas de guide' :
+      'Guide indisponible' + (s.error === 'guide' ? '' : ' (' + s.error + ')'))) + (h ? ' · ' + note : '');
   }
 
   return { get: get, watch: watch, reset: reset, cancel: cancel, status: status,

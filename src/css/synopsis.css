@@ -27,6 +27,7 @@
 .spick-l{font-size:34px;line-height:42px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spick-s{font-size:24px;line-height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .spick-row.cur .spick-l{opacity:.72}
+.spick-row.focus .spick-l{opacity:1}
 
 /* Mini-guide over video. Nine channels, one steady line for the next programme of the focused channel. */
 .mini-guide .sread-box{width:1424px;padding:32px 52px}

@@ -183,7 +183,7 @@ Le système est sombre et plat au repos, et il s'élève par la lumière. Les su
 - **Élévation de focus** (`box-shadow: 0 0 0 1px rgba(255,255,255,.65), 0 18px 40px rgba(0,0,0,.5), 0 0 56px rgba(255,255,255,.16)`) : un bouton, une ligne ou une puce focalisés. Le halo blanc à 16 % est la lumière du projecteur.
 - **Liseré d'image** (`box-shadow: 0 0 0 4px #f4f4f8, 0 28px 56px rgba(0,0,0,.6)`) : une affiche ou une vignette d'épisode focalisée.
 - **Verre** (`backdrop-filter: blur(28px) saturate(180%)` sur `rgba(24,26,33,.5)`, reflet `inset 0 1px 0 rgba(255,255,255,.3)`, ombre `0 30px 70px rgba(0,0,0,.55)`) : carte de connexion, rail, horloge.
-- **Panneau opaque** (fond `rgba(20,21,27,.94)`, ombre `0 30px 80px rgba(0,0,0,.6)`) : le panneau d'options du lecteur, posé au-dessus de la vidéo sans flou.
+- **Panneau opaque** (fond `rgba(38,39,46,.985)` : à 94 %, les textes placés derrière se lisaient au travers ; même règle pour le rail ouvert, ombre `0 30px 80px rgba(0,0,0,.6)`) : le panneau d'options du lecteur, posé au-dessus de la vidéo sans flou.
 
 ### Named Rules
 **The Lit by Focus Rule.** Une surface au repos n'a pas d'ombre portée. L'ombre profonde et le halo arrivent avec le focus et repartent avec lui.
