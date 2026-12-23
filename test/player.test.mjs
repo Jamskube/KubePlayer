@@ -1015,7 +1015,30 @@ test('episode credits: repeated buffer events while playback keeps pace are not 
   assert.deepEqual(h.events, []);
   assert.equal(h.player.state(), 'playing');
   assert.equal(h.av.opened.length, 1);
+  assert.equal(h.lines.length, 0, 'no synchronous log writes during the burst');
   h.player.stop();
+  assert.equal(h.lines.length, 1);
+  assert.match(h.lines[0], /rechargements rapprochés.*retard estimé 0 ms.*8 rechargements au total/);
+});
+
+test('credits: keep the largest short delay and log it once after completion', t => {
+  const h = credits(t, 3600000, 120000);
+  for (let i = 0; i < 6; i++) {
+    h.advance(1000);
+    h.av.listener.onbufferingstart();
+    h.clock.t += 250;
+    t.mock.timers.tick(250);
+    h.av.listener.onbufferingcomplete();
+  }
+  assert.deepEqual(h.lines, []);
+  assert.equal(h.player.streamInfo().reconnects, 0);
+  h.av.listener.onstreamcompleted();
+  h.player.stop();
+  h.player.open('next', { seekable: true, soft: true });
+  h.player.stop();
+  assert.equal(h.lines.length, 1);
+  assert.match(h.lines[0], /vers 3486 s.*retard estimé 1250 ms sur 6250 ms.*6 rechargements au total/);
+  assert.deepEqual(h.events, [['ended']]);
 });
 
 test('credits: advancing time events keep a stale clock read from triggering repair', t => {

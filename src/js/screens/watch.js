@@ -17,6 +17,7 @@ KP.screens.watch = function (arg) {
   // (developer.samsung.com avplay-api and tvaudiocontrol-api references).
   var S = A.settings();
   var live = arg.kind === 'live', replay = arg.kind === 'replay', series = arg.kind === 'episode' && arg.seriesId != null;
+  var REFILL_HINT_MS = 400, refillTimer = null, refilling = false;
   var SS = KP.subStyle, st = SS.norm(S.subStyle);
   // A banner control: an icon alone, its name shown under it only while it has the focus (player.css .blab).
   function cbtn(cls, icon, name) { return '<button class="btn icon glass-video ' + cls + '">' + icon + '<span class="blab">' + name + '</span></button>'; }
@@ -1149,6 +1150,12 @@ KP.screens.watch = function (arg) {
     }
   }
 
+  function clearRefill() {
+    clearTimeout(refillTimer);
+    refillTimer = null;
+    refilling = false;
+  }
+
   return {
     el: el,
     get scroll() { return chanPick && chanPick.scroll; },
@@ -1158,12 +1165,22 @@ KP.screens.watch = function (arg) {
       stopClocks = [A.clock(osd), A.clock($('.aclock'))];
       document.addEventListener('keydown', rawKey);
       offs.push(P.on('state', function (s) {
+        // A brief refill keeps the same decoder, tracks and playback session.
+        // Leave the viewer's controls and their existing hide timer alone.
+        if (s === 'buffering' && !live && !replay) {
+          refilling = true;
+          refillTimer = setTimeout(function () { wait.hidden = false; }, REFILL_HINT_MS);
+          return;
+        }
+        var refilled = refilling;
+        if (refilling) clearRefill();
         wait.hidden = s !== 'opening' && s !== 'buffering';
         // A reopen can land paused, or fail for good: OK is the screen's again as soon as nothing is being asked for.
         if (s !== 'opening') lost = false;
         if (s === 'playing') {
           // A cursor still waiting for its seek (barStep) stays where the owner put it.
           if (!sTimer) target = -1;
+          if (refilled) return;
           say('Chargement');
           P.subtitles(subsOn);
           firstFrame();
@@ -1191,7 +1208,7 @@ KP.screens.watch = function (arg) {
         else say('Reconnexion', CUT_TEXT);
         wait.hidden = false;
       }));
-      offs.push(P.on('suspend', saveResume));
+      offs.push(P.on('suspend', function () { clearRefill(); saveResume(); }));
       offs.push(P.on('time', function (ms) {
         var p = (replay ? rBase : 0) + ms;
         if (target >= 0 && !sTimer && Math.abs(p - target) < 3000) target = -1;
@@ -1248,6 +1265,7 @@ KP.screens.watch = function (arg) {
     },
     leave: function () {
       left = true;
+      clearRefill();
       epgGen++;
       epgFor = null;
       if (chanPick) { chanPick.close(); chanPick = null; }

@@ -249,6 +249,15 @@ KP.player = (function () {
 
   function stopWatch() { if (watch) { clearInterval(watch); watch = null; } }
 
+  // Keep the worst short burst in memory. Write once at the end, away from playback.
+  function reportRefills() {
+    var burst = stats.burst;
+    if (!burst || !KP.errlog) return;
+    stats.burst = null;
+    KP.errlog.record('Lecture VOD · rechargements rapprochés vers ' + Math.round(burst.pos / 1000) +
+      ' s · retard estimé ' + burst.lag + ' ms sur ' + burst.span + ' ms · ' + stats.rebuffers + ' rechargements au total');
+  }
+
   // Lost playback time in ms across a run of refills, or 0 if no repair is needed.
   function jerky(now) {
     if (!opts.soft || suspended || now - flapAt < FLAP_REST_MS) return 0;
@@ -257,6 +266,9 @@ KP.player = (function () {
     if (flaps.length < FLAP_N) return 0;
     var first = flaps[0], lag = now - first.at - Math.max(0, lastGood - first.pos);
     if (lag < FLAP_LAG_MS) {
+      if (!opts.trailer && (!stats.burst || lag > stats.burst.lag)) {
+        stats.burst = { pos: lastGood, lag: Math.max(0, Math.round(lag)), span: now - first.at };
+      }
       // Keep the baseline and the most recent starts, with bounded memory even in a long burst.
       flaps.splice(1, 1);
       return 0;
@@ -521,7 +533,7 @@ KP.player = (function () {
         // A live stream has no end: "completed" there is the server dropping it, a cut like any other.
         onstreamcompleted: guard(function () {
           if (!opts.seekable) { fail(my, 'PLAYER_ERROR_CONNECTION_FAILED (fin du flux direct)'); return; }
-          stopWatch(); gen++; closeCurrent(); setState('idle'); emit('ended');
+          stopWatch(); gen++; closeCurrent(); reportRefills(); setState('idle'); emit('ended');
         }),
         onerror: guard(function (e) { fail(my, e); }),
         // Do not interrupt a picture that still plays. A subsequent failure must not loop on a refusal.
@@ -560,6 +572,7 @@ KP.player = (function () {
   // retries, buffer: { play, resume } in seconds, resolve (follow the panel's redirect first),
   // persist (hold on, see SLOW_MS), soft (repair by a seek in place first: a file served with ranges only) }
   function open(u, o) {
+    reportRefills();
     unnamed = {};
     clearTimeout(zapTimer);
     zapTimer = null;
@@ -608,6 +621,7 @@ KP.player = (function () {
     stopWatch();
     gen++;
     closeCurrent();
+    reportRefills();
     setState('idle');
   }
 
