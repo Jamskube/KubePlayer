@@ -36,56 +36,9 @@ KP.catlib = (function () {
     return '<span class="kp-prog"><i style="transform:scaleX(' + Math.round(r * 1000) / 1000 + ')"></i></span>';
   }
 
-  // Ambient tint of a fiche from its poster: the RGBA pixels of a tiny copy give one colour, weighted towards
-  // saturated mid-tones, then set to a fixed lightness so every tint is equally discreet. null for a grey,
-  // blank or transparent poster: the fiche keeps its usual look.
-  function tintOf(px) {
-    var r = 0, g = 0, b = 0, wsum = 0;
-    for (var i = 0; i + 3 < px.length; i += 4) {
-      if (px[i + 3] < 128) continue;
-      var mx = Math.max(px[i], px[i + 1], px[i + 2]), mn = Math.min(px[i], px[i + 1], px[i + 2]);
-      if (mx < 24) continue;
-      var s = (mx - mn) / mx, w = s * s * (1 - Math.abs(mx / 255 - 0.6));
-      r += px[i] * w; g += px[i + 1] * w; b += px[i + 2] * w; wsum += w;
-    }
-    if (wsum < 0.5) return null;
-    r /= wsum; g /= wsum; b /= wsum;
-    // HSL hue and saturation of the mean, then back to RGB at lightness 0.5.
-    var max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l = (max + min) / 510;
-    var sat = d / 255 / (1 - Math.abs(2 * l - 1));
-    if (!(sat >= 0.15)) return null;
-    var h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-    sat = Math.min(0.7, Math.max(0.4, sat));
-    var x = sat * (1 - Math.abs(h % 2 - 1)), m = 0.5 - sat / 2, rgb = h < 1 ? [sat, x, 0] : h < 2 ? [x, sat, 0] : h < 3 ? [0, sat, x] : h < 4 ? [0, x, sat] : h < 5 ? [x, 0, sat] : [sat, 0, x];
-    return rgb.map(function (c) { return Math.round((c + m) * 255); });
-  }
-  // One sample per poster URL for the app's lifetime (the promise is kept, so two fiches asking at once share
-  // it). Never rejects: a poster host without CORS fails the crossOrigin load, a tainted canvas throws, both
-  // give null. ponytail: the memo grows by one small entry per fiche opened, fine for a TV session.
-  var tints = {};
-  function posterTint(url) {
-    if (!url) return Promise.resolve(null);
-    return tints[url] || (tints[url] = new Promise(function (done) {
-      var img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = function () {
-        try {
-          var c = document.createElement('canvas'), x = c.getContext('2d');
-          c.width = 12; c.height = 18;
-          x.drawImage(img, 0, 0, 12, 18);
-          done(tintOf(x.getImageData(0, 0, 12, 18).data));
-        } catch (e) { done(null); }
-      };
-      img.onerror = function () { done(null); };
-      // 12x18 samples need no more than TMDB's smallest width (a poster from the panel stays as it is).
-      img.src = thumb(url, 'w92');
-    }));
-  }
-
-  // The big picture behind a hero or a fiche: a landscape backdrop (wide) from 560px, else the poster whole on the
-  // right; either way its left edge is projected towards the screen's left like an ambilight, so it never stops
-  // short. The projection is the picture's left strip drawn into an 8x48 canvas and stretched by CSS: the upscaling
-  // is the blur, no filter on a large surface. Drawing an image needs no CORS (only reading pixels does).
+  // The big picture behind a hero or a fiche: a landscape backdrop (wide), else the poster whole on the right. The same
+  // picture, reduced to 6x4 dots and smoothed up to 48x27, is stretched over the whole screen by CSS as ambient light:
+  // the upscaling is the blur, no filter on a large surface. Drawing an image needs no CORS (only reading pixels does).
   // A TMDB picture at the size its slot needs (the panel often gives w600_and_h900: 600x900 decoded and uploaded to
   // the TV's GPU for a 150 or 209 px poster). Other hosts are left as they are.
   // A screen that draws the 1920 px page with more pixels (devicePixelRatio 1.5 or more, as a 4K TV may) gets the
@@ -110,6 +63,9 @@ KP.catlib = (function () {
     var o = (app().load('catOrder') || {})[type], pos = {};
     if (!o) return list;
     o.forEach(function (id, i) { pos[String(id)] = i; });
+    if (type === 'series' && KP.genres && pos[KP.genres.MANGA.id] == null && pos['g-animation'] != null) {
+      pos[KP.genres.MANGA.id] = pos['g-animation'] + 0.5;
+    }
     function rank(c) { var p = pos[String(c.id)]; return p == null ? o.length : p; }
     return list.map(function (c, i) { return [c, i]; }).sort(function (a, b) { return rank(a[0]) - rank(b[0]) || a[1] - b[1]; })
       .map(function (x) { return x[0]; });
@@ -140,9 +96,20 @@ KP.catlib = (function () {
   // Two layers (picture + projection) cross-fade: the next picture loads unseen and fades in over the current one,
   // so nothing flashes black or draws itself while loading. The latest call wins.
   // The picture asked last for this backdrop, if still on its way, is dropped (a key moved on before it showed).
-  function cancelArt(art) { var box = art.parentNode; box.kpTok = (box.kpTok || 0) + 1; }
-  function setArt(art, url, wide) {
-    var box = art.parentNode, tok = box.kpTok = (box.kpTok || 0) + 1, slots = box.kpSlots;
+  function cancelArt(art) {
+    var box = art.parentNode;
+    box.kpTok = (box.kpTok || 0) + 1;
+    clearTimeout(box.kpSharp);
+    box.kpSharp = 0;
+    if (!box.kpPending) return;
+    box.kpPending.forEach(function (img) {
+      img.onload = img.onerror = null;
+      if (!img.complete) img.removeAttribute('src');
+    });
+    box.kpPending = null;
+  }
+  function artSlots(art) {
+    var box = art.parentNode, slots = box.kpSlots;
     if (!slots) {
       var twin = art.cloneNode(false);
       twin.style.backgroundImage = '';
@@ -150,13 +117,32 @@ KP.catlib = (function () {
       slots = box.kpSlots = [art, twin].map(function (a) {
         var c = document.createElement('canvas');
         c.className = 'proj';
-        c.width = 8;
-        c.height = 48;
+        c.width = 48;
+        c.height = 27;
         box.insertBefore(c, box.firstChild);
         return { art: a, amb: c, url: '' };
       });
       box.kpLive = 0;
     }
+    return slots;
+  }
+  // Seed the fiche before its first paint. The visible layer owns the identity, not the latest request:
+  // OK during a fast scroll can open a title whose neighbour is still on screen.
+  function carryArt(from, to, type, it) {
+    var box = from.querySelector('.backdrop');
+    var src = box && box.kpSlots && box.kpSlots[box.kpLive];
+    if (!src || !src.url || it.id == null || src.key !== type + ':' + it.id) return;
+    var dst = artSlots(to.querySelector('.art'))[0];
+    dst.url = src.url;
+    dst.key = src.key;
+    dst.art.style.backgroundImage = src.art.style.backgroundImage;
+    dst.art.className = src.art.className;
+    dst.amb.getContext('2d').drawImage(src.amb, 0, 0);
+    dst.amb.className = src.amb.className;
+  }
+  function setArt(art, url, wide, key) {
+    cancelArt(art);
+    var box = art.parentNode, tok = box.kpTok, slots = artSlots(art);
     if (!url) {
       var cur = slots[box.kpLive];
       cur.art.classList.remove('shown');
@@ -164,28 +150,52 @@ KP.catlib = (function () {
       cur.url = '';
       return;
     }
-    function on(u) { var l = slots[box.kpLive]; return l.url === u && l.art.classList.contains('shown'); }
-    // best: the rank of the step on screen. A step never replaces a later one, and a step that failed never
-    // replaces one that shows.
-    var steps = wide && TMDB_SIZE.test(url) ? [thumb(url, QUICK), thumb(url, BACKDROP)] : [url], best = -1;
+    function on(u) {
+      var l = slots[box.kpLive];
+      if (l.url !== u || !l.art.classList.contains('shown')) return false;
+      l.key = key;
+      return true;
+    }
+    // Give the smaller backdrop a head start. Never hide a valid layer on a failed load.
+    var steps = wide && TMDB_SIZE.test(url) ? [thumb(url, QUICK), thumb(url, BACKDROP)] : [url], best = -1, lit = false;
     if (on(steps[steps.length - 1])) return;
-    steps.forEach(function (u, rank) {
-      if (on(u)) { best = rank; return; }
+    var pending = box.kpPending = [];
+    function load(rank) {
+      var u = steps[rank];
+      if (box.kpTok !== tok || on(u)) { best = rank; return; }
       var img = new Image();
-      function show(failed) {
-        if (box.kpTok !== tok || rank < best || (failed && best >= 0)) return;
+      pending.push(img);
+      function done() {
+        img.onload = img.onerror = null;
+        var i = pending.indexOf(img);
+        if (i !== -1) pending.splice(i, 1);
+      }
+      function show() {
+        done();
+        if (box.kpTok !== tok || rank < best) return;
         best = rank;
         var live = slots[box.kpLive], next = slots[1 - box.kpLive];
-        next.art.style.backgroundImage = 'url("' + encodeURI(u) + '")';
+        // Use the exact decoded URL. Encoding an existing % escape again triggers a second, different request.
+        next.art.style.backgroundImage = 'url(' + JSON.stringify(img.src) + ')';
         next.art.className = 'art shown' + (wide ? '' : ' poster-art');
-        next.amb.className = 'proj' + (wide ? ' wide' : '');
-        if (!failed) {
-          var x = next.amb.getContext('2d');
-          x.clearRect(0, 0, 8, 48);
-          x.drawImage(img, 0, 0, Math.max(1, Math.round(img.width * 0.12)), img.height, 0, 0, 8, 48);
-          next.amb.classList.add('shown');
+        next.amb.className = 'proj';
+        var x = next.amb.getContext('2d');
+        // The sharper copy of a picture already shown keeps its light: nothing to average again.
+        if (lit) x.drawImage(live.amb, 0, 0);
+        else {
+          x.imageSmoothingQuality = 'high';
+          x.drawImage(img, 0, 0, 6, 4);
+          x.drawImage(next.amb, 0.5, 0.5, 5, 3, 0, 0, 48, 27);
+          // Capped, so a white picture never lights the screen up to the point of hiding its text.
+          x.globalCompositeOperation = 'darken';
+          x.fillStyle = '#969696';
+          x.fillRect(0, 0, 48, 27);
+          x.globalCompositeOperation = 'source-over';
+          lit = true;
         }
+        next.amb.classList.add('shown');
         next.url = u;
+        next.key = key;
         live.art.classList.remove('shown');
         live.amb.classList.remove('shown');
         box.kpLive = 1 - box.kpLive;
@@ -193,35 +203,132 @@ KP.catlib = (function () {
       // decode() decodes off the main thread; without it drawImage (and the first paint) decode the JPEG on it.
       img.onload = function () {
         // A newer picture was asked meanwhile, or the sharper one is in: this one is never shown, so not decoded either.
-        if (box.kpTok !== tok || rank < best) return;
-        if (img.decode) img.decode().then(function () { show(false); }, function () { show(false); });
-        else show(false);
+        if (box.kpTok !== tok || rank < best) { done(); return; }
+        if (img.decode) img.decode().then(show, show);
+        else show();
       };
-      img.onerror = function () { show(true); };
+      img.onerror = function () {
+        done();
+        if (rank === 0 && box.kpSharp && box.kpTok === tok) {
+          clearTimeout(box.kpSharp);
+          sharpen();
+        } else if (box.kpTok === tok && best < 0 && !pending.length) clearOther(art, key);
+      };
       img.src = u;
-    });
+    }
+    function sharpen() {
+      box.kpSharp = 0;
+      load(1);
+    }
+    box.kpSharp = steps.length === 2 ? setTimeout(sharpen, 220) : 0;
+    load(0);
+  }
+  // A title without any picture: the one before it must not stand for it. Its own, carried from the grid, stays.
+  function clearOther(art, key) {
+    var box = art.parentNode, live = artSlots(art)[box.kpLive];
+    if (key && live.url && live.key !== key) setArt(art, '');
   }
   // A title's picture once its info is in (app.info resolves {} on failure): its backdrop, else its poster. Never the
   // poster first then the backdrop: on the TV the info and the 1920 px backdrop come after any wait worth setting,
   // and the poster, cut by its projection, gave way to the backdrop seconds later on every title (2026-11-27).
-  function infoArt(art, inf, poster) {
+  function infoArt(art, inf, poster, key) {
     var bd = Array.isArray(inf.backdrop_path) ? inf.backdrop_path[0] : inf.backdrop_path;
-    if (bd) setArt(art, bd, true);
-    else if (poster) setArt(art, poster, false);
+    if (bd) setArt(art, bd, true, key);
+    else if (poster) setArt(art, poster, false, key);
+    else clearOther(art, key);
   }
   // The picture behind title `it` ({ id, tmdb }), asked as soon as the title is known: its backdrop's address comes
   // from TMDB while the panel's info is still on its way; without a TMDB key, id or backdrop, the panel's info
   // decides as before (app.info is kept in memory: the screen's own request is the same one). live() is false once
   // the screen has moved on to another title.
-  function titleArt(art, type, it, poster, live) {
-    function panel() { app().info(type, it.id).then(function (r) { if (live()) infoArt(art, (r && r.info) || {}, poster); }); }
+  function titleArt(art, type, it, poster, live, preview) {
+    if (!live()) return;
+    cancelArt(art);
+    var box = art.parentNode, tok = box.kpTok, key = type + ':' + it.id;
+    function current() { return box.kpTok === tok && live(); }
+    function panel() {
+      function ready() {
+        if (!current()) return;
+        app().info(type, it.id, true, current).then(function (r) {
+          if (current()) infoArt(art, (r && r.info) || {}, poster, key);
+        });
+      }
+      // Fast TMDB artwork stays immediate. Don't fetch full sheets for each passing poster.
+      if (preview) setTimeout(ready, 270);
+      else ready();
+    }
     if (!it.tmdb || !KP.tmdb || !KP.tmdb.enabled()) { panel(); return; }
     KP.tmdb.backdrop(type, it.tmdb).then(function (u) {
-      if (!live()) return;
-      if (u) setArt(art, u, true); else panel();
-    }, function () { if (live()) panel(); });
+      if (!current()) return;
+      if (u) setArt(art, u, true, key); else panel();
+    }, function () { if (current()) panel(); });
   }
 
+
+  // A title's own lettering (its TMDB logo) in place of its name, as on a streaming service. The name is held back
+  // LOGO_MS at most; a logo that comes later serves the next visit, so a title never changes under the eyes.
+  // Refused, the name shows: no logo in a language that suits, a dark one (unreadable here), a host without CORS.
+  var LOGO_MS = 500, LOGO_AREA = 72000, LOGO_W = 540, LOGO_H = 156, logos = {};
+  function readable(px) {
+    var light = 0, alpha = 0;
+    for (var i = 0; i + 3 < px.length; i += 4) {
+      light += (px[i] * 0.21 + px[i + 1] * 0.72 + px[i + 2] * 0.07) * px[i + 3];
+      alpha += px[i + 3];
+    }
+    return alpha > 0 && light / alpha > 100;
+  }
+  function logoOf(type, id, title) {
+    // The title counts: a French and an English copy of one film do not take the same logo.
+    var k = type + ':' + id + ':' + title;
+    return logos[k] || (logos[k] = KP.tmdb.logo(type, id, title).then(function (url) {
+      return url ? new Promise(function (done) {
+        var img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = function () {
+          try {
+            var c = document.createElement('canvas'), x = c.getContext('2d');
+            c.width = 48; c.height = 24;
+            x.drawImage(img, 0, 0, 48, 24);
+            done(readable(x.getImageData(0, 0, 48, 24).data) ? { url: url, ratio: img.width / img.height } : null);
+          } catch (e) { done(null); }
+        };
+        img.onerror = function () { done(null); };
+        img.src = url;
+      }) : null;
+    }).catch(function () { delete logos[k]; return null; }));
+  }
+  // changed(): the heading's height may differ from the name's.
+  function titleLogo(h1, type, it, title, live, changed) {
+    var my = h1.kpLogo = (h1.kpLogo || 0) + 1, late = false;
+    h1.textContent = title;
+    h1.style.opacity = '';
+    if (!it.tmdb || !KP.tmdb || !KP.tmdb.enabled()) return;
+    h1.style.opacity = '0';
+    function show() {
+      late = true;
+      if (h1.kpLogo !== my) return;
+      h1.style.opacity = '';
+      KP.ui.rise(h1);
+    }
+    var timer = setTimeout(show, LOGO_MS);
+    logoOf(type, it.tmdb, title).then(function (l) {
+      if (late || h1.kpLogo !== my) return;
+      clearTimeout(timer);
+      if (l && live()) {
+        // Equal areas: a long line of letters and a squat emblem weigh the same.
+        var w = Math.min(LOGO_W, Math.sqrt(LOGO_AREA * l.ratio), LOGO_H * l.ratio);
+        h1.innerHTML = '<img class="title-logo" crossorigin="anonymous" src="' + app().esc(l.url) + '" alt="' + app().esc(title) + '" style="width:' + Math.round(w) + 'px;height:' + Math.round(w / l.ratio) + 'px">';
+        // app.js drops a picture that fails: without this the heading would stay empty.
+        h1.querySelector('img').onerror = function () {
+          if (h1.kpLogo !== my) return;
+          h1.textContent = title;
+          if (changed) changed();
+        };
+        if (changed) changed();
+      }
+      show();
+    });
+  }
 
   // In an A-Z list: dir > 0 goes to the first title of the next letter; dir < 0 to the start of the current
   // letter, or of the previous one when already there. Stays put at either end.
@@ -400,7 +507,8 @@ KP.catlib = (function () {
     return KP.db.getMeta().then(function (m) {
       var hidden = hiddenCats(type), sig = JSON.stringify([m && m.at, Object.keys(hidden).sort()]), k = type + q, memo = genreMemo[k];
       if (memo && memo.sig === sig) return memo.p;
-      var p = KP.tmdb.byGenre(type === 'series' ? 'tv' : 'movie', q, GENRE_PAGES).then(function (ids) {
+      var manga = cat.id === KP.genres.MANGA.id;
+      var p = KP.tmdb.byGenre(type === 'series' ? 'tv' : 'movie', q, GENRE_PAGES, manga ? 4 : undefined).then(function (ids) {
         var out = [], seen = {}, titles = titleIndex(ids);
         return KP.db.eachCategory(type, function (list, c) {
           if (hidden[c] || c === ADULT) return;
@@ -535,6 +643,13 @@ KP.catlib = (function () {
       return r ? item(type, { id: r[1], cat: r[2] }) : null;
     });
   }
+  // The TMDB id alone, read in the index: no bucket of titles to load.
+  function tmdbOf(type, id) {
+    return index(type).then(function (rows) {
+      var r = rows.filter(function (x) { return String(x[1]) === String(id); })[0];
+      return r && r[3];
+    });
+  }
   // Replaces the fiche on top with the same title's other version.
   function switchVersion(type, x) {
     return item(type, x.v).then(function (it) {
@@ -604,7 +719,7 @@ KP.catlib = (function () {
     watched: watched, isWatched: isWatched, seenLast: seenLast, setWatched: setWatched, epKey: epKey, upToKeys: upToKeys,
     hiddenCats: hiddenCats, ADULT: ADULT, without: without, watchlist: watchlist, inWatchlist: inWatchlist, toggleWatchlist: toggleWatchlist,
     ROW_KEEP: ROW_KEEP, genreQuery: genreQuery, genreItems: genreItems, rowsAcc: rowsAcc, weighted: weighted, decadeLabel: decadeLabel, homeRows: homeRows,
-    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, itemById: itemById, index: index, inCatalog: inCatalog, item: item,
-    langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, tintOf: tintOf, posterTint: posterTint
+    buildMap: buildMap, versionsOf: versionsOf, onePerWork: onePerWork, tmdbMap: tmdbMap, versionLang: versionLang, pickVersion: pickVersion, versions: versions, versionTags: versionTags, versionRows: versionRows, switchVersion: switchVersion, itemById: itemById, tmdbOf: tmdbOf, index: index, inCatalog: inCatalog, item: item,
+    langTag: langTag, langChip: langChip, rateChip: rateChip, thumb: thumb, setArt: setArt, cancelArt: cancelArt, carryArt: carryArt, titleArt: titleArt, orderCats: orderCats, saveOrder: saveOrder, holdOk: holdOk, ico: ico, TICK: TICK, sorts: SORTS, prog: prog, titleLogo: titleLogo
   };
 })();

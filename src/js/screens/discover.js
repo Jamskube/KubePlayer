@@ -6,7 +6,7 @@ KP.screens.discover = function () {
   'use strict';
   var A = KP.app, F = KP.fmt, I = KP.icons, C = KP.catlib, D = KP.discover, esc = A.esc;
   // SEEDS: titles asked to TMDB (one cached request each); BECAUSE: rows « Parce que… »; CAT_ROWS: category rows.
-  var SEEDS = 8, BECAUSE = 2, CAT_ROWS = 2, ROW_N = 20, MIN_ROW = 4, ROW_H = 360, INFO_MS = 400;
+  var SEEDS = 8, BECAUSE = 2, CAT_ROWS = 2, ROW_N = 20, MIN_ROW = 4, ROW_H = 436, INFO_MS = 400;
   var rail = A.rail('discover');
 
   var el = document.createElement('div');
@@ -20,6 +20,7 @@ KP.screens.discover = function () {
   var $ = function (s) { return el.querySelector(s); };
   KP.glassCat.skel(el);
   var stack = $('.dstack'), art = $('.art');
+  var place = A.position('discover'), restoring = !!place.row;
   var rows = {}, order = [], mIdx = 0, zone = 'rows', peeked = null, infoTimer = null, gen = 0, loadGen = 0, stopClock = null;
   // The id tables of the catalogue outlive the screen (rebuilt on each visit, they cost about a second on the TV,
   // 2026-12-05): kept on the factory until the next sync. ponytail: a few MB for 78 000 titles.
@@ -32,11 +33,11 @@ KP.screens.discover = function () {
   // A card from a catalogue item (À voir, category rows) or from a TMDB work and the catalogue version picked for it.
   function itemCard(type, it, why) {
     var n = F.title(it.name);
-    return { type: type, id: it.id, title: n.title, lang: C.langTag(it.name), sub: kind(type) + (n.year ? ' · ' + n.year : ''), img: it.icon,
+    return { type: type, id: it.id, tmdb: it.tmdb, title: n.title, lang: C.langTag(it.name), sub: kind(type) + (n.year ? ' · ' + n.year : ''), img: it.icon,
       rate: it.rating, tick: type === 'vod' && !!ctx.w['vod:' + it.id], why: why, meta: meta(type, n.year, it.rating), run: function () { open(type, it); } };
   }
   function workCard(type, w, v, why) {
-    return { type: type, id: v.id, title: w.title, sub: kind(type) + (w.year ? ' · ' + w.year : ''), img: w.poster, rate: w.vote, why: why,
+    return { type: type, id: v.id, tmdb: w.tmdb, title: w.title, sub: kind(type) + (w.year ? ' · ' + w.year : ''), img: w.poster, rate: w.vote, why: why,
       meta: meta(type, w.year, w.vote), run: function () { C.item(type, v).then(function (it) { if (it) open(type, it); }); } };
   }
 
@@ -134,16 +135,23 @@ KP.screens.discover = function () {
     order = [];
     list.forEach(function (x) {
       var r = rowFor(x.key);
-      if (r.cards !== x.cards) { r.set(x.cards, x.title); r.cards = x.cards; }
+      if (r.cards !== x.cards) {
+        r.set(x.cards, x.title, restoring && x.key === place.row ? place : r.focused());
+        r.cards = x.cards;
+      }
       stack.appendChild(r.el);
       order.push(r);
     });
     var s = shown();
     mIdx = 0;
     s.forEach(function (r, i) { if (r.id === keep) mIdx = i; });
+    if (restoring) {
+      var at = s.indexOf(rows[place.row]);
+      if (at >= 0) { mIdx = at; zone = 'rows'; restoring = false; scroll.snap(); }
+    }
     $('.none').hidden = s.length > 0;
     if (!s.length) {
-      $('.none').innerHTML = KP.glassCat.empty(I.search, 'Rien à vous conseiller pour l’instant',
+      $('.none').innerHTML = KP.glassCat.empty(I.discover, 'Rien à vous conseiller pour l’instant',
         'Découvrir apprend de ce que vous regardez. Lancez un film ou une série, ou ajoutez-en à « À voir » avec le marque-page de leur fiche.');
       if (zone === 'rows') zone = 'rail';
     }
@@ -160,7 +168,7 @@ KP.screens.discover = function () {
       var sig = JSON.stringify([m.at, r[0].map(function (x) { return x.type + x.id + x.at; }), r[1].length, r[2].length, later, Object.keys(w).length,
         C.hiddenCats('vod'), C.hiddenCats('series'), KP.profiles ? KP.profiles.active().id : 0, KP.tmdb.enabled()]);
       if (sig === sigDone) return null;
-      sigDone = sig;
+      restoring = !!place.row;
       var seeds = D.seeds({ resume: r[0], watched: w, favs: { vod: r[1], series: r[2] }, later: later });
       var idxMemo = memoOf.idx;
       return (idxMemo && idxMemo.at === m.at ? Promise.resolve(idxMemo) :
@@ -189,7 +197,9 @@ KP.screens.discover = function () {
           Promise.all([tmdbRows().catch(function () { return []; }), catRows()]).then(function (p) { memoOf.rows = { sig: sig, p: p }; return p; });
         return kept.then(function (p) {
           if (my !== loadGen) return;
+          sigDone = sig;
           show([first].concat(p[0], p[1]));
+          restoring = false;
           $('.sub').textContent = KP.tmdb.enabled() ? '' : 'Ajoutez une clé TMDB (Réglages) pour des conseils plus fins';
         });
       });
@@ -210,9 +220,11 @@ KP.screens.discover = function () {
     $('.peek .meta').innerHTML = x.meta;
     $('.peek .why').textContent = x.why || '';
     $('.peek .plot').textContent = '';
+    scroll.preview(function () {
+      C.titleArt(art, x.type, x.item || x, x.img, function () { return my === gen && el.isConnected; }, true);
+    });
     infoTimer = setTimeout(function () {
-      C.titleArt(art, x.type, { id: x.id, tmdb: (x.item || x).tmdb }, x.img, function () { return my === gen; });
-      A.info(x.type, x.id).then(function (r) {
+      A.info(x.type, x.id, false, function () { return my === gen && el.isConnected; }).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
         $('.peek .plot').textContent = inf.plot || inf.description || '';
@@ -220,15 +232,20 @@ KP.screens.discover = function () {
     }, INFO_MS);
   }
 
+  var lastRow = null, scroll = KP.scroll.create(el, function () { if (lastRow) lastRow.paint(true); });
   function paint() {
     rail.paint(el, zone === 'rail');
     var s = shown();
     mIdx = Math.min(mIdx, Math.max(0, s.length - 1));
-    s.forEach(function (r, i) { r.paint(zone === 'rows' && i === mIdx); });
+    var row = zone === 'rows' && s[mIdx];
+    if (lastRow && row !== lastRow) lastRow.paint(false);
+    if (row) row.paint(true, scroll.held());
+    lastRow = row;
     stack.style.transform = 'translateY(' + -mIdx * ROW_H + 'px)';
   }
 
   function key(act) {
+    restoring = false;
     var s = shown();
     if (zone === 'rail') {
       var r = rail.key(act);
@@ -237,20 +254,28 @@ KP.screens.discover = function () {
     } else if (act === 'back') {
       if (mIdx > 0) mIdx = 0; else return false;
     } else {
-      var res = s[mIdx] ? s[mIdx].key(act) : 'left';
+      var res = s[mIdx] ? s[mIdx].key(act, true) : 'left';
       if (res === false) { if (mIdx > 0) mIdx--; }
       else if (res === 'down') { if (mIdx < s.length - 1) mIdx++; }
       else if (res === 'left') zone = 'rail';
     }
+    scroll.draw(paintMove);
+    return true;
+  }
+  function paintMove() {
     paint();
     peek();
-    return true;
   }
 
   return {
-    el: el,
-    enter: function () { stopClock = A.clock(el); paint(); load(); },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); gen++; },
+    el: el, scroll: scroll,
+    enter: function () { stopClock = A.clock(el); paint(); if (shown().length) peek(); load(); },
+    leave: function () {
+      var row = shown()[mIdx], x = row && row.focused();
+      if (x && !restoring) { place.row = row.id; place.type = x.type; place.id = x.id; }
+      if (stopClock) stopClock();
+      clearTimeout(infoTimer); C.cancelArt(art); peeked = null; gen++;
+    },
     key: key
   };
 };

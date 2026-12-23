@@ -36,6 +36,11 @@ KP.xtream = (function () {
     return ['https://' + s.replace(/^https:\/\//i, ''), 'http://' + s.replace(/^https:\/\//i, '')];
   }
 
+  // Xtream authenticates in the URL. Keep the worker and foreground JSON requests consistent.
+  function apiOptions(signal) {
+    return { signal: signal, headers: { Accept: 'application/json' }, credentials: 'omit', cache: 'no-store' };
+  }
+
   function apiUrl(account, action, params) {
     var q = 'username=' + enc(account.user) + '&password=' + enc(account.pass);
     if (action) q += '&action=' + enc(action);
@@ -173,12 +178,46 @@ KP.xtream = (function () {
   // Panels insert fake channels like "##### GENERAL #####" as section headers; they never play.
   function isSeparator(name) { return /#{3,}|={3,}|-{4,}|\*{3,}/.test(str(name)); }
 
+  // The provider refuses this account or this address: asking again cannot help. The one list for sheets, guide, sync
+  // and streams. 511 and 513 are what the owner's provider answered on the home line, beside 403 (December 2026).
+  function refused(status) { return status === 401 || status === 403 || status === 511 || status === 513; }
+
+  // Keep the provider support reference only. The request URL contains the account.
+  function refusalRef(response) {
+    if (!refused(response.status) || !response.headers || !response.headers.get) return '';
+    var id = response.headers.get('cf-ray') || '';
+    return /^[a-f0-9]{16,24}-[A-Z]{3}$/.test(id) ? id : '';
+  }
+
+  // Session-wide rolling window for one account. The worker takes over the
+  // same timestamps while the main queue is suspended.
+  var REQUEST_LIMIT = 60, BACKGROUND_LIMIT = 36;
+  function requestDelay(starts, now, background) {
+    while (starts.length && starts[0] <= now - 60000) starts.shift();
+    var limit = background ? BACKGROUND_LIMIT : REQUEST_LIMIT;
+    return starts.length >= limit ? starts[starts.length - limit] + 60000 - now : 0;
+  }
+
+  function retryAfter(response) {
+    var value = response.headers && response.headers.get('retry-after');
+    if (!value) return 0;
+    var ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+    return ms > 0 ? ms : 0;
+  }
+
   return {
+    refused: refused,
+    refusalRef: refusalRef,
+    requestDelay: requestDelay,
+    requestLimit: REQUEST_LIMIT,
+    backgroundLimit: BACKGROUND_LIMIT,
+    retryAfter: retryAfter,
     bucket: bucket,
     tmdbOf: tmdbOf,
     isSeparator: isSeparator,
     normalizeServer: normalizeServer,
     apiUrl: apiUrl,
+    apiOptions: apiOptions,
     streamUrl: streamUrl,
     parseAccount: parseAccount,
     timeshiftUrl: timeshiftUrl,

@@ -6,6 +6,7 @@ KP.screens.catalog = function (arg) {
   var type = arg.type === 'series' ? 'series' : 'vod';
   var COLS = 7, ROW_H = 354, CELL_W = 237, BEFORE = 1, AFTER = 2, INFO_MS = 400;
   var rail = A.rail(type);
+  var place = A.position(type), loadedCat = null, restoreId = null;
   // The sort is remembered per type (local key `catSort`).
   var sort = (A.load('catSort') || {})[type] || 'recent', raw = [], seen = {};
   // The language filter, remembered per type too (local key `catLang`): '' all, else a poster's tag (catlib.langTag).
@@ -27,11 +28,14 @@ KP.screens.catalog = function (arg) {
     '<div class="chips"><div class="chiprow"></div></div>' +
     '<div class="grid"><div class="cells">' + skelCells() + '</div></div><div class="none" hidden></div>' + rail.html;
   var $ = function (s) { return el.querySelector(s); };
+  var scroll = KP.scroll.create(el, settleGrid);
   var chipRow = $('.chiprow'), cells = $('.cells'), art = $('.art'), seg = $('.sortseg:not(.langseg)'), lseg = $('.langseg');
-  var lIdx = Math.max(0, LANGS.map(function (l) { return l[0]; }).indexOf(lang));
-  KP.ui.seg(lseg, lIdx);
-  var segIdx = Math.max(0, C.sorts.map(function (s) { return s[0]; }).indexOf(sort)), sortTimer = null;
-  KP.ui.seg(seg, segIdx);
+  // The bar at the top: the languages then the sorts, one row under ◀ ▶. Moving changes nothing and OK chooses, as in
+  // Réglages: any choice is reached without passing through the others.
+  function at(list, v) { return Math.max(0, list.findIndex(function (x) { return x[0] === v; })); }
+  function paintSegs() { KP.ui.seg(lseg, at(LANGS, lang)); KP.ui.seg(seg, at(C.sorts, sort)); }
+  var bar = el.querySelectorAll('.sortbar .kp-seg-item'), barIdx = LANGS.length + at(C.sorts, sort), sortTimer = null;
+  paintSegs();
   KP.glassCat.skel(el);
   // searching: the open genre category is still asking TMDB for its other titles (catlib.genreItems).
   var catTimer = null, catGen = 0, searching = false;
@@ -86,34 +90,84 @@ KP.screens.catalog = function (arg) {
     chipRow.style.transform = 'translateX(' + -Math.max(0, (chips()[shift] ? chips()[shift].offsetLeft : 0) - 30) + 'px)';
   }
 
+  var lastRow = -1, focused = null, prefetch = 0, direction = 1;
+  function showImage(cell) {
+    if (!cell || !cell.kpSrc) return;
+    var img = document.createElement('img'), poster = cell.firstElementChild;
+    img.alt = '';
+    img.decoding = 'async';
+    poster.classList.add('kp-skel');
+    poster.insertBefore(img, poster.children[1] || null);
+    img.src = cell.kpSrc;
+    cell.kpSrc = '';
+  }
+  function loadRow(row) {
+    for (var n = row * COLS; n < (row + 1) * COLS; n++) showImage(made[n]);
+  }
+  function fillImages() {
+    clearTimeout(prefetch);
+    showImage(made[idx]);
+    if (scroll.fast()) return;
+    loadRow(lastRow);
+    if (!scroll.held()) {
+      loadRow(lastRow + 1);
+      // The grid shows two rows. Only the buffer in the direction of travel gets images.
+      var ahead = lastRow + (direction > 0 ? 2 : -1);
+      prefetch = setTimeout(function () { if (!scroll.held() && el.isConnected) loadRow(ahead); }, 140);
+    }
+  }
+  function settleGrid() {
+    if (el.isConnected && items.length) fillImages();
+  }
   function renderWindow() {
     var row = Math.floor(idx / COLS), from = Math.max(0, row - BEFORE) * COLS, to = Math.min(items.length, (row + AFTER + 1) * COLS);
-    var key = from + ':' + to + ':' + items.length;
-    if (key !== windowKey) {
-      // A new list ('' from arrange) starts empty; otherwise the cells still in the window are kept as they are
-      // (picture loaded, nothing to lay out again) and only the row that came in is built.
-      if (!windowKey) { cells.innerHTML = ''; made = {}; }
+    var key = from + ':' + to + ':' + items.length, changed = key !== windowKey;
+    if (changed) {
+      var free = [];
+      if (!windowKey) {
+        cells.innerHTML = '';
+        made = {};
+        lastRow = -1;
+        focused = null;
+        direction = 1;
+      }
       windowKey = key;
-      for (var j in made) if (Number(j) < from || Number(j) >= to) { cells.removeChild(made[j]); delete made[j]; }
-      var html = '';
+      for (var j in made) {
+        if (+j >= from && +j < to) continue;
+        var old = made[j], pic = old.querySelector('img');
+        if (pic && !pic.complete) pic.removeAttribute('src');
+        free.push(old);
+        delete made[j];
+      }
       for (var i = from; i < to; i++) {
         if (made[i]) continue;
         var it = items[i], vu = type === 'vod' && seen['vod:' + it.id];
-        html += '<div class="cell" data-i="' + i + '" style="transform:translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)">' +
-          '<span class="poster big kp-sheen' + (it.icon ? ' kp-skel' : '') + '"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
-          (it.icon ? '<img src="' + esc(C.thumb(it.icon, 'w342')) + '" alt="">' : '') + C.langChip(it.name) + C.rateChip(it.rating) + (vu ? C.TICK : '') + '</span></div>';
+        var cell = free.pop() || document.createElement('div');
+        if (focused === cell) focused = null;
+        cell.className = 'cell';
+        cell.setAttribute('data-i', i);
+        cell.style.transform = 'translate(' + (i % COLS) * CELL_W + 'px,' + Math.floor(i / COLS) * ROW_H + 'px)';
+        cell.kpSrc = it.icon ? C.thumb(it.icon, 'w342') : '';
+        cell.innerHTML = '<span class="poster big kp-sheen"><span class="pt">' + esc(F.title(it.name).title) + '</span>' +
+          C.langChip(it.name) + C.rateChip(it.rating) + (vu ? C.TICK : '') + '</span>';
+        made[i] = cell;
+        if (!cell.parentNode) cells.appendChild(cell);
       }
-      var box = document.createElement('div');
-      box.innerHTML = html;
-      while (box.firstChild) { made[box.firstChild.getAttribute('data-i')] = box.firstChild; cells.appendChild(box.firstChild); }
+      while (free.length) free.pop().remove();
     }
-    cells.style.transform = 'translateY(' + -row * ROW_H + 'px)';
-    var list = cells.children;
-    for (var k = 0; k < list.length; k++) {
-      var at = Number(list[k].getAttribute('data-i'));
-      list[k].classList.toggle('focus', zone === 'grid' && at === idx);
-      list[k].classList.toggle('gone', Math.floor(at / COLS) < row);
+    var next = zone === 'grid' ? made[idx] : null;
+    if (focused !== next) {
+      if (focused) focused.classList.remove('focus');
+      if (next) next.classList.add('focus');
+      focused = next;
     }
+    if (lastRow !== row || changed) {
+      if (lastRow >= 0 && lastRow !== row) direction = row > lastRow ? 1 : -1;
+      lastRow = row;
+      cells.style.transform = 'translateY(' + -row * ROW_H + 'px)';
+      for (var k = from; k < to; k++) made[k].classList.toggle('gone', k < row * COLS);
+      fillImages();
+    } else if (next && next.kpSrc) showImage(next);
   }
 
   function peek() {
@@ -124,13 +178,14 @@ KP.screens.catalog = function (arg) {
     var n = F.title(it.name);
     $('.peek h2').textContent = n.title;
     $('.peek .meta').innerHTML = [n.year, it.rating ? I.star + F.rating(it.rating) : ''].filter(Boolean).join(' · ');
-    $('.peek .plot').textContent = '';
+    if ($('.peek .plot').textContent) $('.peek .plot').textContent = '';
     C.cancelArt(art);
-    // Fetched only once the focus rests: holding an arrow key must not fire one request per poster, nor download and
-    // decode one full-size picture per key. The previous title's picture stays until this one's is in.
+    // Start the backdrop as soon as the selection settles. Keep the longer delay for plot and credits.
+    scroll.preview(function () {
+      C.titleArt(art, type, it, it.icon, function () { return my === gen && el.isConnected; }, true);
+    });
     infoTimer = setTimeout(function () {
-      C.titleArt(art, type, it, it.icon, function () { return my === gen; });
-      A.info(type, it.id).then(function (r) {
+      A.info(type, it.id, false, function () { return my === gen && el.isConnected; }).then(function (r) {
         if (my !== gen) return;
         var inf = r.info || {};
         var genre = String(inf.genre || '').split(/\s*[,/]\s*/)[0];
@@ -143,14 +198,21 @@ KP.screens.catalog = function (arg) {
     }, INFO_MS);
   }
 
+  function letter() {
+    if (sort === 'az' && items[idx]) $('.az b').textContent = C.initial(items[idx].name);
+  }
+  function paintPoster() {
+    renderWindow();
+    letter();
+    peek();
+  }
   function paint() {
     rail.paint(el, zone === 'rail');
     paintChips();
     renderWindow();
-    seg.classList.toggle('focus', zone === 'sort');
-    lseg.classList.toggle('focus', zone === 'lang');
+    A.focus(bar, zone === 'bar' ? barIdx : -1);
     $('.az').hidden = sort !== 'az' || !items.length;
-    if (items[idx]) $('.az b').textContent = C.initial(items[idx].name);
+    letter();
   }
 
   function refreshTicks() {
@@ -174,45 +236,30 @@ KP.screens.catalog = function (arg) {
     idx = keep ? Math.max(0, items.indexOf(keep)) : 0;
     windowKey = '';
   }
-  // Left and right on the segmented control move the thumb at once; the grid re-sorts once the choice rests,
-  // so running across the four choices sorts only the last one.
-  function setSort(i) {
-    segIdx = i;
-    KP.ui.seg(seg, i);
+  // OK in the bar. The thumb slides first: sorting thousands of titles at once would freeze its first frames.
+  function pick() {
+    var isLang = barIdx < LANGS.length, v = (isLang ? LANGS[barIdx] : C.sorts[barIdx - LANGS.length])[0];
+    if (v === (isLang ? lang : sort)) return;
+    if (isLang) lang = v; else sort = v;
+    var name = isLang ? 'catLang' : 'catSort', all = A.load(name) || {};
+    all[type] = v;
+    A.save(name, all);
+    paintSegs();
     clearTimeout(sortTimer);
     sortTimer = setTimeout(function () {
-      sort = C.sorts[i][0];
-      var all = A.load('catSort') || {};
-      all[type] = sort;
-      A.save('catSort', all);
-      arrange();
-      idx = 0;
-      peek();
-      paint();
-    }, 250);
-  }
-
-  // Same rhythm as the sort: the thumb moves at once, the grid filters once the choice rests.
-  function setLang(i) {
-    lIdx = i;
-    KP.ui.seg(lseg, i);
-    clearTimeout(sortTimer);
-    sortTimer = setTimeout(function () {
-      lang = LANGS[i][0];
-      var all = A.load('catLang') || {};
-      all[type] = lang;
-      A.save('catLang', all);
+      sortTimer = null;
       arrange();
       idx = 0;
       noneText();
       peek();
       paint();
-    }, 250);
+    }, 60);
   }
   function noneText() {
     $('.none').hidden = items.length > 0;
     $('.none').innerHTML = searching ? KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Recherche des titres de ce genre…', 'Les autres catégories sont parcourues.') :
       raw.length && lang ? KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien en ' + lang + ' dans cette catégorie', 'Choisissez « Toutes » en haut, ou une autre catégorie.') :
+      cats[catIdx] && cats[catIdx].id === KP.genres.MANGA.id ? KP.glassCat.empty(I.series, 'Aucun animé japonais identifié', 'Synchronisez les séries pour actualiser cette catégorie.') :
       KP.glassCat.empty(type === 'vod' ? I.films : I.series, 'Rien dans cette catégorie', 'Choisissez-en une autre au-dessus.');
   }
 
@@ -223,20 +270,31 @@ KP.screens.catalog = function (arg) {
     catTimer = setTimeout(function () { if (chipIdx !== catIdx) openCat(chipIdx); }, 250);
   }
 
-  function openCat(i) {
+  function restoreTitle() {
+    if (restoreId == null) return;
+    var match = items.findIndex(function (it) { return String(it.id) === String(restoreId); });
+    if (match >= 0) { idx = match; scroll.snap(); }
+    if (match >= 0 || !searching) restoreId = null;
+  }
+
+  function openCat(i, saved) {
     clearTimeout(catTimer);
     catIdx = i;
     var my = ++catGen;
     var c = cats[i];
+    restoreId = saved;
     // No category (all hidden in Réglages): nothing to read.
     if (!c) return Promise.resolve();
     return KP.db.getItems(type, c.id).then(function (list) {
-      if (my !== catGen) return;
+      if (my !== catGen || !el.isConnected) return;
+      loadedCat = c.id;
       raw = list || [];
       items = [];
       var extra = C.genreItems(type, c);
       searching = !!extra;
       arrange();
+      restoreTitle();
+      if (!items.length && zone === 'grid') zone = 'chips';
       $('.sub').textContent = c.name;
       noneText();
       peek();
@@ -258,8 +316,9 @@ KP.screens.catalog = function (arg) {
     if (more.length) {
       raw = raw.concat(more);
       arrange();
-      if (zone !== 'grid') idx = 0;
+      if (zone !== 'grid' && zone !== 'rail') idx = 0;
     }
+    restoreTitle();
     noneText();
     if (items[idx] !== was) peek();
     paint();
@@ -277,6 +336,8 @@ KP.screens.catalog = function (arg) {
   });
 
   function key(act) {
+    // Late genre matches must never pull the focus away after the user moved it.
+    restoreId = null;
     // The repeats of a held OK: swallowed until its keyup, so they never pick a row of the menu it opened.
     if (act === 'enter' && posterHold.held()) return true;
     if (menu) { if (!menu.key(act)) menu = null; return true; }
@@ -284,18 +345,11 @@ KP.screens.catalog = function (arg) {
       var r = rail.key(act);
       if (r === 'leave') zone = items.length ? 'grid' : 'chips';
       if (act === 'back') { zone = 'grid'; }
-    } else if (zone === 'lang') {
-      if (act === 'enter') setLang((lIdx + 1) % LANGS.length);
-      else if (act === 'right') { if (lIdx < LANGS.length - 1) setLang(lIdx + 1); else zone = 'sort'; }
+    } else if (zone === 'bar') {
+      if (act === 'enter') pick();
+      else if (act === 'right') barIdx = Math.min(bar.length - 1, barIdx + 1);
+      else if (act === 'left') { if (barIdx === 0) zone = 'rail'; else barIdx--; }
       else if (act === 'down') zone = 'chips';
-      else if (act === 'left') { if (lIdx === 0) zone = 'rail'; else setLang(lIdx - 1); }
-      else if (act === 'back') return false;
-    } else if (zone === 'sort') {
-      var si = segIdx;
-      if (act === 'enter') setSort((si + 1) % C.sorts.length);
-      else if (act === 'right') { if (si < C.sorts.length - 1) setSort(si + 1); }
-      else if (act === 'down') zone = 'chips';
-      else if (act === 'left') { if (si === 0) zone = 'lang'; else setSort(si - 1); }
       else if (act === 'back') return false;
     } else if (zone === 'chips') {
       if (moving) return act === 'enter' && okHold.held() ? true : moveKey(act);
@@ -304,10 +358,10 @@ KP.screens.catalog = function (arg) {
       else if (act === 'right') { chipIdx = Math.min(cats.length - 1, chipIdx + 1); browseCat(); }
       else if (act === 'down' && items.length && chipIdx === catIdx) zone = 'grid';
       else if (act === 'down') { openCat(chipIdx).then(function () { if (items.length) { zone = 'grid'; paint(); } }); }
-      else if (act === 'up') zone = 'sort';
+      else if (act === 'up') zone = 'bar';
       else if (act === 'back') return false;
     } else {
-      var col = idx % COLS;
+      var before = idx, col = idx % COLS;
       if (act === 'left') { if (col === 0) zone = 'rail'; else idx--; }
       else if (act === 'right') { if (col < COLS - 1 && idx + 1 < items.length) idx++; }
       else if (act === 'up') { if (idx < COLS) zone = 'chips'; else idx -= COLS; }
@@ -316,20 +370,27 @@ KP.screens.catalog = function (arg) {
       else if (act === 'chUp' || act === 'chDown') idx = Math.max(0, Math.min(items.length - 1, idx + (act === 'chDown' ? 3 : -3) * COLS));
       else if (act === 'enter') { if (items[idx]) posterHold.press(); return true; }
       else if (act === 'back') { if (idx > 0) { idx = 0; } else return false; }
-      if (zone === 'grid') peek();
+      if (zone === 'grid') {
+        if (before !== idx) {
+          clearTimeout(infoTimer);
+          scroll.draw(paintPoster);
+        }
+        return true;
+      }
     }
     paint();
     return true;
   }
 
   return {
-    el: el,
+    el: el, scroll: scroll,
     enter: function () {
       stopClock = A.clock(el);
       KP.db.getCats(type).then(function (list) {
         // Every entry re-reads the hidden categories (Réglages may have changed them) and keeps the open one if shown.
-        var was = cats[catIdx] && cats[catIdx].id, keep = -1;
-        cats = C.orderCats(type, C.without(list || [], C.hiddenCats(type)));
+        if (!el.isConnected) return;
+        var was = loadedCat, keep = -1;
+        cats = C.orderCats(type, C.without(KP.genres.withManga(type, list || []), C.hiddenCats(type)));
         renderChips();
         cats.forEach(function (c, i) { if (was != null && c.id === was) keep = i; });
         if (keep >= 0) {
@@ -342,13 +403,28 @@ KP.screens.catalog = function (arg) {
           paint();
           return;
         }
-        // The first category, in the owner's order (long OK on a chip moves them).
-        chipIdx = 0;
+        // A fresh screen gets only identifiers, looked up in the allowed categories and filtered grid.
+        chipIdx = Math.max(0, cats.findIndex(function (c) { return c.id === place.cat; }));
         if (!cats.length) { zone = 'chips'; raw = []; arrange(); noneText(); paint(); return; }
-        return openCat(0);
+        if (chipIdx) scroll.snap();
+        return openCat(chipIdx, cats[chipIdx].id === place.cat ? place.id : null);
       });
     },
-    leave: function () { if (stopClock) stopClock(); clearTimeout(infoTimer); clearTimeout(catTimer); moving = false; if (menu) { menu.close(); menu = null; } },
+    leave: function () {
+      if (loadedCat != null) {
+        place.cat = loadedCat;
+        place.id = items[idx] && items[idx].id;
+      }
+      catGen++;
+      // Rejoin a pending genre lookup or a choice just made on return, without sorting or rendering a detached screen.
+      if (searching || sortTimer) loadedCat = null;
+      clearTimeout(sortTimer);
+      sortTimer = null;
+      clearTimeout(prefetch); C.cancelArt(art); gen++;
+      if (stopClock) stopClock();
+      clearTimeout(infoTimer); clearTimeout(catTimer); moving = false;
+      if (menu) { menu.close(); menu = null; }
+    },
     key: key,
     release: function (act) { if (act === 'enter') { okHold.release(); posterHold.release(); } }
   };

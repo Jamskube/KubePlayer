@@ -42,7 +42,7 @@ KP.backup = (function () {
   // Types from the contract table (docs/sprints/orchestration-parity.md) plus the settings that predate it.
   // A value of another type, or a key not listed, is not restored.
   var SETTING_TYPES = {
-    autoNext: 'boolean', audioLang: 'string', clockOSD: 'boolean', reconnect: 'boolean', skipIntro: 'string',
+    autoNext: 'boolean', hideSpoilers: 'boolean', audioLang: 'string', clockOSD: 'boolean', reconnect: 'boolean', skipIntro: 'string',
     subStyle: 'object', audioBoost: 'boolean', epgOffsetMin: 'number', hiddenCats: 'object', startLast: 'string',
     tmdbKey: 'string', omdbKey: 'string',
     fit: 'string', home: 'object', rotate: 'boolean', showAdult: 'boolean', langs: 'array', countries: 'array', lastLive: 'number string', liveCat: 'number string',

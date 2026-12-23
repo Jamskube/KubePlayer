@@ -8,11 +8,12 @@
 .rp-t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp-state{flex-shrink:0;display:flex;align-items:center;color:#9a9ca8}
 .rp-state svg{width:26px;height:26px}
-.rp-st{font-size:20px}
+.rp-st{font-size:24px}
 .rp-row.k-live{color:#fff;background:rgba(255,255,255,.10)}
-.rp-row.k-none{color:#6b6d78}
+.rp-row.k-none{color:#9a9ca8}
 .rp-row.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:0 0 0 1px rgba(255,255,255,.7),0 12px 28px rgba(0,0,0,.5)}
 .rp-row.focus .rp-time,.rp-row.focus .rp-state{color:#3a3c46}
+.rp-row.focus .kp-live{color:#c9302c}
 .rp-none{position:absolute;top:24px;left:12px;font-size:26px}
 .rp-info{position:absolute;top:244px;left:1140px;width:640px;display:flex;flex-direction:column}
 .rp-when{font-size:24px;line-height:32px;font-variant-numeric:tabular-nums}
@@ -20,4 +21,4 @@
 .rp-title{margin-top:10px;font-size:44px;line-height:56px;font-weight:400;letter-spacing:-.02em;color:#f6f6fa;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 .rp-desc{margin-top:16px;font-size:24px;line-height:34px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:9;overflow:hidden}
 .rp-act{display:block;margin-top:24px;font-size:24px;line-height:32px;font-weight:600;color:#f1f1f6}
-.rp-tip{position:absolute;top:1030px;left:192px;font-size:22px;line-height:28px}
+.rp-tip{position:absolute;top:1030px;left:192px;font-size:24px;line-height:32px}

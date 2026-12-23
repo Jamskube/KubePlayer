@@ -47,16 +47,13 @@ KP.screens.login = function (arg) {
   }
 
   function connect() {
+    if (worker) return;
     var acc = { server: inputs[0].value.trim(), user: inputs[1].value.trim(), pass: inputs[2].value };
     if (!acc.server || !acc.user) { err.textContent = 'Renseignez l’adresse du serveur et le nom d’utilisateur.'; return; }
     err.textContent = 'Connexion…';
     submit.disabled = true;
-    if (worker) worker.terminate();
-    worker = new Worker('js/sync-worker.js');
-    worker.onmessage = function (e) {
-      var m = e.data || {};
-      if (m.type === 'progress') return;
-      worker.terminate();
+    worker = A.panelJob({ account: { server: acc.server, user: acc.user, pass: acc.pass }, ask: 'langs' }, function (m) {
+      if (m.type === 'progress') { if (m.local) err.textContent = m.label + ' · ' + m.wait + ' s'; return; }
       worker = null;
       submit.disabled = false;
       if (m.type !== 'langs') { err.textContent = m.message || 'Connexion impossible.'; return; }
@@ -65,9 +62,7 @@ KP.screens.login = function (arg) {
       remember(acc);
       err.textContent = '';
       A.push('langs', { rows: m.langs });
-    };
-    worker.onerror = function () { submit.disabled = false; err.textContent = 'Erreur inattendue.'; };
-    worker.postMessage({ account: { server: acc.server, user: acc.user, pass: acc.pass }, ask: 'langs' });
+    });
   }
 
   return {

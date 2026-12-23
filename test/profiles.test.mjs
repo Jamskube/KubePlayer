@@ -342,3 +342,20 @@ test('restoring a backup made before profiles replaces profile 1 only', async ()
   assert.deepEqual(plain(KP.app.load('p2.watched', true)), { 'vod:2': 1 });
   assert.equal(P.list().length, 2, 'the profiles stay');
 });
+
+test('latest episode notifications are isolated per profile and cannot recreate a removed favourite', async () => {
+  const { KP } = ctx({});
+  const f = { id: 44, type: 'series', name: 'Exemple' };
+  const status = { season: 2, number: 7, notice: 'S2 · É7' };
+  await KP.db.favs.toggle(f);
+  await KP.db.favs.seriesStatus(44, status);
+  KP.profiles.create('Second');
+  KP.profiles.activate(2);
+  await KP.db.favs.toggle(f);
+  assert.equal((await KP.db.favs.list('series'))[0].status, undefined);
+  KP.profiles.activate(1);
+  assert.deepEqual(plain((await KP.db.favs.list('series'))[0].status), status);
+  await KP.db.favs.toggle(f);
+  await KP.db.favs.seriesStatus(44, status);
+  assert.equal(await KP.db.favs.has('series', 44), false);
+});

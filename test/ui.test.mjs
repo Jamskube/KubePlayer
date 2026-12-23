@@ -4,6 +4,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { load, plain } from './load.mjs';
 
+test('playback wait messages shimmer only while busy, with one accessible title and an escaped subtitle', () => {
+  const { ui } = load(['app.js', 'ui.js'], {document: {addEventListener() {}}});
+  assert.equal(ui.waitMessage('A & B', '<test>'),
+    '<span class="wait-t kp-shim">A &amp; B<span class="kp-shim-w" aria-hidden="true">' +
+    '<span class="kp-shim-h">A &amp; B</span></span></span><span class="wait-s">&lt;test&gt;</span>');
+  assert.equal(ui.waitMessage('Hors réseau', '', true), '<span class="wait-t">Hors réseau</span>');
+});
+
 function fakeEl() {
   const cls = new Set();
   return {
@@ -139,22 +147,65 @@ test('hold: release before the end cancels; cancel() stops the fill but keeps th
 });
 
 // app.js started on fakes: keydown/keyup listeners captured, one test screen on the stack.
-function startApp() {
+function startApp(extra = {}, store = {}) {
   const on = {}, root = { innerHTML: '', appendChild() {} }, toast = fakeEl();
-  const store = {}, body = fakeEl();
-  const KP = load(['xtream.js', 'keys.js', 'app.js', 'ui.js'], {
+  const body = fakeEl();
+  const doc = {
+    activeElement: null, body,
+    addEventListener: (type, fn) => { on[type] = fn; },
+    getElementById: (id) => (id === 'app' ? root : toast)
+  };
+  const KP = load(['xtream.js', 'keys.js', 'scroll.js', 'app.js', 'ui.js'], {
+    requestAnimationFrame: fn => setTimeout(fn, 16), cancelAnimationFrame: id => clearTimeout(id),
     KP: { player: { setFit() {} }, db: { getMeta: () => new Promise(() => {}) } },
-    document: {
-      activeElement: null, body,
-      addEventListener: (type, fn) => { on[type] = fn; },
-      getElementById: (id) => (id === 'app' ? root : toast)
-    },
-    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } }
+    document: doc,
+    localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+    addEventListener: (type, fn) => { on[type] = fn; }, ...extra
   });
   KP.app.start();
+  KP.testDoc = doc;
+  KP.on = on;
   const press = (type, keyCode) => on[type]({ keyCode, preventDefault() {} });
   return { KP, toast, body, down: (c) => press('keydown', c), up: (c) => press('keyup', c) };
 }
+
+test('app: the screen is told that OK is held, even by a remote that never says so', () => {
+  const { KP, down, up } = startApp(), seen = [];
+  KP.app.focus = () => {};
+  KP.screens = { t: () => ({ el: fakeEl(), key: (act, e, again) => { seen.push(!!again); return true; } }) };
+  KP.app.push('t');
+  down(13); down(13); down(13); up(13); down(13);
+  assert.deepEqual(seen, [false, true, true, false]);
+});
+
+test('app: the network or the app back on screen ends the rest of a dead link', async () => {
+  for (const back of ['online', 'visibilitychange']) {
+    const { KP } = startApp({ fetch: async () => { throw new TypeError('Failed to fetch'); } }, { 'kp.account': JSON.stringify({ server: 'http://example.invalid', user: 'u', pass: 'p' }) });
+    Object.assign(KP.player, { suspend() {}, restore() {} });
+    for (let i = 0; i < 3; i++) await assert.rejects(KP.app.api('get_vod_info'));
+    assert.ok(KP.app.serverStats().rest > 0);
+    KP.on[back]();
+    assert.equal(KP.app.serverStats().rest, 0, back);
+  }
+});
+
+test('app: OK held answers one question, not the one that comes back in its place', () => {
+  const { KP, body, down, up } = startApp();
+  const box = () => ({ ...fakeEl(), querySelector: () => null, querySelectorAll: () => [] });
+  Object.assign(body, { appendChild() {}, removeChild() {} });
+  KP.testDoc.createElement = box;
+  KP.app.focus = () => {};
+  KP.screens = { t: () => ({ el: fakeEl(), key: () => true }) };
+  KP.app.push('t');
+  let answers = 0;
+  const again = () => KP.app.ask('Lecture interrompue', '', ['Réessayer', 'Retour'], () => { answers++; again(); });
+  again();
+  for (let i = 0; i < 20; i++) down(13);
+  assert.equal(answers, 1);
+  up(13);
+  down(13);
+  assert.equal(answers, 2, 'a new press answers');
+});
 
 test('app: OK repeats of a hold never reach the screen, the keyup lets the next OK through', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -220,4 +271,26 @@ test('app: toast escapes message and title, shows longer for longer text', (t) =
   assert.ok(toast.classList.has('on') && body.classList.has('toasting'), 'the clock steps aside while shown');
   t.mock.timers.tick(1);
   assert.ok(!toast.classList.has('on') && !body.classList.has('toasting'));
+});
+
+test('app: OK selects the last index before a scheduled frame, leaving cancels a held arrow', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { KP, down, up } = startApp();
+  const el = fakeEl(), scroll = KP.scroll.create(el), log = [];
+  let i = 0;
+  KP.screens.a = () => ({ el, scroll, key(act) {
+    if (act === 'down') { i++; scroll.draw(() => log.push('draw ' + i)); }
+    if (act === 'enter') log.push('OK ' + i);
+  } });
+  KP.screens.b = () => ({ el: fakeEl(), key() {} });
+  KP.app.show('a');
+  down(40); down(40); down(40);
+  down(13); up(13); up(40);
+  assert.deepEqual(log, ['draw 1', 'draw 3', 'OK 3']);
+  down(40); down(40);
+  KP.app.push('b');
+  up(40);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(log, ['draw 1', 'draw 3', 'OK 3', 'draw 4']);
+  assert.ok(!scroll.held());
 });

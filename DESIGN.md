@@ -113,7 +113,7 @@ components:
 
 KubePlayer est une salle de cinéma presque noire. La seule lumière vient de l'écran, c'est-à-dire des affiches, des fonds et de la vidéo, et de ce que la télécommande désigne. Au repos, tout ce qui appartient à l'interface est feutré : surfaces à peine plus claires que le noir, texte gris clair, aucune couleur décorative. Au focus, l'élément s'allume : il devient blanc, grandit un peu et se détache par une ombre profonde. Le spectateur, à 3 m, sait toujours où il est parce qu'une seule chose brille.
 
-La mise en page est fixe, en 1920×1080, pensée pour un écran de salon et jamais pour une fenêtre redimensionnable. Le contenu s'aligne sur un bord gauche à 192 px ; la zone sûre est de 40 px ; le lecteur s'étend jusqu'à 96 px des bords. L'image d'un titre occupe toute la largeur et se fond dans le noir par des voiles, sans bord visible. La densité reste basse : une rangée d'affiches, une ligne de chaînes, un panneau à la fois.
+La mise en page est fixe, en 1920×1080, pensée pour un écran de salon et jamais pour une fenêtre redimensionnable. Le contenu s'aligne sur un bord gauche à 192 px ; la zone sûre est de 40 px ; le lecteur s'étend jusqu'à 96 px des bords. L'image d'un titre se fond dans le noir de tous les côtés, sans bord visible, et ses couleurs éclairent tout l'écran. La densité reste basse : une rangée d'affiches, une ligne de chaînes, un panneau à la fois.
 
 Le système refuse ce que `PRODUCT.md` nomme : les lecteurs IPTV classiques (tuiles colorées, menus chargés, logos partout, look des années 2015), les box opérateur (grilles denses, bandeaux bleus, typographie petite et serrée) et les tableaux de bord (chiffres, compteurs et statistiques mis en avant).
 
@@ -153,7 +153,7 @@ Une palette retenue à l'extrême : des noirs, une gamme de blancs gris, et une 
 ### Named Rules
 **The Single Light Rule.** L'accent bleu ne sert qu'à la progression, sur moins de 2 % de l'écran. Sa rareté est le système : s'il apparaît sur un bouton, c'est une erreur.
 
-**The Images Bring the Color Rule.** Aucune surface de l'interface n'est teintée. Les halos d'ambiance (bleu `rgba(150,170,230,.16)`, ambre `rgba(200,150,120,.1)`) sont des lumières diffuses derrière le contenu, jamais des aplats.
+**The Images Bring the Color Rule.** Aucune surface de l'interface n'est teintée. Les halos d'ambiance (bleu `rgba(150,170,230,.16)`, ambre `rgba(200,150,120,.1)`) sont des lumières diffuses derrière le contenu, jamais des aplats. La lumière de l'écran vient de l'image du titre, réduite à quelques points flous et étirée derrière le contenu ; elle est plafonnée (`#969696`). Ce plafond ne couvre ni l'image nette ni les rangées soulevées : elles ont leurs voiles (`.shade-l`, `.shade-b`, `.backdrop::after`). Vérifier tout changement en mesurant les pixels derrière chaque texte avec des images toutes blanches : 4,5:1 au moins.
 
 ## 3. Typography
 
@@ -183,7 +183,7 @@ Le système est sombre et plat au repos, et il s'élève par la lumière. Les su
 - **Élévation de focus** (`box-shadow: 0 0 0 1px rgba(255,255,255,.65), 0 18px 40px rgba(0,0,0,.5), 0 0 56px rgba(255,255,255,.16)`) : un bouton, une ligne ou une puce focalisés. Le halo blanc à 16 % est la lumière du projecteur.
 - **Liseré d'image** (`box-shadow: 0 0 0 4px #f4f4f8, 0 28px 56px rgba(0,0,0,.6)`) : une affiche ou une vignette d'épisode focalisée.
 - **Verre** (`backdrop-filter: blur(28px) saturate(180%)` sur `rgba(24,26,33,.5)`, reflet `inset 0 1px 0 rgba(255,255,255,.3)`, ombre `0 30px 70px rgba(0,0,0,.55)`) : carte de connexion, rail, horloge.
-- **Panneau opaque** (fond `rgba(20,21,27,.94)`, ombre `0 30px 80px rgba(0,0,0,.6)`) : le panneau d'options du lecteur, posé au-dessus de la vidéo sans flou.
+- **Panneau opaque** (fond `rgba(38,39,46,.985)` : à 94 %, les textes placés derrière se lisaient au travers ; même règle pour le rail ouvert, ombre `0 30px 80px rgba(0,0,0,.6)`) : le panneau d'options du lecteur, posé au-dessus de la vidéo sans flou.
 
 ### Named Rules
 **The Lit by Focus Rule.** Une surface au repos n'a pas d'ombre portée. L'ombre profonde et le halo arrivent avec le focus et repartent avec lui.
@@ -205,7 +205,8 @@ Feutrés au repos, éclatants au focus.
 - **État :** sélectionnée, aplat à 16 % et texte blanc ; focalisée, fond blanc projecteur, encre de focus et échelle 1,05.
 
 ### Cards / Containers
-- **Affiches :** format 2:3, 209×314 px dans les catalogues (rayon 16 px) et 150×225 px sur l'accueil (rayon 14 px). Liseré intérieur d'un pixel à 6 %. Au focus : échelle 1,06 à 1,08 et liseré d'image.
+- **Affiches :** format 2:3, 209×314 px dans les catalogues (rayon 16 px) et 184×276 px dans les rangées (rayon 16 px). Liseré intérieur d'un pixel à 6 %. Au focus : échelle 1,06 à 1,08 et liseré d'image.
+- **Reprendre :** 16:9, 405×228 px, rayon 18 px, image paysage du titre avec son nom, le temps restant et la progression posés sur un dégradé. Échelle 1,04 au focus.
 - **Vignettes d'épisode :** 16:9, 400×225 px, rayon 20 px, échelle 1,05 au focus. Le résumé n'apparaît que sous l'épisode focalisé.
 - **Progression :** piste de 4 px en blanc à 18 %, remplissage en bleu de projection, à l'intérieur de la carte.
 - **Remplaçant :** ardoise d'affiche en dégradé radial, avec le titre dessus.
@@ -226,7 +227,7 @@ Feutrés au repos, éclatants au focus.
 - **Panneau d'options :** panneau opaque de 640×1000 px à droite (rayon 36 px), lignes de 80 px. Le choix courant est marqué d'un point plein.
 
 ### La une (composant signature)
-L'image du titre occupe tout l'écran sous un voile et une vignette. Le titre en Display, une ligne de métadonnées, trois lignes de résumé, puis Regarder (focalisé), Détails et favori. La une change toutes les 8 s par un fondu d'opacité de 400 ms.
+L'image du titre occupe tout l'écran sous un voile, et sa lumière descend jusqu'aux rangées. Le titre porte son vrai logo quand TMDB en a un clair en français (ou en anglais si le titre est le même) ; sinon il est en Display. Une ligne de métadonnées, trois lignes de résumé, puis Regarder (focalisé), Détails et favori. La une change toutes les 8 s par un fondu d'opacité de 400 ms, et ses lignes montent en place l'une après l'autre (18 px, 420 ms, 60 ms d'écart). « Reprendre » passe en premier ; quand le focus descend aux derniers arrivés, ils prennent sa place.
 
 ## 6. Do's and Don'ts
 

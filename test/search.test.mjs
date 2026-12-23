@@ -38,3 +38,12 @@ test('find: under 2 chars returns nothing, limit applies, duplicates collapse', 
   assert.equal(S.find(big, 'chaine').length, 50);
   assert.equal(S.find(big, 'chaine', 500).length, 150);
 });
+
+test('abbreviated words and spaced initials stay in order after full matches', () => {
+  const idx = S.buildIndex([{ id: 1, name: 'Le Seigneur des anneaux' }, { id: 2, name: 'Se An' },
+    { id: 3, name: 'Anneaux secrets' }, { id: 4, name: 'Secret ange' }], 'c');
+  assert.deepEqual(plain(S.find(idx, 'sé an')), [2, 1, 4]);
+  assert.deepEqual(plain(S.find(idx, 'l s a')), [1]);
+  assert.deepEqual(plain(S.find(idx, 'se an', 2)), [2, 1]);
+  assert.deepEqual(plain(S.find(idx, 'se se')), []);
+});

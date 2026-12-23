@@ -115,6 +115,20 @@ test('sync keeps the TMDB id on items and in the search index, only when the pan
   assert.deepEqual(ix, [['f', 1, 'x', 5], ['g', 2, 'x']]);
 });
 
+test('anime enrichment keeps at most four TMDB requests in flight', async () => {
+  let active=0, peak=0;
+  const KP = load(['tmdb.js'], {fetch:async url=>{
+    assert.ok(url.includes('with_genres=16&with_original_language=ja'));
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setImmediate(resolve));
+    active--;
+    return {ok:true,json:async()=>({results:[]})};
+  }});
+  KP.app={settings:()=>({tmdbKey:'test'})};
+  await KP.tmdb.byGenre('tv','with_genres=16&with_original_language=ja',7,4);
+  assert.equal(peak,4);
+});
+
 test('byGenre: the most voted and the most popular pages of a discover query, each id once; a failed page rejects', async () => {
   const { KP, asked } = withAnswers({
     'sort_by=vote_count.desc&page=1': { results: [{ id: 1 }, { id: 2 }] }, 'sort_by=vote_count.desc&page=2': { results: [{ id: 3 }] },
@@ -124,6 +138,22 @@ test('byGenre: the most voted and the most popular pages of a discover query, ea
   assert.equal(asked.length, 4);
   assert.ok(asked.every((u) => u.includes('/discover/tv?api_key=k&include_adult=false&with_genres=18&sort_by=')));
   await assert.rejects(KP.tmdb.byGenre('movie', 'with_genres=18', 3), /TMDB 404/);
+});
+
+test('logo: French first, never an SVG; the English one only under the same English title', async () => {
+  const logo = (l, p, v) => ({ iso_639_1: l, file_path: p, vote_average: v });
+  const { KP, asked } = withAnswers({
+    '/movie/1/images': { logos: [logo('en', '/en.png', 9), logo('fr', '/fr.svg', 8), logo('fr', '/fr1.png', 1), logo('fr', '/fr2.png', 5)] },
+    '/movie/2/images': { logos: [logo('en', '/dune.png', 5)] }, '/movie/2?': { title: 'Dune' },
+    '/movie/3/images': { logos: [logo('en', '/godfather.png', 5)] }, '/movie/3?': { title: 'The Godfather' },
+    '/tv/4/images': { logos: [logo('fr', '/x.svg', 5)] }
+  });
+  KP.search = { normalize: (s) => s.toLowerCase() };
+  assert.equal(await KP.tmdb.logo('vod', 1, 'Un'), 'https://image.tmdb.org/t/p/w500/fr2.png');
+  assert.equal(asked.length, 1, 'no second question when a French logo exists');
+  assert.equal(await KP.tmdb.logo('vod', 2, 'DUNE'), 'https://image.tmdb.org/t/p/w500/dune.png');
+  assert.equal(await KP.tmdb.logo('vod', 3, 'Le Parrain'), '');
+  assert.equal(await KP.tmdb.logo('series', 4, 'Quatre'), '');
 });
 
 test('backdrop: the address of a title\'s backdrop at w1280, asked once; none gives an empty address; a failure is asked again', async () => {

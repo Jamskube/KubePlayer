@@ -3,7 +3,7 @@
 // newest first, one card per work even when the panel has it in several versions.
 KP.screens.actor = function (who) {
   'use strict';
-  var A = KP.app, esc = A.esc, CARD_W = 172;
+  var A = KP.app, esc = A.esc, CARD_W = 208;
   var el = document.createElement('div');
   el.className = 'scr actor';
   el.innerHTML =
@@ -53,7 +53,7 @@ KP.screens.actor = function (who) {
   function paint() {
     A.focus(cards, idx);
     mq(cards[idx] ? cards[idx].querySelector('.kp-marquee') : null);
-    var shift = Math.max(0, Math.min(idx - 5, works.length - 10)) * CARD_W;
+    var shift = Math.max(0, Math.min(idx - 4, works.length - 8)) * CARD_W;
     strip.style.transform = 'translateX(' + -shift + 'px)';
   }
 

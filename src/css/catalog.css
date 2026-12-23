@@ -5,9 +5,9 @@
 .tick svg{stroke-width:2.6}
 /* Poster badges: rating top right (catlib.rateChip, gold star), "Vu" tick top left, language bottom right
    (catlib.langChip). */
-.pscore{position:absolute;right:8px;top:8px;height:30px;box-sizing:border-box;padding:0 8px;border-radius:9px;display:flex;align-items:center;font-size:20px;font-weight:600;color:#f1f1f6;background:rgba(13,14,18,.74);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
-.pscore::before{content:'\2605';margin-right:4px;font-size:16px;color:#f5c518}
-.lchip{position:absolute;right:8px;bottom:8px;height:30px;box-sizing:border-box;padding:0 9px;border-radius:9px;display:flex;align-items:center;font-size:20px;font-weight:600;letter-spacing:.02em;color:#f1f1f6;background:rgba(13,14,18,.74);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.pscore{position:absolute;right:8px;top:8px;height:34px;box-sizing:border-box;padding:0 8px;border-radius:10px;display:flex;align-items:center;font-size:24px;font-weight:600;color:#f1f1f6;background:rgba(13,14,18,.62)}
+.pscore::before{content:'\2605';margin-right:4px;font-size:18px;color:#f5c518}
+.lchip{position:absolute;right:8px;bottom:8px;height:34px;box-sizing:border-box;padding:0 9px;border-radius:10px;display:flex;align-items:center;font-size:24px;font-weight:600;letter-spacing:.02em;color:#f1f1f6;background:rgba(13,14,18,.62)}
 .ep .tick{top:14px;left:auto;right:14px}
 
 /* Fiche: age rating and "Vu" badges in the meta line, the active state of an icon toggle, the focused button's name. */
@@ -20,27 +20,32 @@
 /* The blocks that slide when a page moves between its zones keep their own layer (here, .home blocks below and
    the fiche ones in app.css): promoted only for the move, they were redrawn as it started and again as it ended. */
 .below,.more{position:absolute;top:1100px;left:168px;width:1752px;transition:transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
-.below .castrow,.more .castrow{position:relative;top:0;left:0;height:400px;transform:none}
-.more{top:1080px}
+.below .castrow,.more .castrow{position:relative;top:0;left:0;height:436px;transform:none}
+/* home.js moreTop() copies these two. */
+.more{top:996px}
+.resume-first .more{top:1308px}
 /* A film's first row peeks above the bottom edge, so the fiche shows there is more below. */
 .film .below{top:904px}
-.more .castrow{height:360px}
-.home .latest,.home .resume{transition:transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
+.home .latest{transition:transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
 .home .hero{transition:opacity .4s cubic-bezier(.2,0,0,1),transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
+.home .resume{will-change:transform,opacity}
 .slot.chl .poster{width:224px;height:126px;border-radius:16px;background:#1b1d24}
 /* The card's own colour behind the logo hides the name under it (as .logo in Direct); a logo that fails is removed
    (app.js), and the name shows. */
 .slot.chl .poster img{object-fit:contain;padding:14px;box-sizing:border-box;background:#1b1d24}
-.slot.chl .pn{width:224px}
+.slot.chl .pt{bottom:14px}
+.slot.chl .pn,.slot.chl .pr{width:224px}
 .prow .slot{gap:6px}
-.prow .strip{padding-left:12px}
 
 /* Grid: sort chip and the current letter, top right next to the clock. */
 .sortbar{position:absolute;top:40px;right:200px;height:56px;display:flex;align-items:center;gap:20px}
 .az{display:flex;align-items:center;gap:14px;font-size:24px;line-height:32px}
 .az b{min-width:56px;height:56px;border-radius:28px;display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:500;color:#f6f6fa;background:rgba(255,255,255,.12)}
 
-/* Série: the Info hint at the end of the seasons line. */
+/* Série: keep the original flex layout for the skeleton, then recycle episode cards on the moving row. */
+.serie .eprow.windowed{position:relative}
+.serie .eprow.windowed .ep{position:absolute;top:16px}
+.serie .ep-position{margin-left:12px;min-width:122px;font-size:24px;line-height:32px;font-variant-numeric:tabular-nums;white-space:nowrap;flex-shrink:0}
 .shint{margin-left:12px;font-size:24px;line-height:32px;white-space:nowrap}
 
 /* Info menu (catalog-rows.js KP.catmenu). */
@@ -51,9 +56,10 @@
 
 /* Liquid Glass (docs/sprints/orchestration-glass.md, row catalog). */
 /* Sort as a segmented control, as tall as the clock beside it. */
-.sortseg{padding:4px;border-radius:28px}
+/* Its own dark base: on a bright picture the choices could not be read. */
+.sortseg{padding:4px;border-radius:28px;background:rgba(22,23,28,.8)}
 .sortseg .kp-seg-thumb{height:48px;border-radius:24px}
-.sortseg .kp-seg-item{height:48px;padding:0 22px}
+.sortseg .kp-seg-item{height:48px;padding:0 22px;border-radius:24px}
 /* A poster waiting for its image: grey sweep, no title over it; the sweep, not the brighter focus sheen. */
 .poster.kp-skel .pt{visibility:hidden}
 .poster.kp-skel::after{background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.12),rgba(255,255,255,0))}
@@ -69,21 +75,19 @@
 .discover .why{margin-top:10px;font-size:26px;line-height:34px;font-weight:500;color:#e8e9ef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .drows{position:absolute;top:448px;left:168px;width:1752px;height:632px;overflow:hidden}
 .dstack{transition:transform .3s cubic-bezier(.2,0,0,1);will-change:transform}
-.dstack .castrow{position:relative;top:0;left:0;height:360px}
+.dstack .castrow{position:relative;top:0;left:0;height:436px}
 .drows .kp-skel::after{animation:none}
 /* Centred right of the rail, like the empty grid (.catalog .none), and on the screen's height. */
 .discover .none{top:416px;left:688px}
 .scrolled>.more .kp-skel::after,.scrolled>.below .kp-skel::after{animation:kp-sweep 1.6s ease-in-out 3}
 /* The card name scrolls (KP.ui.marquee): an overflowing line starts at the left, as a marquee needs. */
 .pn.kp-marquee.run{text-align:left}
-/* Fiche ambient tint from the poster (catalog-rows.js KP.glassCat.tint): fades in once sampled. */
-.tint{opacity:0;transition:opacity .6s var(--ease);pointer-events:none}
-.tint.on{opacity:1}
 /* Ratings (IMDb, Rotten Tomatoes, Metacritic, TMDB): small glass chips; no blur, rims only. */
-.rchip{display:inline-flex;align-items:center;gap:8px;height:36px;box-sizing:border-box;padding:0 14px;border-radius:18px;font-size:22px;line-height:28px;font-weight:600;color:#f6f6fa;white-space:nowrap;
+.rchip{display:inline-flex;align-items:center;gap:8px;height:36px;box-sizing:border-box;padding:0 14px;border-radius:18px;font-size:24px;line-height:28px;font-weight:600;color:#f6f6fa;white-space:nowrap;
   background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.04) 100%),rgba(28,29,36,.55);box-shadow:inset 0 1px .5px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.08),0 6px 16px rgba(0,0,0,.3)}
 .rchip span{font-weight:500;color:#a4a6b2}
 .meta span svg{vertical-align:-2px}
+.peek .meta svg,.serie .meta svg{margin-right:6px}
 /* Top edge: shown while the page scrolls (home rows, lifted fiche, search results), under the clock. */
 .scr>.kp-edge{opacity:0;transition:opacity var(--t-mid) var(--ease)}
 .scrolled>.kp-edge{opacity:1}

@@ -8,7 +8,7 @@
   box-shadow:inset 0 1px .5px rgba(255,255,255,.55),inset 0 -1px 1.5px -.5px rgba(255,255,255,.28),inset 0 8px 12px -8px rgba(255,255,255,.22),inset 0 -8px 12px -8px rgba(255,255,255,.14),inset 0 0 0 1px rgba(255,255,255,.07),0 0 0 .5px rgba(0,0,0,.55),0 18px 48px rgba(0,0,0,.45)}
 .glass-video{background:linear-gradient(180deg,rgba(255,255,255,.12) 0%,rgba(255,255,255,.04) 100%),rgba(16,17,22,.55);
   box-shadow:inset 0 1px .5px rgba(255,255,255,.5),inset 0 -1px 1.5px -.5px rgba(255,255,255,.22),inset 0 8px 12px -8px rgba(255,255,255,.18),inset 0 0 0 1px rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.35)}
-.glass-menu{background:linear-gradient(180deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,.02) 100%),rgba(38,39,46,.94);
+.glass-menu{background:linear-gradient(180deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,.02) 100%),rgba(38,39,46,.985);
   box-shadow:inset 0 1px .5px rgba(255,255,255,.45),inset 0 8px 16px -8px rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.10),0 0 0 .5px rgba(0,0,0,.8),0 24px 80px rgba(0,0,0,.55)}
 
 /* Screen enter (app.js mount); the screen left by Back is dropped at once. */
@@ -33,7 +33,7 @@ body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast
 .kp-note-tx{flex:1;min-width:0}
 .kp-note-tl{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:26px;line-height:34px;font-weight:700;color:#f6f6fa}
 .kp-note-tl b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.kp-note-tl span{flex:none;font-size:22px;font-weight:400;color:#a4a6b2}
+.kp-note-tl span{flex:none;font-size:24px;font-weight:400;color:#a4a6b2}
 .kp-note-ms{font-size:26px;line-height:34px;color:#e6e6ec;overflow:hidden;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical}
 .kp-note-tl+.kp-note-ms{color:#c4c6d0}
 
@@ -49,7 +49,8 @@ body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast
 .kp-switch.on::before{opacity:1}
 .kp-switch.on::after{transform:translateX(27px)}
 
-/* Segmented: equal columns from the grid; KP.ui.seg(el, i) gives the thumb 1/n of the width and translates it. */
+/* Segmented: only the focus is white (DESIGN.md, « une seule chose brille »); at rest the choice is a lighter grey.
+   Equal columns from the grid; KP.ui.seg(el, i) gives the thumb 1/n of the width and translates it. */
 /* Graduated slider (sys-controls sliderHtml): track, blue fill to the thumb, a dot per step, white thumb. */
 .kp-steps{position:relative;display:block;flex-shrink:0;width:440px;height:44px;padding:0;border:0;border-radius:22px;overflow:visible;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
 .kp-steps.focus{box-shadow:0 0 0 3px #f4f4f8,0 16px 36px rgba(0,0,0,.5)}
@@ -63,10 +64,11 @@ body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast
 .row .kp-steps b{width:44px;height:44px;margin-left:-22px;border-radius:22px}
 .row.focus .kp-steps{background:rgba(13,14,18,.14)}
 .kp-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex-shrink:0;padding:4px;border-radius:36px;background:rgba(255,255,255,.10);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
-.kp-seg.focus{box-shadow:0 0 0 3px #f4f4f8,0 16px 36px rgba(0,0,0,.5)}
-.kp-seg-thumb{position:absolute;top:4px;left:4px;height:64px;border-radius:32px;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.3);transition:transform var(--t-mid) var(--spring)}
+.kp-seg-thumb{position:absolute;top:4px;left:4px;height:64px;border-radius:32px;background:rgba(255,255,255,.2);box-shadow:inset 0 1px .5px rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.1);transition:transform var(--t-mid) var(--spring)}
 .kp-seg-item{position:relative;height:64px;box-sizing:border-box;padding:0 28px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;color:#c4c6d0;white-space:nowrap}
-.kp-seg-item.on{color:#0d0e12}
+.kp-seg-item.on{color:#fff}
+/* The item ◀ ▶ reached is white, as any focus; the grey thumb stays on the saved value until OK. */
+.kp-seg-item.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.7),0 8px 20px rgba(0,0,0,.4)}
 
 /* Progress: KP.ui.prog(el, ratio). */
 .kp-prog{position:relative;display:block;height:6px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.25)}
@@ -126,7 +128,7 @@ body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast
 
 /* Live: the text is the caller's (« EN DIRECT »), the dot breathes three times (~10 s) then stays lit: an
    endless loop would keep the TV drawing frames over the video with nothing changing. */
-.kp-live{display:inline-flex;align-items:center;gap:10px;font-size:22px;line-height:28px;font-weight:700;letter-spacing:.06em;color:#ff6b6b}
+.kp-live{display:inline-flex;align-items:center;gap:10px;font-size:24px;line-height:32px;font-weight:700;letter-spacing:.04em;color:#ff6b6b}
 .kp-live::before{content:'';width:12px;height:12px;border-radius:6px;background:#ff453a;animation:kp-breathe 1.6s ease-in-out 6 alternate}
 @keyframes kp-breathe{from{opacity:1}to{opacity:.3}}
 

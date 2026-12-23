@@ -140,6 +140,24 @@ KP.tmdb = (function () {
     return backdrops[k];
   }
 
+  // A title's lettering as a picture with no background: the French one, else the English one when `title` is also the
+  // English name (« Dune », not « Le Parrain »); '' without either.
+  function logo(kind, id, title) {
+    var path = '/' + kindPath(kind) + '/' + encodeURIComponent(id);
+    return fresh(path + '/images', 'include_image_language=fr,en').then(function (j) {
+      function best(lang) {
+        return ((j && j.logos) || []).filter(function (l) { return l.iso_639_1 === lang && !/\.svg$/i.test(l.file_path); })
+          .sort(function (a, b) { return (b.vote_average || 0) - (a.vote_average || 0); })[0];
+      }
+      var fr = best('fr'), en = !fr && best('en');
+      if (!en) return img(fr && fr.file_path, 'w500');
+      return fresh(path, 'language=en-US').then(function (t) {
+        var same = KP.search.normalize((t && (t.title || t.name)) || '') === KP.search.normalize(title || '');
+        return same ? img(en.file_path, 'w500') : '';
+      });
+    });
+  }
+
   // The titles at least minVotes people rated, best average first, over `pages` pages of TMDB's discover:
   // { tmdbId: { vote, votes } }. Rejects when a page fails, so a half list never ranks.
   // A discover result's names: catalogues without TMDB ids in their lists are matched on them (catalog-lib tmdbFor).
@@ -158,16 +176,16 @@ KP.tmdb = (function () {
   // most popular ones, so both the classics and this year's releases are in. { tmdbId: { title, original, year } }; rejects when a
   // page fails. GENRE_BATCH pages at a time: TMDB refuses bursts above about 50 requests a second.
   var GENRE_BATCH = 20;
-  function byGenre(kind, query, pages) {
-    var out = {}, qs = [];
+  function byGenre(kind, query, pages, parallel) {
+    var out = {}, qs = [], size = parallel || GENRE_BATCH;
     ['vote_count.desc', 'popularity.desc'].forEach(function (sort) {
       for (var p = 1; p <= pages; p++) qs.push('include_adult=false&' + query + '&sort_by=' + sort + '&page=' + p + '&language=fr-FR');
     });
     function batch(i) {
       if (i >= qs.length) return Promise.resolve(out);
-      return Promise.all(qs.slice(i, i + GENRE_BATCH).map(function (q) {
+      return Promise.all(qs.slice(i, i + size).map(function (q) {
         return fresh('/discover/' + kindPath(kind), q).then(function (j) { ((j && j.results) || []).forEach(function (r) { out[r.id] = named(r); }); });
-      })).then(function () { return batch(i + GENRE_BATCH); });
+      })).then(function () { return batch(i + size); });
     }
     return batch(0);
   }
@@ -181,5 +199,5 @@ KP.tmdb = (function () {
   }
 
   return { enabled: enabled, testKey: testKey, find: find, videos: videos, cast: cast, person: person, people: people, img: img,
-    details: details, backdrop: backdrop, wellRated: wellRated, byGenre: byGenre, collection: collection, certification: certification, certLabel: certLabel };
+    details: details, backdrop: backdrop, logo: logo, wellRated: wellRated, byGenre: byGenre, collection: collection, certification: certification, certLabel: certLabel };
 })();

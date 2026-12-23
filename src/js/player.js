@@ -16,27 +16,33 @@ KP.player = (function () {
   // with the picture left on screen, after SOFT_MS; the reopen (black screen) stays the fallback at STALL_MS /
   // BUFFERING_MS. A refill whose percentage moves is alive and is left alone, REFILL_MAX_MS at most.
   // PAUSE_STALE_MS: a pause after which the server has most likely dropped the idle connection.
-  // FLAP_N refills begun within FLAP_MS: a picture that moves by jerks, the loading sign blinking. No watchdog
-  // sees it, the playhead moving all along, and a seek by hand cures it: the stream is reopened. A reopen that
-  // changes nothing is a slow line: left alone for FLAP_REST_MS.
+  // Frequent refills can be harmless, especially over the credits. Reopen for jerks only if the picture
+  // falls behind the clock by FLAP_LAG_MS across FLAP_N refills. Leave a slow line alone for FLAP_REST_MS.
   // SOFT_WAIT_MS: what the soft try is given before the reopen, whatever avplay says meanwhile (a seek answers with
   // a refill, whose 30 s would otherwise delay the reopen that an expired address needs).
   var SOFT_MS = { playing: 8000, buffering: 12000 }, SOFT_WAIT_MS = 12000, REFILL_MAX_MS = 90000, PAUSE_STALE_MS = 300000;
-  var FLAP_N = 4, FLAP_MS = 20000, FLAP_REST_MS = 120000, flaps = [], flapAt = 0;
-  // opts.persist (the watch screen): once the quick tries are spent the stream is asked again every SLOW_MS for
-  // as long as the viewer stays, and off the network no try is spent at all: NET_POLL_MS until the link is back.
-  var SLOW_MS = 30000, NET_POLL_MS = 2000, LOG_REFILL_MS = 3000;
+  var FLAP_N = 4, FLAP_MS = 20000, FLAP_LAG_MS = 2000, FLAP_REST_MS = 120000, flaps = [], flapAt = 0;
+  // opts.persist (the watch screen): once the quick tries are spent the stream is asked again every SLOW_MS, SLOW_MAX
+  // times (about 5 min), then only when the viewer asks (retry): a TV left on overnight sent 950 requests to a server
+  // that refused them. Off the network no try is spent at all: NET_POLL_MS until the link is back.
+  var SLOW_MS = 30000, SLOW_MAX = 10, NET_POLL_MS = 2000, LOG_REFILL_MS = 3000;
+  // Between two starts asked by hand: OK held on a server that refuses at once sent a request per key repeat.
+  var MANUAL_GAP_MS = 5000, startedAt = 0, failedUrl = '';
   var SURFACE_ID = 'kp-avplay';
   // The only three modes avplay offers a TV app (no zoom or crop). Its own default is full screen, which
   // stretches films that are not 16:9: that is the "squashed film" seen in other apps, hence auto here.
   var FIT = { auto: 'PLAYER_DISPLAY_MODE_AUTO_ASPECT_RATIO', bars: 'PLAYER_DISPLAY_MODE_LETTER_BOX', fill: 'PLAYER_DISPLAY_MODE_FULL_SCREEN' };
   var fit = 'auto';
 
-  var av = null, gen = 0, url = null, opts = {}, state = 'idle';
-  // tries: reconnections spent since the stream last played GOOD_MS in a row; lastGood: the last position reported.
-  var GOOD_MS = 10000;
+  var av = null, clip = null, gen = 0, url = null, opts = {}, state = 'idle';
+  // tries: quick reconnections spent, slows: slow ones, both forgotten once a stream has played STEADY_MS since it
+  // opened (not in a row: a poor line refills); stopped: SLOW_MAX reached, nothing is asked any more.
+  // STEADY_MS was 10 s: a server cutting every 12 s (account in use elsewhere) was reopened 250 times an hour.
+  // ponytail: a cut every minute or more still reopens for ever; count reopens per hour if a provider does that.
+  // lastGood: the last position reported.
+  var GOOD_MS = 10000, STEADY_MS = 60000, slows = 0, stopped = false;
   var listeners = {}, zapTimer = null, zapOpts = null, watch = null, lastPos = -1, stillMs = 0, goodMs = 0, tries = 0, suspended = false;
-  var retryTimer = null, openTimer = null, lastGood = 0, buffered = -1, holdPaused = false;
+  var retryTimer = null, openTimer = null, lastGood = 0, reportedPos = -1, buffered = -1, holdPaused = false;
   // Counters for "Infos du flux", since the last open(): rebuffers, reconnections; openedAt for the log.
   var stats = { rebuffers: 0, reconnects: 0 }, openedAt = 0;
   // played: this open() has shown pictures; rolling: so has the stream now open (three seconds of a playhead
@@ -69,7 +75,8 @@ KP.player = (function () {
 
   // One line per cut in Réglages › Journal: what avplay said, so a provider fault and ours can be told apart.
   function note(what) {
-    if (!KP.errlog) return;
+    // AVPlay can include a signed media URL in its diagnostic text.
+    if (!KP.errlog || opts.trailer) return;
     var net = netLabel();
     KP.errlog.record('Lecture ' + (opts.seekable ? 'VOD' : 'direct') + ' : ' + what + ' · état ' + state +
       (buffered >= 0 ? ' · tampon ' + buffered + ' %' : '') + (net ? ' · ' + net : '') + ' · ' + Math.round((Date.now() - openedAt) / 1000) + ' s après ouverture');
@@ -87,7 +94,9 @@ KP.player = (function () {
   function setState(s) { if (s !== state) { state = s; emit('state', s); } }
 
   // Shown as is to the viewer: a sentence, never the code.
+  var refusal = 0, refusedMs = 0, asleep = false, parked = false, cancelResolve = null;
   function messageFor(code) {
+    if (refusal) return 'Lecture refusée par le serveur (HTTP ' + refusal + '). Réessayez plus tard.';
     if (/NOT_SUPPORTED|UNSUPPORTED|NotSupported|CODEC|FORMAT/i.test(code)) return 'Ce téléviseur ne sait pas lire ce format.';
     if (/CONNECTION|NETWORK|INVALID_URI|TIMEOUT|STALL/i.test(code)) return 'Le flux ne répond pas. Réessayez dans un instant.';
     return 'La lecture a échoué. Réessayez dans un instant.';
@@ -104,11 +113,14 @@ KP.player = (function () {
     doc.body.insertBefore(el, doc.body.firstChild);
   }
 
-  // Off-TV stand-in exposing the subset of the avplay API this module uses, over an HTML5 <video>.
-  function videoBackend(doc) {
+  // HTML5 backend for desktop development and for the TV's temporary MediaSource trailer.
+  function videoBackend(doc, fixedHeight, host) {
     var v = doc.createElement('video'), L = {}, st = 'NONE', tr = null, shift = 0, shifted = 0;
-    v.setAttribute('style', 'position:fixed;top:0;left:0;width:100%;height:100%;background:#000;z-index:-1;');
-    doc.body.insertBefore(v, doc.body.firstChild);
+    // Put the trailer above the idle AVPlay surface and below its own controls.
+    v.setAttribute('style', 'top:0;left:0;width:100%;height:100%;background:#000;' +
+      (host ? 'position:absolute;' : 'position:fixed;z-index:-1;'));
+    var parent = host || doc.body;
+    parent.insertBefore(v, parent.firstChild);
     function call(name, arg, arg2) { if (L[name]) L[name](arg, arg2); }
     // External subtitles (a WebVTT blob URL here, a local .srt path on avplay): a hidden <track> whose cues are
     // handed to onsubtitlechange like avplay does, so the app draws them with its own style and offset.
@@ -123,23 +135,50 @@ KP.player = (function () {
     v.addEventListener('playing', function () { call('onbufferingcomplete'); });
     v.addEventListener('timeupdate', function () { call('oncurrentplaytime', Math.floor(v.currentTime * 1000)); });
     v.addEventListener('ended', function () { call('onstreamcompleted'); });
+    // Validate the decoded picture before showing the first frame and on any later size change.
+    function expectedSize() { return v.videoWidth === (fixedHeight === 720 ? 1280 : 1920) && v.videoHeight === fixedHeight; }
+    var waitingForSize = false;
+    if (fixedHeight) {
+      v.style.visibility = 'hidden';
+      v.addEventListener('resize', function () {
+        if (waitingForSize && v.oncanplay) { v.oncanplay(); return; }
+        if ((st === 'PLAYING' || st === 'PAUSED') && !expectedSize()) {
+          v.style.visibility = 'hidden';
+          call('onerror', 'PLAYER_ERROR_RESOLUTION');
+        }
+      });
+    }
     return {
       open: function (u) { v.src = u; st = 'IDLE'; },
       setDisplayRect: function (x, y, w, h) { v.style.left = x + 'px'; v.style.top = y + 'px'; v.style.width = w + 'px'; v.style.height = h + 'px'; },
       setDisplayMethod: function (m) { v.style.objectFit = m === FIT.fill ? 'fill' : 'contain'; },
       setListener: function (l) { L = l || {}; },
       prepareAsync: function (ok, ko) {
-        v.oncanplay = function () { v.oncanplay = null; st = 'READY'; ok(); };
+        v.oncanplay = function () {
+          // A zero dimension is undecided. Keep the video hidden until resize or the startup deadline.
+          waitingForSize = fixedHeight && (!v.videoWidth || !v.videoHeight);
+          if (waitingForSize) return;
+          v.oncanplay = null;
+          if (fixedHeight && !expectedSize()) { ko({ name: 'PLAYER_ERROR_RESOLUTION' }); return; }
+          if (fixedHeight) v.style.visibility = 'visible';
+          st = 'READY';
+          ok();
+        };
         v.onerror = function () {
           var code = v.error && v.error.code === 4 ? 'PLAYER_ERROR_NOT_SUPPORTED_FORMAT' : 'PLAYER_ERROR_CONNECTION_FAILED';
           if (st === 'IDLE') ko({ name: code }); else call('onerror', code);
         };
         v.load();
       },
-      play: function () { st = 'PLAYING'; var p = v.play(); if (p && p.catch) p.catch(function () {}); },
+      play: function () {
+        st = 'PLAYING';
+        var p = v.play();
+        if (p && p.catch) p.catch(function () { if (st === 'PLAYING') call('onerror', 'PLAYER_ERROR_PLAY'); });
+      },
       pause: function () { st = 'PAUSED'; v.pause(); },
       stop: function () { v.oncanplay = v.onerror = null; dropTrack(); v.pause(); v.removeAttribute('src'); v.load(); st = 'IDLE'; },
       close: function () { st = 'NONE'; },
+      dispose: function () { L = {}; v.remove(); },
       seekTo: function (ms, ok) { v.currentTime = ms / 1000; if (ok) ok(); },
       getState: function () { return st; },
       getCurrentTime: function () { return Math.floor(v.currentTime * 1000); },
@@ -192,9 +231,12 @@ KP.player = (function () {
   }
 
   function closeCurrent() {
+    if (cancelResolve) cancelResolve();
     clearTimeout(openTimer);
+    suspended = false;
     if (!av) return;
     try { if (av.getState() !== 'NONE') { av.stop(); av.close(); } } catch (e) { try { av.close(); } catch (e2) { /* nothing open */ } }
+    if (av === clip) { clip.dispose(); av = clip = null; }
   }
 
   // avplay type 1 is a picture subtitle (DVB, PGS): its "text" is raw data, never shown. Control characters
@@ -207,16 +249,21 @@ KP.player = (function () {
 
   function stopWatch() { if (watch) { clearInterval(watch); watch = null; } }
 
-  // A refill begins at `now`: whether it is the FLAP_N-th within FLAP_MS (films and episodes only: a live
-  // stream's refills are its line, and a seek, which refills once, starts the count again).
+  // Lost playback time in ms across a run of refills, or 0 if no repair is needed.
   function jerky(now) {
-    if (!opts.soft) return false;
-    flaps.push(now);
-    while (now - flaps[0] > FLAP_MS) flaps.shift();
-    if (flaps.length < FLAP_N || now - flapAt < FLAP_REST_MS) return false;
+    if (!opts.soft || suspended || now - flapAt < FLAP_REST_MS) return 0;
+    flaps.push({ at: now, pos: lastGood });
+    while (now - flaps[0].at > FLAP_MS) flaps.shift();
+    if (flaps.length < FLAP_N) return 0;
+    var first = flaps[0], lag = now - first.at - Math.max(0, lastGood - first.pos);
+    if (lag < FLAP_LAG_MS) {
+      // Keep the baseline and the most recent starts, with bounded memory even in a long burst.
+      flaps.splice(1, 1);
+      return 0;
+    }
     flaps = [];
     flapAt = now;
-    return true;
+    return lag;
   }
 
   // Also the default of a stream opened without retries (the Direct preview that goes full screen).
@@ -224,38 +271,60 @@ KP.player = (function () {
 
   // A network failure or a frozen picture reopens the same URL after 2 s, 5 s, then every 10 s, VOD at the last
   // position seen. 'reconnect' is emitted while the broken stream is still open, so its tracks can be read.
-  // With opts.persist it never gives up: every SLOW_MS once the tries are spent (slow), and off the network
-  // (offline) it waits for the link without spending a try.
+  // With opts.persist it goes on every SLOW_MS once the tries are spent (slow), then waits for retry() (stopped);
+  // off the network (offline) it waits for the link without spending a try.
   function reconnect(my) {
     stopWatch();
     gen++;
-    var offline = !!opts.persist && !netUp(), slow = !offline && tries >= maxTries();
+    var held = accountHeld(), offline = !held && !refusal && !!opts.persist && !netUp(), slow = !offline && (held || tries >= maxTries());
     if (!offline && !slow) tries++;
+    stopped = slow && (held || ++slows > SLOW_MAX);
     stats.reconnects++;
-    emit('reconnect', { n: tries, max: maxTries(), slow: slow, offline: offline });
+    var status = { n: tries, max: maxTries(), slow: slow, offline: offline };
+    if (opts.seekable) status.position = lastGood;
+    if (stopped) status.stopped = true;
+    emit('reconnect', status);
     closeCurrent();
     // Cut while paused: the reopened stream waits paused at the position instead of playing on its own.
     if (state === 'paused') holdPaused = true;
     setState('opening');
     if (opts.seekable && lastGood > 0) opts.start = lastGood;
     if (!repair || repair.soft) repair = { soft: false, at: Date.now() };
-    if (offline) waitNet(0);
-    else retryTimer = setTimeout(function () { retryTimer = null; start(); }, slow ? SLOW_MS : RETRY_MS[Math.min(tries, RETRY_MS.length) - 1]);
+    if (asleep) parked = !stopped;
+    else if (offline) waitNet(0);
+    else if (stopped) note('essais arrêtés, OK pour réessayer');
+    else retryTimer = setTimeout(startAlone, slow ? SLOW_MS : RETRY_MS[Math.min(tries, RETRY_MS.length) - 1]);
   }
   // Opens as soon as the link is back, and after SLOW_MS anyway: a TV that misreports its link must not hold
-  // the stream back for ever.
+  // the stream back for ever. Those openings count as slow tries: past SLOW_MAX only the link is watched.
   function waitNet(waited) {
     retryTimer = setTimeout(function () {
       retryTimer = null;
-      if (netUp() || waited + NET_POLL_MS >= SLOW_MS) start(); else waitNet(waited + NET_POLL_MS);
+      if (netUp()) { slows = 0; startAlone(); }
+      else if (waited + NET_POLL_MS >= SLOW_MS && slows < SLOW_MAX) { slows++; startAlone(); }
+      else waitNet(waited + NET_POLL_MS);
     }, NET_POLL_MS);
   }
-  // The viewer asks again now instead of waiting for the next try.
+  // The provider refused the account (app.js): nothing is reopened without the viewer.
+  function accountHeld() { return !opts.trailer && !!(KP.app && KP.app.refused && KP.app.refused()); }
+  // A try nobody asked for: the account may have been refused since it was armed.
+  function startAlone() {
+    retryTimer = null;
+    if (accountHeld()) fail(gen, 'CONNECTION (compte refusé)'); else start();
+  }
+  function startByHand() {
+    var ms = startedAt + MANUAL_GAP_MS - Date.now();
+    if (!(ms > 0 && ms <= MANUAL_GAP_MS)) { start(); return; }
+    setState('opening');
+    retryTimer = setTimeout(function () { retryTimer = null; start(); }, ms);
+  }
+  // The viewer asks again now, instead of waiting for the next try or after the last one.
   function retry() {
-    if (!retryTimer) return;
+    if (!retryTimer && !stopped) return;
+    slows = 0;
     clearTimeout(retryTimer);
     retryTimer = null;
-    start();
+    startByHand();
   }
 
   // Asks avplay for the same place again: a new request on a new connection, the picture staying on screen.
@@ -282,19 +351,25 @@ KP.player = (function () {
     saidTry = tries;
     // A stream that has shown pictures is one this TV can read: whatever avplay says afterwards is a cut.
     var cut = /CONNECTION|NETWORK|TIMEOUT|STALL/i.test(said) || played;
-    if (cut && maxTries() > 0 && (tries < maxTries() || opts.persist)) { reconnect(my); return; }
+    // Refused after a picture: a one-connection provider often still counts the stream just cut. The quick tries, no more.
+    var again = refusal ? played && tries < Math.min(maxTries(), RETRY_MS.length) : cut && maxTries() > 0 && (tries < maxTries() || opts.persist);
+    if (again && (opts.persist || !accountHeld())) { reconnect(my); return; }
+    if (refusal && !opts.trailer && KP.app && KP.app.streamRefused) KP.app.streamRefused(refusal);
+    failedUrl = url;
     stopWatch();
     gen++;
     closeCurrent();
     setState('idle');
-    emit('error', { code: code, message: messageFor(said) });
+    emit('error', { code: code, message: messageFor(said), position: lastGood });
   }
 
   // Frozen picture: the playhead stands still for STALL_MS while playing, or BUFFERING_MS while avplay says it
   // refills (it rides out most gaps alone; the black screen of a reopen was ours). Reconnects, then gives up.
   function startWatch(my) {
     stopWatch();
-    lastPos = -1;
+    flaps = [];
+    var lastReport = -1, shown = 0;
+    lastPos = reportedPos = -1;
     stillMs = 0;
     goodMs = 0;
     bufMs = 0;
@@ -305,19 +380,26 @@ KP.player = (function () {
       var refill = state === 'buffering', limit = refill ? BUFFERING_MS : STALL_MS;
       var pos = -1;
       try { pos = av.getCurrentTime(); } catch (e) { /* treated as unchanged */ }
-      if (pos !== lastPos) {
+      // Compare each clock with its own previous sample. After a rewind a stale sample can be ahead.
+      var advancing = opts.soft && reportedPos > lastReport;
+      lastReport = reportedPos;
+      if (pos !== lastPos || advancing) {
         if (lastPos >= 0) {
           goodMs += TICK_MS;
+          shown += TICK_MS;
           // A seek sets the position once without playing: three seconds in a row are a picture that moves.
           if (goodMs >= 3000) played = rolling = true;
           if (repair && goodMs >= 3000) {
             note('réparé ' + (repair.soft ? 'sans réouverture' : 'par réouverture') + ' en ' + Math.max(0, Math.round((Date.now() - repair.at) / 1000) - 3) + ' s');
             repair = null;
           }
-          if (goodMs >= GOOD_MS) { tries = 0; softDone = false; lastSaid = ''; saidTry = -1; }
+          if (goodMs >= GOOD_MS) softDone = false;
+          // Refused in passing while the picture goes on: an ordinary cut later is not that refusal.
+          if (refusal && (refusedMs += TICK_MS) >= STEADY_MS) refusal = 0;
+          if (shown >= STEADY_MS) { tries = slows = 0; lastSaid = ''; saidTry = -1; }
         }
+        if (pos > 0 && pos !== lastPos) lastGood = pos;
         lastPos = pos;
-        if (pos > 0) lastGood = pos;
         stillMs = bufMs = 0;
         return;
       }
@@ -326,7 +408,7 @@ KP.player = (function () {
       if (refill) bufMs += TICK_MS;
       // The soft try of this very freeze, still unanswered.
       var asked = !!(repair && repair.soft), gone = asked ? ' (flux redemandé sans effet)' : '';
-      if (stillMs >= limit || (asked && stillMs >= softAt + SOFT_WAIT_MS)) fail(my, (refill ? 'PLAYER_ERROR_STALL (tampon sans fin)' : 'PLAYER_ERROR_STALL') + gone);
+      if (stillMs >= limit || (asked && stillMs >= softAt + SOFT_WAIT_MS)) fail(my, (refill ? 'PLAYER_ERROR_STALL (tampon sans fin)' : 'PLAYER_ERROR_STALL (position figée)') + gone);
       else if (bufMs >= REFILL_MAX_MS) fail(my, 'PLAYER_ERROR_STALL (tampon trop lent)' + gone);
       else if (opts.soft && rolling && !softDone && stillMs >= SOFT_MS[refill ? 'buffering' : 'playing']) soften();
     }, TICK_MS);
@@ -343,19 +425,22 @@ KP.player = (function () {
     var h = hostOf(u);
     if (!self.XMLHttpRequest || !h || direct[h]) { done(u); return; }
     var x = new self.XMLHttpRequest(), over = false, t = null;
-    function end(v) {
+    function end(v, status) {
       if (over) return;
+      cancelResolve = null;
       over = true;
       clearTimeout(t);
       try { x.abort(); } catch (e) { /* already done */ }
-      done(v);
+      if (v) done(v, status);
     }
+    cancelResolve = function () { end(null); };
     function deaf() { if (!repair && netUp()) direct[h] = true; end(u); }
     t = setTimeout(deaf, RESOLVE_MS);
     x.onreadystatechange = function () {
       if (over || x.readyState < 2) return;
+      if (x.status === 429 || KP.xtream.refused(x.status)) { end(u, x.status); return; }
       var f = x.responseURL || u;
-      if (f === u) direct[h] = true;
+      if (f === u) { if (!(x.status >= 400)) direct[h] = true; }
       else note('redirigé ' + (hostOf(f) === h ? 'sur le même serveur' : 'vers un autre serveur'));
       end(f);
     };
@@ -368,17 +453,30 @@ KP.player = (function () {
   }
 
   function start() {
-    var my = ++gen, p = backend();
+    var my = ++gen;
+    refusal = 0;
+    stopped = parked = false;
     // A try still waiting (restore() after a cut while the TV slept) must not reopen over this one.
     clearTimeout(retryTimer);
     retryTimer = null;
     stopWatch();
     closeCurrent();
+    // Nothing opens behind another app, whatever asked for it (a zap, a wait, a late open): restore() does.
+    if (asleep) { parked = true; setState('opening'); return; }
+    startedAt = Date.now();
+    failedUrl = '';
+    // Close the previous surface before creating a temporary one. The next open uses AVPlay again.
+    if (opts.trailer && url.indexOf('blob:') === 0) av = clip = videoBackend(self.document, opts.trailerHeight === 720 ? 720 : 1080, opts.videoHost);
+    var p = backend();
     suspended = false;
     buffered = -1;
     setState('opening');
     // Asked again at each reconnection: a redirect target often carries a token that expires.
-    if (opts.resolve) resolve(url, function (src) { if (my === gen) begin(my, p, src); });
+    if (opts.resolve) resolve(url, function (src, status) {
+      if (my !== gen) return;
+      if (status) { refusal = status; fail(my, 'HTTP ' + status); return; }
+      begin(my, p, src);
+    });
     else begin(my, p, url);
   }
 
@@ -403,7 +501,8 @@ KP.player = (function () {
           stats.rebuffers++;
           bufAt = Date.now();
           setState('buffering');
-          if (jerky(bufAt)) fail(my, 'PLAYER_ERROR_STALL (saccades)');
+          var lag = jerky(bufAt);
+          if (lag) fail(my, 'PLAYER_ERROR_STALL (saccades) · retard ' + Math.round(lag / 1000) + ' s');
         }),
         onbufferingcomplete: guard(function () {
           if (state !== 'buffering') return;
@@ -411,7 +510,11 @@ KP.player = (function () {
           if (Date.now() - bufAt >= LOG_REFILL_MS) note('rechargement de ' + Math.round((Date.now() - bufAt) / 1000) + ' s');
           setState('playing');
         }),
-        oncurrentplaytime: guard(function (ms) { ms = Number(ms) || 0; if (ms > 0) lastGood = ms; emit('time', ms); }),
+        oncurrentplaytime: guard(function (ms) {
+          ms = Number(ms) || 0;
+          if (ms > 0 && (!opts.soft || ms !== reportedPos)) lastGood = reportedPos = ms;
+          emit('time', ms);
+        }),
         // A film's percentage that moves is a connection that delivers: not a frozen picture, however slow. Live
         // keeps its 30 s: a reopen is also what brings it back to the live edge.
         onbufferingprogress: guard(function (pct) { pct = Number(pct); if (opts.soft && pct !== buffered && state === 'buffering') stillMs = 0; buffered = pct; }),
@@ -421,8 +524,13 @@ KP.player = (function () {
           stopWatch(); gen++; closeCurrent(); setState('idle'); emit('ended');
         }),
         onerror: guard(function (e) { fail(my, e); }),
-        // The HTTP status of a refusal (too many connections, 403, 5xx) and avplay's own text, for the log only.
-        onevent: function (type, data) { if (my === gen && /HTTP_ERROR/i.test(String(type))) note('HTTP ' + data); },
+        // Do not interrupt a picture that still plays. A subsequent failure must not loop on a refusal.
+        onevent: function (type, data) {
+          if (my !== gen || !/HTTP_ERROR/i.test(String(type))) return;
+          var match = /^\s*(?:HTTP(?:\/\d\.\d)?\s+)?(\d{3})\b/i.exec(String(data)), code = match ? Number(match[1]) : 0;
+          if ((code === 429 || KP.xtream.refused(code)) && !opts.trailer) { refusal = code; refusedMs = 0; }
+          note('HTTP ' + data);
+        },
         onerrormsg: function (id, msg) { if (my === gen) note(String(id) + ' ' + String(msg || '')); },
         // avplay hands subtitle text to the app, which draws it: nothing shows on screen by itself.
         onsubtitlechange: function (ms, text, type) { if (my === gen) emit('subtitle', subtitleEvent(ms, text, type)); }
@@ -450,7 +558,7 @@ KP.player = (function () {
 
   // opts: { start (ms), seekable (bool, VOD/replay), rect: {x,y,w,h} in 1920x1080 space, paused, adaptive, subtitlePath,
   // retries, buffer: { play, resume } in seconds, resolve (follow the panel's redirect first),
-  // persist (never give up, see SLOW_MS), soft (repair by a seek in place first: a file served with ranges only) }
+  // persist (hold on, see SLOW_MS), soft (repair by a seek in place first: a file served with ranges only) }
   function open(u, o) {
     unnamed = {};
     clearTimeout(zapTimer);
@@ -459,19 +567,18 @@ KP.player = (function () {
     retryTimer = null;
     url = u;
     opts = o || {};
-    tries = 0;
+    tries = slows = 0;
     played = false;
     repair = null;
     lastSaid = '';
     saidTry = -1;
     stats = { rebuffers: 0, reconnects: 0 };
-    flaps = [];
     flapAt = 0;
     openedAt = Date.now();
     // opts.paused: the stream is reopened under a paused picture (a subtitle file added) and waits paused too.
     holdPaused = !!opts.paused;
     lastGood = opts.start || 0;
-    start();
+    if (failedUrl === u) startByHand(); else start();
   }
 
   // Channel keys: only the last request inside ZAP_MS opens; the current stream plays until then.
@@ -492,6 +599,8 @@ KP.player = (function () {
   }
 
   function stop() {
+    suspended = parked = false;
+    stopped = false;
     clearTimeout(zapTimer);
     zapTimer = null;
     clearTimeout(retryTimer);
@@ -504,7 +613,7 @@ KP.player = (function () {
 
   function pause() {
     if (state !== 'playing' && state !== 'buffering') return;
-    try { av.pause(); pausedAt = Date.now(); setState('paused'); } catch (e) { /* live streams may refuse */ }
+    try { av.pause(); flaps = []; pausedAt = Date.now(); setState('paused'); } catch (e) { /* live streams may refuse */ }
   }
   function resume() {
     if (state !== 'paused') return;
@@ -526,22 +635,38 @@ KP.player = (function () {
     // The playhead stands still while the seek fills; a cut meanwhile reopens at the target, not before it.
     stillMs = 0;
     flaps = [];
+    reportedPos = -1;
     lastGood = Math.max(0, ms);
     try { av.seekTo(Math.max(0, ms), function () {}, function () {}); } catch (e) { /* not seekable */ }
   }
-  function position() { try { return av ? av.getCurrentTime() : 0; } catch (e) { return 0; } }
+  function position() {
+    var pos = -1;
+    try { if (av) pos = av.getCurrentTime(); } catch (e) { /* use the last time event if available */ }
+    if (opts.soft && watch && (pos === lastPos || pos < 0) && reportedPos === lastGood) return reportedPos;
+    return pos > 0 ? pos : 0;
+  }
   function duration() { try { return av ? av.getDuration() : 0; } catch (e) { return 0; } }
 
   function suspend() {
+    asleep = true;
     if (!av) return;
     // Before the stream is frozen: the TV going off is the last moment the position can still be read.
     emit('suspend');
     try {
       var s = av.getState();
-      if (s === 'READY' || s === 'PLAYING' || s === 'PAUSED') { av.suspend(); suspended = true; }
+      if (s === 'READY' || s === 'PLAYING' || s === 'PAUSED') { av.suspend(); flaps = []; suspended = true; return; }
     } catch (e) { /* nothing to suspend */ }
+    // Opening, or waiting for its next try: nothing may open behind another app, restore() asks again.
+    if (state !== 'opening' || stopped) return;
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    gen++;
+    closeCurrent();
+    parked = true;
   }
   function restore() {
+    asleep = false;
+    if (parked) { parked = false; if (opts.seekable) opts.start = lastGood; startAlone(); return; }
     if (!suspended) return;
     suspended = false;
     try {
@@ -643,7 +768,12 @@ KP.player = (function () {
     setRect: setRect,
     retry: retry,
     // The Direct preview going full screen and back: the stream stays, how hard it is held on to changes.
-    persist: function (on) { opts.persist = !!on; if (zapTimer && zapOpts) zapOpts.persist = !!on; },
+    persist: function (on) {
+      opts.persist = !!on;
+      if (zapTimer) { if (zapOpts) zapOpts.persist = !!on; }
+      // The preview has no "OK: try again" for a stream nobody asks for any more: it goes back to idle.
+      else if (!on && stopped) stop();
+    },
     state: function () { return state; }
   };
 })();

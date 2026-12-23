@@ -8,6 +8,7 @@ KP.icons = (function () {
   return {
     logo: '<img src="img/logo.png" width="52" height="52" alt="">',
     eye: ico('<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"></path><circle cx="12" cy="12" r="2.8"></circle>', 28),
+    eyeOff: ico('<path d="M3 3l18 18M9.6 5.9A10 10 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5s-.9 1.7-2.7 3.4M6.3 7.7A18 18 0 0 0 2.5 12s3.5 6.5 9.5 6.5c1.9 0 3.4-.5 4.7-1.3M9.5 10.1a3 3 0 0 0 4.3 4.3"></path>', 44),
     lock: ico('<rect x="5" y="10.5" width="14" height="9.5" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path>', 22),
     check: '<svg class="ico" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:2.4"><path d="M5 12.5l4.2 4.2L19 7"></path></svg>',
     arrow: ico('<path d="M5 12h14M13 6l6 6-6 6"></path>', 26),

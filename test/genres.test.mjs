@@ -38,6 +38,29 @@ test('a series genre field reads the same way, TMDB names included', () => {
   assert.deepEqual(tags(''), []);
 });
 
+test('Mangas & animés is specific to series, alongside Animation and separate from generic cartoons', () => {
+  const G = KP.genres;
+  for (const name of ['SRS | FR ✪ MANGAS VF', 'ANIMÉS VOSTFR', 'Crunchyroll', 'Animation japonaise', 'JP - Animation', 'Anime Digital Network', 'FR - ADN']) {
+    const ids = G.tags(name,'series');
+    assert.ok(ids.includes('g-manga') && ids.includes('g-animation'), name);
+    assert.ok(!G.tags(name,'vod').includes('g-manga'));
+  }
+  for (const name of ['DESSINS ANIMÉS', 'Dessin animé', 'Séries animées', 'Animation', 'Cartoons', 'Japon', 'JP - Drame', 'Adult Swim']) {
+    assert.ok(!G.tags(name,'series').includes('g-manga'), name);
+  }
+  assert.ok(G.animeLabel('FR - [Manga] Les étoiles'));
+  assert.ok(G.animeLabel('FR - ANIMÉS VOSTFR - Les étoiles'));
+  assert.ok(G.japanese({production_countries:[{iso_3166_1:'JP'}]}));
+  assert.ok(G.animeLabel('ANIME - Les étoiles'));
+  assert.ok(!G.animeLabel('Le monde du manga (2021)'));
+  const series = plain(G.all('series')), index = series.findIndex(c=>c.id === 'g-animation');
+  assert.equal(series[index+1].name, 'Mangas & animés');
+  assert.deepEqual(plain(G.withManga('series',series)),series);
+  assert.deepEqual(plain(G.withManga('series',G.all('vod'))),series);
+  assert.equal(G.tmdbQuery('series','g-manga'), 'with_genres=16&with_original_language=ja');
+  assert.equal(G.tmdbQuery('vod','g-manga'), '');
+});
+
 test('every app category in order, and the TMDB query of a genre', () => {
   const ids = plain(KP.genres.all().map((c) => c.id));
   assert.equal(ids[0], 'new');

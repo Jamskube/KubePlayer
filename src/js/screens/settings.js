@@ -24,7 +24,7 @@ KP.screens.settings = function () {
   var meta = null, sIdx = 0, zone = 'nav', row = 0, col = 0, rows = [], worker = null, stopClock = null, hideType = 'live';
   var P = KP.profiles, editId = null, lockType = 'live';
   // Row label -> the control's state before the key that changed it, for one render (settle).
-  var was = {};
+  var was = {}, diagnostic = false, savedRow = 0;
   // A new visit to Réglages asks for the parental code again.
   if (P) P.relock();
 
@@ -38,6 +38,13 @@ KP.screens.settings = function () {
 
   function side() {
     var a = account(), m = meta || {}, acc = m.account || {};
+    if (diagnostic) {
+      $('.avatar').textContent = 'K';
+      $('.user').textContent = 'Compte actuel';
+      $('.state').textContent = 'Statistiques locales';
+      $('.synced').textContent = 'Aucun test envoyé au serveur';
+      return;
+    }
     $('.avatar').textContent = (a.user || '?').charAt(0).toUpperCase();
     $('.user').textContent = a.user || '';
     $('.state').innerHTML = acc.exp ? '<span class="dot"></span>' + (acc.exp > Date.now() ? 'Actif · expire le ' : 'Expiré le ') + dateFr(acc.exp) : '';
@@ -82,7 +89,26 @@ KP.screens.settings = function () {
 
   // Row shapes: { label, sub, items: [{ text, on, run }] } (one item = an action line, several = a choice);
   // { label, value } a read-only line; { cats: true, items } a grid of chips filled once the categories are read.
+  function serverRows() {
+    var d = A.serverStats(), m = meta || {};
+    var list = [{ items: [{ text: 'Actualiser les mesures', run: function () { paint(true); } }] }];
+    if (!d) return list.concat({ label: 'Compte', value: 'Aucun compte actif' });
+    var state = d.status ? 'Pause HTTP ' + d.status : d.wait ? 'Limite locale' :
+      d.recent >= d.background ? 'Aperçus limités' : 'Aucune pause';
+    if (d.wait) state += ' · ' + d.wait + ' s';
+    else if (d.rest && !d.status) state = 'Pause après échecs · ' + d.rest + ' s';
+    var count = d.hits + d.misses;
+    list.push({ label: 'Demandes API', value: state, sub: d.status && d.status !== 429 ? 'Reprise par synchronisation manuelle' : 'Hors vidéo et images' });
+    list.push({ label: 'Dernières 60 secondes', value: d.recent + ' / ' + d.limit + ' · ' + d.queued + ' en attente' });
+    list.push({ label: 'Depuis le démarrage', value: d.total + (d.total > 1 ? ' envois' : ' envoi') + ' · ' + d.skipped + (d.skipped > 1 ? ' évités' : ' évité') });
+    list.push({ label: 'Fiches en cache', sub: 'Mémoire et stockage local', value: count ? Math.round(100 * d.hits / count) + ' % · ' + d.hits + ' sur ' + count : 'Aucune consultation' });
+    list.push({ label: 'Dernier succès API', value: d.lastOK ? dayMonth(d.lastOK) : 'Aucun cette session' });
+    list.push({ label: 'Dernière synchronisation', value: m.at ? dayMonth(m.at) : 'Inconnue' });
+    list.push({ label: 'Dernier refus', log: true, value: d.incident ? dayMonth(d.incident.at) + ' · ' + d.incident.msg : 'Aucun refus enregistré pour ce compte' });
+    return list;
+  }
   function build() {
+    if (diagnostic) return serverRows();
     var sec = SECTIONS[sIdx], s = A.settings(), a = account(), m = meta || {}, list = [];
     if (sec === 'Compte') {
       list.push({ label: 'Serveur', value: String(a.resolved || a.server || '').replace(/^https?:\/\//, '') });
@@ -117,8 +143,9 @@ KP.screens.settings = function () {
       }) });
       list.push(choice('Langue audio préférée', 'Choisie au lancement quand le flux la propose.', 'audioLang', [['fr', 'Français'], ['en', 'Anglais'], ['', 'Celle du flux']], ''));
       list.push(choice('Proposer l’épisode suivant', 'Une minute avant la fin : OK le lance, toute autre touche l’écarte.', 'autoNext', YES_NO, true));
+      list.push(choice('Éviter les spoilers', 'Masquer les images, titres et résumés des épisodes non vus.', 'hideSpoilers', YES_NO, false));
       list.push(choice('Passer le générique', 'Début et récapitulatif des épisodes.', 'skipIntro', [['ask', 'Proposer'], ['auto', 'Toujours'], ['off', 'Jamais']], 'ask'));
-      list.push(choice('Reconnexion automatique', 'Relance le flux coupé et reprend au même endroit, aussi longtemps que vous restez sur l’écran.', 'reconnect', YES_NO, true));
+      list.push(choice('Reconnexion automatique', 'Relance le flux coupé et reprend au même endroit, pendant environ 5 min. Ensuite, OK réessaie.', 'reconnect', YES_NO, true));
       list.push(choice('Réserve des films et séries', 'Grande : démarre un peu plus lentement, s’arrête moins souvent.', 'vodBuffer', [['normal', 'Normale'], ['large', 'Grande']], 'normal'));
       list.push(choice('Horloge pendant la lecture', '', 'clockOSD', YES_NO, false));
       if (KP.screens.services) list.push({ label: 'Lecture avancée et services', sub: 'Pause du direct, qualité, sous-titres en ligne, suivi Simkl.', items: [{ text: 'Ouvrir', run: function () { A.push('services'); } }] });
@@ -138,6 +165,16 @@ KP.screens.settings = function () {
       });
     } else if (sec === 'Direct et guide') {
       var off = Number(s.epgOffsetMin) || 0;
+      if (KP.xmltv) list.push({ label: 'Guide XMLTV', sub: KP.xmltv.status(), items: [
+        { text: 'Actualiser', run: function () {
+          A.toast('Actualisation du guide en arrière-plan…');
+          KP.xmltv.refresh().then(function (ok) {
+            if (!el.isConnected) return;
+            paint(true);
+            A.toast(ok ? 'Guide TV mis à jour' : KP.xmltv.status());
+          });
+        } }
+      ] });
       list.push({ label: 'Décalage du guide', sub: 'Si les programmes affichés sont en avance ou en retard sur l’heure.', items: [
         { text: '−30 min', run: function () { set('epgOffsetMin', Math.max(-EPG_MAX, off - EPG_STEP)); } },
         { text: offsetText(off), on: true, run: function () { set('epgOffsetMin', 0); } },
@@ -157,7 +194,7 @@ KP.screens.settings = function () {
         // The stored list, not the child profile's view that adds the locked categories; those are not listed.
         var hidden = ((A.load('settings') || {}).hiddenCats || {})[htype] || [];
         var lockedIds = P && P.restricted() ? P.locked(htype).map(String) : [];
-        hidRow.items = KP.catlib.orderCats(htype, cats || []).filter(function (c) { return lockedIds.indexOf(String(c.id)) < 0 && c.id !== KP.catlib.ADULT; }).map(function (c) {
+        hidRow.items = KP.catlib.orderCats(htype, KP.genres.withManga(htype, cats || [])).filter(function (c) { return lockedIds.indexOf(String(c.id)) < 0 && c.id !== KP.catlib.ADULT; }).map(function (c) {
           var it = { text: (c.country ? c.country + ' · ' : '') + c.name, on: hidden.indexOf(c.id) >= 0, run: function () { toggleHidden(htype, c.id, it); } };
           return it;
         });
@@ -182,14 +219,23 @@ KP.screens.settings = function () {
         } };
         return it;
       }) });
-      list.push({ items: [{ text: 'Synchroniser maintenant', run: function () { A.push('sync', { langs: m.langs || s.langs || ['fr'] }); } }] });
+      list.push({ items: [{ text: 'Synchroniser maintenant', run: function () { A.push('sync', { again: true, langs: m.langs || s.langs || ['fr'] }); } }] });
     } else if (sec === 'Système') {
+      list.push({ items: [{ text: 'État du serveur', run: function () {
+        savedRow = row;
+        diagnostic = true;
+        paint();
+      } }] });
       list.push({ label: 'Sauvegarde', sub: 'Réglages, favoris, reprises et listes, dans Téléchargements › ' + KP.backup.FILE + '. Restaurer : maintenez OK.', items: [
         { text: 'Exporter', run: exportBackup }, { text: 'Restaurer', hold: true, run: restoreBackup }
       ] });
+      list.push(toggle('Mesurer le défilement', 'Affiche les performances de navigation pendant cette session.', KP.scroll.enabled(), function () {
+        KP.scroll.enable(!KP.scroll.enabled());
+        paint(true);
+      }));
     } else {
       var c = m.counts || {};
-      list.push({ label: 'Catalogue', value: (c.live || 0) + ' chaînes · ' + (c.vod || 0) + ' films · ' + (c.series || 0) + ' séries' });
+      list.push({ label: 'Catalogue', value: [[c.live, ' chaînes'], [c.vod, ' films'], [c.series, ' séries']].map(function (x) { return (x[0] || 0).toLocaleString('fr-FR') + x[1]; }).join(' · ') });
       var v = '';
       try { v = tizen.application.getCurrentApplication().appInfo.version; } catch (e) { /* Chrome */ }
       list.push({ label: 'KubePlayer', value: v ? 'version ' + v : 'version de développement' });
@@ -360,17 +406,13 @@ KP.screens.settings = function () {
   function chooseLangs() {
     var a = account();
     A.toast('Lecture des langues…');
-    if (worker) worker.terminate();
-    worker = new Worker('js/sync-worker.js');
-    worker.onmessage = function (e) {
-      var msg = e.data || {};
-      if (msg.type === 'progress') return;
-      worker.terminate();
+    if (worker) return;
+    worker = A.panelJob({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, ask: 'langs' }, function (msg) {
+      if (msg.type === 'progress') { if (msg.local) A.toast(msg.label + ' · ' + msg.wait + ' s'); return; }
       worker = null;
       if (msg.type !== 'langs') { A.toast(msg.message || 'Le serveur ne répond pas.', { title: 'Connexion impossible' }); return; }
       A.push('langs', { rows: msg.langs });
-    };
-    worker.postMessage({ account: { server: a.resolved || a.server, user: a.user, pass: a.pass }, ask: 'langs' });
+    });
   }
 
   function lab(r) { return '<span class="lab"><span>' + esc(r.label) + '</span>' + (r.sub ? '<span class="c3 small">' + esc(r.sub) + '</span>' : '') + '</span>'; }
@@ -389,13 +431,13 @@ KP.screens.settings = function () {
     focusPane();
   }
   function render() {
-    pane.innerHTML = '<h2>' + SECTIONS[sIdx] + '</h2>' + rows.map(function (r) {
+    pane.innerHTML = '<h2>' + (diagnostic ? 'État du serveur' : SECTIONS[sIdx]) + '</h2>' + rows.map(function (r) {
       if (r.cats) return '<div class="cats">' + chips(r) + '</div>';
       if (r.subPreview) return '<div class="set subprev"><div class="' + KP.subStyle.classes(r.subPreview) + '" style="--kp-sub-bg:' + KP.subStyle.boxColor(r.subPreview) + '"><span>Aperçu de vos sous-titres</span></div></div>';
       if (r.input != null) return '<div class="set choice">' + lab(r) +
         '<input class="' + (r.cls || 'tkey') + '" autocomplete="off" spellcheck="false" placeholder="Aucune" value="' + esc(r.input) + '"><span class="segs"><button class="seg">' + esc(r.items[0].text) + '</button></span></div>';
       if (!r.items) return '<div class="set' + (r.log ? ' log' : '') + '">' + lab(r) + '<span class="val">' + esc(r.value) + '</span></div>';
-      if (!r.label) return '<div class="set act"><button class="btn">' + esc(r.items[0].text) + '</button></div>';
+      if (!r.label) return '<div class="set act">' + S.button('btn', r.items[0], esc) + '</div>';
       return '<div class="set choice' + (r.sw ? ' sw' : '') + '">' + lab(r) + S.controlHtml(r, esc) + '</div>';
     }).join('');
     S.settle(pane.querySelectorAll('.set, .cats'), rows, was);
@@ -489,6 +531,12 @@ KP.screens.settings = function () {
     if (picker) { if (!picker.key(act)) picker = null; return true; }
     // Any other key drops a hold in progress: it never completes on a button the focus has left.
     if (act !== 'enter') KP.ui.cancel();
+    if (diagnostic && (act === 'left' || act === 'back')) {
+      diagnostic = false;
+      row = savedRow;
+      paint(true);
+      return true;
+    }
     if (act === 'back') {
       // Back in a profile being edited returns to the list of profiles.
       if (zone === 'pane' && editId != null) { editId = null; paint(); return true; }
@@ -532,6 +580,7 @@ KP.screens.settings = function () {
     enter: function () {
       okDown = false;
       stopClock = A.clock(el);
+      if (KP.xmltv) KP.xmltv.ready().then(function () { if (el.isConnected) paint(true); });
       KP.db.getMeta().then(function (m) { meta = m || null; paint(true); });
       paint(true);
     },

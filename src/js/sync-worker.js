@@ -7,8 +7,8 @@ KP.sync = (function () {
 
   var X = KP.xtream;
   var AUTH_MS = 15000, LIST_MS = 240000, CAT_MS = 60000;
-  // Category requests in flight at once: twice as fast as one by one, without hammering the panel.
-  var POOL = 2;
+  // Keep only one request outstanding, including the language picker and 429 retries.
+  var GAP_MS = 250;
   var OTHER_ID = '__autres', OTHER_NAME = 'Autres';
   var TYPES = [
     { type: 'live', cats: 'get_live_categories', items: 'get_live_streams', slim: X.slimLive, labels: ['Catégories des chaînes', 'Chaînes'] },
@@ -26,19 +26,41 @@ KP.sync = (function () {
 
   function getJson(env, url, ms, tries) {
     tries = tries || 0;
+    var now = Date.now(), limit = X.requestDelay(env.starts, now);
+    var delay = Math.max(env.nextStart - now, limit);
+    if (limit > GAP_MS) env.post({ type: 'progress', wait: Math.ceil(delay / 1000), local: true, label: 'Limite de KubePlayer' });
+    if (delay > 0) return env.pace(delay).then(function () { return request(env, url, ms, tries); });
+    return request(env, url, ms, tries);
+  }
+
+  function request(env, url, ms, tries) {
+    var started = Date.now();
+    env.starts.push(started);
+    env.nextStart = started + GAP_MS;
     var ctl = new AbortController();
     var timer = setTimeout(function () { ctl.abort(); }, ms);
     // The timer stays armed through the body download, which is the long part for the big lists.
-    return env.fetch(url, { signal: ctl.signal, cache: 'no-store' }).then(function (r) {
+    if (env.onRequest) env.onRequest(started);
+    return env.fetch(url, X.apiOptions(ctl.signal)).then(function (r) {
       if (BUSY[r.status]) {
-        if (tries >= BUSY_MS.length) throw fail('busy', 'le serveur est saturé ou limite les demandes (HTTP ' + r.status + ') : réessayez dans quelques minutes');
+        var after = X.retryAfter(r);
+        if (tries >= BUSY_MS.length || after > 120000) {
+          var error = fail('busy', 'le serveur limite les demandes (HTTP ' + r.status + '). Réessayez plus tard.');
+          error.status = r.status;
+          error.retryMs = after;
+          throw error;
+        }
         clearTimeout(timer);
-        var after = Number(r.headers.get('retry-after')) * 1000;
-        var wait = after > 0 ? Math.min(after, 120000) : BUSY_MS[tries];
-        env.post({ type: 'progress', wait: Math.ceil(wait / 1000), label: 'Le serveur demande une pause' });
+        var wait = after || BUSY_MS[tries];
+        env.post({ type: 'progress', wait: Math.ceil(wait / 1000), status: r.status, label: 'Le serveur demande une pause' });
         return env.wait(wait).then(function () { return getJson(env, url, ms, tries + 1); });
       }
-      if (!r.ok) throw httpFail(r.status);
+      if (!r.ok) {
+        var denied = httpFail(r.status);
+        denied.retryMs = X.retryAfter(r);
+        denied.ref = X.refusalRef(r);
+        throw denied;
+      }
       return r.json().catch(function () { throw fail('format', 'réponse du serveur illisible'); });
     }).then(function (json) {
       clearTimeout(timer);
@@ -53,7 +75,7 @@ KP.sync = (function () {
 
   // What an error status means for the owner; the code stays in the message for the provider's support.
   function httpFail(status) {
-    var why = status === 401 || status === 403 ? 'accès refusé par le serveur' :
+    var why = X.refused(status) ? 'accès refusé par le serveur' :
       status === 404 ? 'aucun serveur Xtream à cette adresse' :
       status >= 520 && status <= 526 ? 'le relais du serveur (Cloudflare) ne le joint pas, réessayez plus tard' :
       'le serveur a répondu une erreur';
@@ -81,11 +103,13 @@ KP.sync = (function () {
     function next() {
       if (i >= candidates.length) return Promise.reject(last || fail('network', 'serveur injoignable'));
       var acc = { server: candidates[i++], user: account.user, pass: account.pass };
+      env.phase = 'Connexion';
       return getJson(env, X.apiUrl(acc, null), AUTH_MS).then(function (json) {
         var parsed = X.parseAccount(json, env.now());
         if (!parsed.ok) throw authError(parsed);
         return { account: acc, info: parsed };
       }, function (e) {
+        if (X.refused(e.status)) throw e;
         if (['network', 'timeout', 'http', 'format'].indexOf(e.reason) < 0) throw e;
         if (!last || last.reason === 'network' || last.reason === 'timeout') last = e;
         return next();
@@ -95,6 +119,10 @@ KP.sync = (function () {
   }
 
   function fetchList(env, acc, action, params, ms) {
+    TYPES.forEach(function (t) {
+      if (action === t.cats) env.phase = t.labels[0];
+      if (action === t.items) env.phase = t.labels[1];
+    });
     return getJson(env, X.apiUrl(acc, action, params), ms).then(function (json) {
       if (json && json.user_info && !Array.isArray(json)) throw fail('auth', 'identifiants refusés');
       if (Array.isArray(json)) return json;
@@ -122,7 +150,7 @@ KP.sync = (function () {
   // not, since thousands of foreign ones state none.
   // countries (live only): a channel is kept by the country of its category, else of its name; the languages then
   // play no part, so Belgian channels, whose names state no language, are kept.
-  function group(type, cats, parts, slim, langs, countries) {
+  function group(type, cats, parts, slim, langs, skip, countries) {
     var byId = {}, merged = {}, order = [], items = {}, inCat = {}, seen = {}, flat = [];
     function target(key, id, name, country) {
       if (!merged[key]) order.push(merged[key] = { id: id, name: name, country: country, count: 0 });
@@ -136,7 +164,9 @@ KP.sync = (function () {
       part.list.forEach(function (raw) {
         if (!raw || typeof raw !== 'object' || X.isSeparator(raw.name)) return;
         // Listed under the requested category when it belongs there, possibly through category_ids only.
-        var src = byId[part.cid && belongs(raw, part.cid) ? part.cid : String(raw.category_id == null ? '' : raw.category_id).trim()];
+        var own = categoryId(raw);
+        if (skip[own]) return;
+        var src = byId[part.cid && belongs(raw, part.cid) ? part.cid : own];
         var tl = src ? KP.lang.ofTitle(raw.name, src.lang) : '';
         if (countries) { if (countries.indexOf(src && src.cat.country || KP.names.countryOf(raw.name)) < 0) return; }
         else if (langs && (!src || (src.lang && langs.indexOf(src.lang) < 0) || (langs.indexOf(tl) < 0 && (tl || type === 'live')))) return;
@@ -150,6 +180,7 @@ KP.sync = (function () {
         seen[s.id] = true;
         flat.push({ id: s.id, name: s.name, catId: cat.id, tmdb: s.tmdb });
       });
+      part.list = null;
     });
     return {
       cats: order.filter(function (c) { return c.count > 0; }),
@@ -162,16 +193,18 @@ KP.sync = (function () {
   // Films and series land in the app's own categories (genres.js), not the panel's: a title goes in every genre and
   // platform its panel categories name (and, for a series, its genre field), in Nouveautés when a category says so or
   // when it is among the NEWEST most recently added, and in Autres when nothing places it. The language rule is
-  // group()'s, on the title's own category.
+  // group()'s, on a category the title belongs to.
   var NEWEST = 300;
-  function classify(type, cats, parts, slim, langs) {
+  function classify(type, cats, parts, slim, langs, skip) {
     var byId = {}, kept = {}, order = [];
-    cats.forEach(function (c) { byId[c.id] = { lang: c.lang, tags: KP.genres.tags(c.name), adult: KP.genres.adultCat(c.name) }; });
+    var series = type === 'series', anime = KP.genres.MANGA.id, animeIds = new Set();
+    cats.forEach(function (c) { byId[c.id] = { lang: c.lang, tags: KP.genres.tags(c.name, type), adult: KP.genres.adultCat(c.name) }; });
     function add(t, list) { list.forEach(function (id) { if (!t.cats[id]) { t.cats[id] = true; t.order.push(id); } }); }
     parts.forEach(function (part) {
       part.list.forEach(function (raw) {
         if (!raw || typeof raw !== 'object' || X.isSeparator(raw.name)) return;
-        var own = String(raw.category_id == null ? '' : raw.category_id).trim();
+        var own = categoryId(raw);
+        if (skip[own]) return;
         var src = byId[part.cid && belongs(raw, part.cid) ? part.cid : own];
         var tl = src ? KP.lang.ofTitle(raw.name, src.lang) : '';
         if (langs && (!src || (src.lang && langs.indexOf(src.lang) < 0) || (langs.indexOf(tl) < 0 && tl))) return;
@@ -184,15 +217,25 @@ KP.sync = (function () {
           if (c && c.adult) t.adult = true;
         });
         if (KP.genres.adultTitle(raw.name)) t.adult = true;
-        if (raw.genre) add(t, KP.genres.tags(raw.genre).filter(function (id) { return id.indexOf('g-') === 0; }));
+        if (raw.genre) add(t, KP.genres.tags(raw.genre, type).filter(function (id) { return id.indexOf('g-') === 0; }));
+        if (series && (KP.genres.animeLabel(raw.name) || (t.cats['g-animation'] && KP.genres.japanese(raw)))) {
+          add(t, ['g-animation', anime]);
+        }
       });
+      // Let the worker release the raw records before sorting and building the index.
+      part.list = null;
     });
-    order.slice().filter(function (t) { return !t.adult; }).sort(function (a, b) { return (b.s.added || 0) - (a.s.added || 0); }).slice(0, NEWEST).forEach(function (t) { add(t, ['new']); });
+    // Keep VF and VO together even when only one version has provider tags.
+    if (series) order.forEach(function (t) {
+      if (t.cats[anime] && !t.adult && t.s.tmdb) animeIds.add(t.s.tmdb);
+    });
+    order.filter(function (t) { return !t.adult; }).sort(function (a, b) { return (b.s.added || 0) - (a.s.added || 0); }).slice(0, NEWEST).forEach(function (t) { add(t, ['new']); });
 
     var items = {}, count = {}, flat = [];
     order.forEach(function (t) {
       // An adult film is in Porno only: never in a genre, a platform, Nouveautés or Autres (genres.js).
       if (t.adult) t.order = [KP.genres.ADULT_ID];
+      else if (series && animeIds.has(t.s.tmdb)) add(t, ['g-animation', anime]);
       else if (!t.order.length) add(t, [OTHER_ID]);
       t.order.forEach(function (id) {
         count[id] = (count[id] || 0) + 1;
@@ -200,27 +243,38 @@ KP.sync = (function () {
       });
       flat.push({ id: t.s.id, name: t.s.name, catId: t.order[0], tmdb: t.s.tmdb });
     });
-    var out = KP.genres.all().concat([{ id: OTHER_ID, name: OTHER_NAME }, { id: KP.genres.ADULT_ID, name: KP.genres.ADULT_NAME }]).filter(function (c) { return count[c.id]; })
+    var out = KP.genres.all(type).concat([{ id: OTHER_ID, name: OTHER_NAME }, { id: KP.genres.ADULT_ID, name: KP.genres.ADULT_NAME }]).filter(function (c) { return count[c.id]; })
       .map(function (c) { return { id: c.id, name: c.name, country: '', count: count[c.id] }; });
     // Every title once more in its id bucket (KP.xtream.bucket), out of the 'type:' key range the category scans read.
     order.forEach(function (t) { var k = 'byid:' + type + ':' + X.bucket(t.s.id); (items[k] || (items[k] = [])).push(t.s); });
     return { cats: out, items: items, index: KP.search.buildIndex(flat, 'catId'), count: flat.length };
   }
 
-  // Runs the tasks with at most `size` in flight; after a failure the others stop at their current request.
-  function pool(tasks, size) {
-    var next = 0, failed = null;
-    function worker() {
-      if (failed || next >= tasks.length) return Promise.resolve();
-      return tasks[next++]().then(worker, function (e) { failed = failed || e; });
-    }
-    var running = [];
-    for (var i = 0; i < Math.min(size, tasks.length); i++) running.push(worker());
-    return Promise.all(running).then(function () { if (failed) throw failed; });
+  function categoryId(raw) { return String(raw.category_id == null ? '' : raw.category_id).trim(); }
+  function belongs(raw, id) {
+    return categoryId(raw) === id || (Array.isArray(raw.category_ids) && raw.category_ids.some(function (v) { return String(v).trim() === id; }));
   }
 
-  function belongs(raw, id) {
-    return String(raw.category_id).trim() === id || (Array.isArray(raw.category_ids) && raw.category_ids.map(String).indexOf(id) >= 0);
+  // Match a filtered panel's category order, including titles listed only through category_ids.
+  // Keep references only. classify() reads all tags from one row, while live needs each channel in every group.
+  function localParts(list, wanted, live) {
+    var byId = Object.create(null);
+    var parts = wanted.map(function (c, rank) {
+      byId[c.id] = { cid: c.id, rank: rank, list: [] };
+      return byId[c.id];
+    });
+    list.forEach(function (raw) {
+      if (!raw) return;
+      var first = byId[categoryId(raw)];
+      if (Array.isArray(raw.category_ids)) raw.category_ids.forEach(function (id) {
+        var part = byId[String(id).trim()];
+        if (!part || part === first) return;
+        if (live) part.list.push(raw);
+        else if (!first || part.rank < first.rank) first = part;
+      });
+      if (first) first.list.push(raw);
+    });
+    return parts;
   }
   // Most items of the answer belong to the requested category.
   function inCategory(list, id) {
@@ -231,30 +285,26 @@ KP.sync = (function () {
 
   // One request per wanted category. A panel that ignores category_id answers with the whole list: that answer is
   // used as such and the remaining requests are skipped.
-  function byCategory(env, acc, t, wanted, step) {
-    var parts = [], whole = null, done = 0;
-    var tasks = wanted.map(function (c, k) {
-      return function () {
-        if (whole) return Promise.resolve();
-        return fetchList(env, acc, t.items, { category_id: c.id }, CAT_MS).then(function (list) {
-          if (whole) return;
-          if (!inCategory(list, c.id)) { whole = list; return; }
-          parts[k] = { cid: c.id, list: list };
-          env.post({ type: 'progress', step: step, label: t.labels[1], part: ++done, parts: wanted.length });
-        });
-      };
-    });
-    return pool(tasks, POOL).then(function () {
-      return whole ? [{ cid: null, list: whole }] : parts.filter(Boolean);
-    });
+  async function byCategory(env, acc, t, wanted, step) {
+    var parts = [];
+    for (var k = 0; k < wanted.length; k++) {
+      var c = wanted[k];
+      var list = await fetchList(env, acc, t.items, { category_id: c.id }, CAT_MS);
+      if (!inCategory(list, c.id)) return [{ cid: null, list: list }];
+      parts.push({ cid: c.id, list: list });
+      env.post({ type: 'progress', step: step, label: t.labels[1], part: k + 1, parts: wanted.length });
+    }
+    return parts;
   }
 
-  // A 4K TV cannot play 8K: those categories are not downloaded (one panel had 8K channels and films, 2026-12-05).
+  // A 4K TV cannot play 8K: omit these categories even when downloading a whole list.
   // ponytail: fixed; make it a setting if an 8K TV ever runs the app.
   var UHD8 = /(^|[^A-Z0-9])8K([^A-Z0-9]|$)/i;
   // Past this share of categories wanted, the whole list in one request beats one request per category: on one panel
   // 644 of 701 live categories were wanted, 15 MB in 644 requests against 17 MB in one of 0.6 s.
-  var WHOLE_SHARE = 0.75;
+  // Keep tiny selections cheap in memory. Beyond four, one list avoids
+  // a burst of 24 category requests. Process one media type at a time.
+  var WHOLE_SHARE = 0.75, MAX_CATEGORY_REQUESTS = 4;
 
   function syncType(env, acc, t, step, langs, countries) {
     countries = t.type === 'live' ? countries : null;
@@ -268,12 +318,18 @@ KP.sync = (function () {
       var wanted = langs ? cats.filter(function (c) { return !c.lang || langs.indexOf(c.lang) >= 0; }) : cats;
       env.post({ type: 'progress', step: step + 1, label: t.labels[1] });
       // Live by country: the whole list, as channel names often tell the country their category does not.
-      var got = langs && !countries && wanted.length < cats.length * WHOLE_SHARE
+      var filtered = langs && !countries;
+      var got = filtered && wanted.length <= MAX_CATEGORY_REQUESTS && wanted.length < cats.length * WHOLE_SHARE
         ? byCategory(env, acc, t, wanted, step + 1)
         : fetchList(env, acc, t.items, null, LIST_MS).then(function (list) {
-          return [{ cid: null, list: list.filter(function (raw) { return !(raw && skip[String(raw.category_id == null ? '' : raw.category_id).trim()]); }) }];
+          return [{ cid: null, list: list }];
         });
-      return got.then(function (parts) { return (t.type === 'live' ? group : classify)(t.type, cats, parts, t.slim, langs, countries); });
+      return got.then(function (parts) {
+        if (filtered && parts.length === 1 && parts[0].cid === null) return localParts(parts[0].list, wanted, t.type === 'live');
+        return parts;
+      }).then(function (parts) {
+        return (t.type === 'live' ? group : classify)(t.type, cats, parts, t.slim, langs, skip, countries);
+      });
     });
   }
 
@@ -281,6 +337,9 @@ KP.sync = (function () {
     env = env || {};
     env.fetch = env.fetch || function (u, o) { return self.fetch(u, o); };
     env.db = env.db || KP.db;
+    env.nextStart = 0;
+    env.starts = env.starts || [];
+    env.pace = env.pace || function (ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); };
     env.post = env.post || function (m) { self.postMessage(m); };
     env.now = env.now || Date.now;
     env.wait = env.wait || function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
@@ -290,12 +349,19 @@ KP.sync = (function () {
   function reportError(env) {
     return function (e) {
       var msg = { type: 'error', reason: e.reason || 'unknown', message: e.reason ? e.message : 'erreur inattendue pendant la synchronisation' };
+      if (e.status) {
+        msg.phase = env.phase || 'Connexion';
+        msg.status = e.status;
+        msg.retryMs = e.retryMs || 0;
+        msg.message = msg.phase + ' · ' + msg.message;
+        if (e.ref) { msg.ref = e.ref; msg.message += ' · Réf. ' + e.ref; }
+      }
       env.post(msg);
       return msg;
     };
   }
 
-  // langs: language codes to keep ('' = not stated), downloaded category by category; null downloads everything.
+  // langs: language codes to keep ('' = not stated); null downloads everything.
   // countries: names of the countries whose channels are kept (names.js); null keeps live by language.
   // types: the types to download again ('vod', 'series', 'live'), the others keeping what the last sync stored, in the
   // languages of that sync so the catalogue stays in one set of languages; null, or no catalogue yet, downloads the three.
@@ -343,9 +409,8 @@ KP.sync = (function () {
       };
       if (old) catalog.types = todo.map(function (t) { return t.type; });
       return Promise.resolve(env.db.writeCatalog(catalog)).catch(function (e) {
-        // Refused even with the old catalogue cleared (db.js): only a smaller one will fit.
         throw fail('storage', e && e.name === 'QuotaExceededError'
-          ? 'catalogue trop volumineux pour la place que le téléviseur accorde à l\'application : choisissez moins de langues'
+          ? 'Espace insuffisant. Le catalogue précédent est conservé. Choisissez moins de langues ou synchronisez les films et séries séparément.'
           : 'enregistrement du catalogue impossible sur le téléviseur');
       }).then(function () {
         // Cleanup only: a failure leaves a few orphans until the next sync, never a broken catalog.
@@ -356,6 +421,12 @@ KP.sync = (function () {
         return done;
       });
     }).catch(reportError(env));
+  }
+
+  async function readCategories(env, acc) {
+    var lists = [];
+    for (var i = 0; i < TYPES.length; i++) lists.push(await fetchList(env, acc, TYPES[i].cats, null, LIST_MS));
+    return lists;
   }
 
   // First launch: the languages found in the three category lists, with their number of categories per type and up to
@@ -370,7 +441,7 @@ KP.sync = (function () {
     var server;
     return authenticate(env, account).then(function (a) {
       server = a.account.server;
-      return Promise.all(TYPES.map(function (t) { return fetchList(env, a.account, t.cats, null, LIST_MS); }));
+      return readCategories(env, a.account);
     }).then(function (lists) {
       var by = {};
       lists.forEach(function (raw, i) {
@@ -397,7 +468,9 @@ if (typeof importScripts === 'function') {
   self.onmessage = function (e) {
     var d = e.data || {};
     if (!d.account) return;
-    if (d.ask === 'langs') KP.sync.languages(d.account);
-    else KP.sync.run(d.account, null, d.langs, d.countries, d.types);
+    // Report only the start time, including attempts after a wait or transport fallback.
+    var env = { starts: d.starts || [], onRequest: function (at) { self.postMessage({ type: 'request', at: at }); } };
+    if (d.ask === 'langs') KP.sync.languages(d.account, env);
+    else KP.sync.run(d.account, env, d.langs, d.countries, d.types);
   };
 }

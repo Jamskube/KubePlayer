@@ -40,3 +40,24 @@ test('season: no key asks nothing; one request per season, French; a failure is 
   assert.match(urls[1], /\/tv\/77\/season\/2\?api_key=k&language=fr-FR$/);
   assert.deepEqual(plain(await KP.synopsis.season('', '2')), {}, 'no TMDB id');
 });
+
+test('remote picker: at most nine DOM rows for 5000 channels, exact selection across repeated keys and edges', () => {
+  let focused, chosen, described = 0;
+  const list = { style: {}, children: [], appendChild(el) { this.children.push(el); } };
+  const document = { createElement: () => ({ style: {}, classList: { toggle() {} }, children: [{}, {}], querySelector: () => list }) };
+  const K = load(['synopsis.js'], { document });
+  K.app = { esc: String, focus(buttons, i) { focused = buttons[i].children[0].textContent; } };
+  const rows = Array.from({ length: 5000 }, (_, i) => 'Ch ' + i);
+  const win = K.synopsis.pick({ appendChild() {} }, '', '', rows, (v, i) => { chosen = [v, i]; }, 4900,
+    label => { described++; return { label }; });
+  assert.equal(focused, 'Ch 4900');
+  assert.equal(described, 9);
+  for (let i = 0; i < 120; i++) win.key('down');
+  assert.equal(focused, 'Ch 4999');
+  assert.ok(described <= 109);
+  for (let i = 0; i < 103; i++) win.key('up');
+  assert.equal(focused, 'Ch 4896');
+  assert.equal(list.children.length, 9);
+  assert.equal(win.key('enter'), false);
+  assert.deepEqual(chosen, ['Ch 4896', 4896]);
+});
