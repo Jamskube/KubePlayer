@@ -30,10 +30,12 @@ KP.screens.catalog = function (arg) {
   var $ = function (s) { return el.querySelector(s); };
   var scroll = KP.scroll.create(el, settleGrid);
   var chipRow = $('.chiprow'), cells = $('.cells'), art = $('.art'), seg = $('.sortseg:not(.langseg)'), lseg = $('.langseg');
-  var lIdx = Math.max(0, LANGS.map(function (l) { return l[0]; }).indexOf(lang));
-  KP.ui.seg(lseg, lIdx);
-  var segIdx = Math.max(0, C.sorts.map(function (s) { return s[0]; }).indexOf(sort)), sortTimer = null;
-  KP.ui.seg(seg, segIdx);
+  // The bar at the top: the languages then the sorts, one row under ◀ ▶. Moving changes nothing and OK chooses, as in
+  // Réglages: any choice is reached without passing through the others.
+  function at(list, v) { return Math.max(0, list.findIndex(function (x) { return x[0] === v; })); }
+  function paintSegs() { KP.ui.seg(lseg, at(LANGS, lang)); KP.ui.seg(seg, at(C.sorts, sort)); }
+  var bar = el.querySelectorAll('.sortbar .kp-seg-item'), barIdx = LANGS.length + at(C.sorts, sort), sortTimer = null;
+  paintSegs();
   KP.glassCat.skel(el);
   // searching: the open genre category is still asking TMDB for its other titles (catlib.genreItems).
   var catTimer = null, catGen = 0, searching = false;
@@ -208,8 +210,7 @@ KP.screens.catalog = function (arg) {
     rail.paint(el, zone === 'rail');
     paintChips();
     renderWindow();
-    seg.classList.toggle('focus', zone === 'sort');
-    lseg.classList.toggle('focus', zone === 'lang');
+    A.focus(bar, zone === 'bar' ? barIdx : -1);
     $('.az').hidden = sort !== 'az' || !items.length;
     letter();
   }
@@ -235,42 +236,24 @@ KP.screens.catalog = function (arg) {
     idx = keep ? Math.max(0, items.indexOf(keep)) : 0;
     windowKey = '';
   }
-  // Left and right on the segmented control move the thumb at once; the grid re-sorts once the choice rests,
-  // so running across the four choices sorts only the last one.
-  function setSort(i) {
-    segIdx = i;
-    KP.ui.seg(seg, i);
+  // OK in the bar. The thumb slides first: sorting thousands of titles at once would freeze its first frames.
+  function pick() {
+    var isLang = barIdx < LANGS.length, v = (isLang ? LANGS[barIdx] : C.sorts[barIdx - LANGS.length])[0];
+    if (v === (isLang ? lang : sort)) return;
+    if (isLang) lang = v; else sort = v;
+    var name = isLang ? 'catLang' : 'catSort', all = A.load(name) || {};
+    all[type] = v;
+    A.save(name, all);
+    paintSegs();
     clearTimeout(sortTimer);
     sortTimer = setTimeout(function () {
       sortTimer = null;
-      sort = C.sorts[i][0];
-      var all = A.load('catSort') || {};
-      all[type] = sort;
-      A.save('catSort', all);
-      arrange();
-      idx = 0;
-      peek();
-      paint();
-    }, 250);
-  }
-
-  // Same rhythm as the sort: the thumb moves at once, the grid filters once the choice rests.
-  function setLang(i) {
-    lIdx = i;
-    KP.ui.seg(lseg, i);
-    clearTimeout(sortTimer);
-    sortTimer = setTimeout(function () {
-      sortTimer = null;
-      lang = LANGS[i][0];
-      var all = A.load('catLang') || {};
-      all[type] = lang;
-      A.save('catLang', all);
       arrange();
       idx = 0;
       noneText();
       peek();
       paint();
-    }, 250);
+    }, 60);
   }
   function noneText() {
     $('.none').hidden = items.length > 0;
@@ -362,18 +345,11 @@ KP.screens.catalog = function (arg) {
       var r = rail.key(act);
       if (r === 'leave') zone = items.length ? 'grid' : 'chips';
       if (act === 'back') { zone = 'grid'; }
-    } else if (zone === 'lang') {
-      if (act === 'enter') setLang((lIdx + 1) % LANGS.length);
-      else if (act === 'right') { if (lIdx < LANGS.length - 1) setLang(lIdx + 1); else zone = 'sort'; }
+    } else if (zone === 'bar') {
+      if (act === 'enter') pick();
+      else if (act === 'right') barIdx = Math.min(bar.length - 1, barIdx + 1);
+      else if (act === 'left') { if (barIdx === 0) zone = 'rail'; else barIdx--; }
       else if (act === 'down') zone = 'chips';
-      else if (act === 'left') { if (lIdx === 0) zone = 'rail'; else setLang(lIdx - 1); }
-      else if (act === 'back') return false;
-    } else if (zone === 'sort') {
-      var si = segIdx;
-      if (act === 'enter') setSort((si + 1) % C.sorts.length);
-      else if (act === 'right') { if (si < C.sorts.length - 1) setSort(si + 1); }
-      else if (act === 'down') zone = 'chips';
-      else if (act === 'left') { if (si === 0) zone = 'lang'; else setSort(si - 1); }
       else if (act === 'back') return false;
     } else if (zone === 'chips') {
       if (moving) return act === 'enter' && okHold.held() ? true : moveKey(act);
@@ -382,7 +358,7 @@ KP.screens.catalog = function (arg) {
       else if (act === 'right') { chipIdx = Math.min(cats.length - 1, chipIdx + 1); browseCat(); }
       else if (act === 'down' && items.length && chipIdx === catIdx) zone = 'grid';
       else if (act === 'down') { openCat(chipIdx).then(function () { if (items.length) { zone = 'grid'; paint(); } }); }
-      else if (act === 'up') zone = 'sort';
+      else if (act === 'up') zone = 'bar';
       else if (act === 'back') return false;
     } else {
       var before = idx, col = idx % COLS;
@@ -440,16 +416,10 @@ KP.screens.catalog = function (arg) {
         place.id = items[idx] && items[idx].id;
       }
       catGen++;
-      // Rejoin a pending genre lookup on return, without sorting or rendering a detached screen.
-      if (searching) loadedCat = null;
-      if (sortTimer) {
-        clearTimeout(sortTimer);
-        sortTimer = null;
-        segIdx = Math.max(0, C.sorts.findIndex(function (s) { return s[0] === sort; }));
-        lIdx = Math.max(0, LANGS.findIndex(function (l) { return l[0] === lang; }));
-        KP.ui.seg(seg, segIdx);
-        KP.ui.seg(lseg, lIdx);
-      }
+      // Rejoin a pending genre lookup or a choice just made on return, without sorting or rendering a detached screen.
+      if (searching || sortTimer) loadedCat = null;
+      clearTimeout(sortTimer);
+      sortTimer = null;
       clearTimeout(prefetch); C.cancelArt(art); gen++;
       if (stopClock) stopClock();
       clearTimeout(infoTimer); clearTimeout(catTimer); moving = false;

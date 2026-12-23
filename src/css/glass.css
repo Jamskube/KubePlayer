@@ -64,12 +64,11 @@ body.toasting .clock{opacity:0;visibility:hidden;transition:opacity var(--t-fast
 .row .kp-steps b{width:44px;height:44px;margin-left:-22px;border-radius:22px}
 .row.focus .kp-steps{background:rgba(13,14,18,.14)}
 .kp-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;flex-shrink:0;padding:4px;border-radius:36px;background:rgba(255,255,255,.10);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
-.kp-seg.focus{box-shadow:0 0 0 3px #f4f4f8,0 16px 36px rgba(0,0,0,.5)}
 .kp-seg-thumb{position:absolute;top:4px;left:4px;height:64px;border-radius:32px;background:rgba(255,255,255,.2);box-shadow:inset 0 1px .5px rgba(255,255,255,.35),inset 0 0 0 1px rgba(255,255,255,.1);transition:transform var(--t-mid) var(--spring)}
 .kp-seg-item{position:relative;height:64px;box-sizing:border-box;padding:0 28px;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;color:#c4c6d0;white-space:nowrap}
 .kp-seg-item.on{color:#fff}
-.kp-seg.focus .kp-seg-thumb{background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 4px 12px rgba(0,0,0,.3)}
-.kp-seg.focus .kp-seg-item.on{color:#0d0e12}
+/* The item ◀ ▶ reached is white, as any focus; the grey thumb stays on the saved value until OK. */
+.kp-seg-item.focus{color:#0d0e12;background:linear-gradient(180deg,#fff 0%,#e9eaf1 100%);box-shadow:inset 0 -2px 3px rgba(0,0,0,.08),inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.7),0 8px 20px rgba(0,0,0,.4)}
 
 /* Progress: KP.ui.prog(el, ratio). */
 .kp-prog{position:relative;display:block;height:6px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.25)}
